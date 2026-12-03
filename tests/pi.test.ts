@@ -3488,6 +3488,7 @@ test('task handoff shows only the start message unless a steered request needs a
         const result = await runtime.runTurn({
           ...context(directory),
           turnId: randomUUID(),
+          currentMessageId: randomUUID(),
           prompt: 'Review my synthetic inbox and report urgent messages.',
           task: async () => ({ id: randomUUID() }),
           reply: async (text) => {
@@ -3609,6 +3610,7 @@ test('foreground chat turns block duplicate app, browser, and web detours after 
   const chatResult = await runtime.runTurn({
     ...base,
     turnId: randomUUID(),
+    currentMessageId: randomUUID(),
     prompt: 'Open synthetic spreadsheet in OneDrive.',
     task: async () => ({ id: `task-${++startedTasks}` }),
     integration: async () => {
@@ -3654,6 +3656,72 @@ test('foreground chat turns block duplicate app, browser, and web detours after 
   assert.equal(taskResult.status, 'succeeded');
   assert.equal(integrationCalls, 2);
   assert.equal(browserCalls, 1);
+
+  const resumedSteeredId = randomUUID();
+  let resumedSteered = false;
+  const resumedPosted: string[] = [];
+  const resumedRuntime = createAgentRuntime({
+    agent: {
+      open: async (input) => ({
+        resumed: false,
+        abort() {},
+        dispose() {},
+        prompt: async () => {
+          const apps = input.tools.find((tool) => tool.name === 'apps')!;
+          const taskTool = input.tools.find((tool) => tool.name === 'task')!;
+          const next = await input.nextMessages?.();
+          assert.equal(next?.length, 1);
+          await taskTool.execute({
+            action: 'start',
+            title: 'Open steered synthetic spreadsheet',
+            doneWhen: 'Spreadsheet contents read',
+            now: 'Opening spreadsheet',
+            message: 'On it, opening the spreadsheet.',
+          });
+          await assert.rejects(
+            apps.execute({ action: 'SEARCH_TOOLS', args: { query: 'onedrive' } }),
+            /background task is already running/,
+          );
+          input.onEvent({ type: 'message_start' });
+          input.onEvent({ type: 'text_delta', text: 'Duplicate closing reply.' });
+          input.onEvent({ type: 'final', text: 'Duplicate closing reply.' });
+          input.onEvent({ type: 'message_end', status: 'succeeded' });
+        },
+      }),
+      dispose() {},
+    },
+    computer: fakeComputer(),
+    workspace: fakeWorkspace(),
+  });
+  t.after(() => resumedRuntime.dispose());
+  const resumedResult = await resumedRuntime.runTurn({
+    ...base,
+    turnId: randomUUID(),
+    prompt: 'Resumed work with no initial owner message.',
+    task: async () => ({ id: `task-${++startedTasks}` }),
+    integration: async () => {
+      integrationCalls++;
+      return { ok: true };
+    },
+    reply: async (text) => {
+      resumedPosted.push(text);
+    },
+    takeMessages: async () =>
+      resumedSteered
+        ? []
+        : ((resumedSteered = true),
+          [
+            {
+              id: resumedSteeredId,
+              text: 'Open synthetic spreadsheet in OneDrive.',
+              attachments: [],
+            },
+          ]),
+  });
+  assert.equal(resumedResult.status, 'succeeded');
+  assert.equal(startedTasks, 3);
+  assert.equal(integrationCalls, 2);
+  assert.deepEqual(resumedPosted, []);
 });
 
 test('a paused turn cannot start a subagent still preparing and failed children return errors', async (t) => {

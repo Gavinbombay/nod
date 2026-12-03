@@ -413,6 +413,7 @@ export function createAgentRuntime(dependencies: {
     let streamSubmitted = false;
     let speakNext = !context.taskContext;
     let owed: string[] = [];
+    const steeredIds: string[] = [];
     let owedRefused = false;
     let spoke = false;
     let waitingReplyTo: string | undefined;
@@ -669,6 +670,8 @@ export function createAgentRuntime(dependencies: {
       const pending = (async () => {
         assertActive();
         const revision = requestRevision;
+        const soleSteered =
+          !context.currentMessageId && steeredIds.length === 1 ? steeredIds[0] : undefined;
         if (context.proactivity) {
           const safe =
             name === 'read_source' ||
@@ -799,7 +802,7 @@ export function createAgentRuntime(dependencies: {
             ['start', 'reply'].includes(String((params as { action?: unknown } | null)?.action))
           ) {
             taskStartRevision = revision;
-            const request = (params as { request?: unknown }).request;
+            const request = (params as { request?: unknown }).request ?? soleSteered;
             owed = owed.filter((owedId) => owedId !== request);
           }
           const { commandOutput: fullOutput, ...toolResult } = isToolResult(output)
@@ -1564,7 +1567,9 @@ export function createAgentRuntime(dependencies: {
               finalDelivered = false;
               context.memoryBrief = undefined;
               checkInSpent = checkInPlan = checkInStrikes = 0;
-              owed = [...owed, ...incoming.map((message) => message.id)];
+              const incomingIds = incoming.map((message) => message.id);
+              steeredIds.push(...incomingIds);
+              owed = [...owed, ...incomingIds];
               owedRefused = false;
             }
             for (const [index, message] of incoming.entries()) {
