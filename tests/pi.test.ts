@@ -3657,8 +3657,23 @@ test('foreground chat turns block duplicate app, browser, and web detours after 
   assert.equal(integrationCalls, 2);
   assert.equal(browserCalls, 1);
 
-  const resumedSteeredId = randomUUID();
-  let resumedSteered = false;
+  const resumedSteeredQueue = [
+    {
+      id: randomUUID(),
+      text: 'Open synthetic spreadsheet in OneDrive.',
+      attachments: [],
+    },
+    {
+      id: randomUUID(),
+      text: 'Confirm the synthetic status.',
+      attachments: [],
+    },
+    {
+      id: randomUUID(),
+      text: 'Open second synthetic spreadsheet in OneDrive.',
+      attachments: [],
+    },
+  ];
   const resumedPosted: string[] = [];
   const resumedRuntime = createAgentRuntime({
     agent: {
@@ -3669,14 +3684,31 @@ test('foreground chat turns block duplicate app, browser, and web detours after 
         prompt: async () => {
           const apps = input.tools.find((tool) => tool.name === 'apps')!;
           const taskTool = input.tools.find((tool) => tool.name === 'task')!;
-          const next = await input.nextMessages?.();
-          assert.equal(next?.length, 1);
+          const sendMessage = input.tools.find((tool) => tool.name === 'send_message')!;
+          const first = await input.nextMessages?.();
+          assert.equal(first?.length, 1);
           await taskTool.execute({
             action: 'start',
             title: 'Open steered synthetic spreadsheet',
             doneWhen: 'Spreadsheet contents read',
             now: 'Opening spreadsheet',
             message: 'On it, opening the spreadsheet.',
+          });
+          await assert.rejects(
+            apps.execute({ action: 'SEARCH_TOOLS', args: { query: 'onedrive' } }),
+            /background task is already running/,
+          );
+          const second = await input.nextMessages?.();
+          assert.equal(second?.length, 1);
+          await sendMessage.execute({ text: 'Answered earlier steered message.' });
+          const third = await input.nextMessages?.();
+          assert.equal(third?.length, 1);
+          await taskTool.execute({
+            action: 'start',
+            title: 'Open second steered synthetic spreadsheet',
+            doneWhen: 'Second spreadsheet contents read',
+            now: 'Opening second spreadsheet',
+            message: 'On it, opening the second spreadsheet.',
           });
           await assert.rejects(
             apps.execute({ action: 'SEARCH_TOOLS', args: { query: 'onedrive' } }),
@@ -3706,22 +3738,15 @@ test('foreground chat turns block duplicate app, browser, and web detours after 
     reply: async (text) => {
       resumedPosted.push(text);
     },
-    takeMessages: async () =>
-      resumedSteered
-        ? []
-        : ((resumedSteered = true),
-          [
-            {
-              id: resumedSteeredId,
-              text: 'Open synthetic spreadsheet in OneDrive.',
-              attachments: [],
-            },
-          ]),
+    takeMessages: async () => {
+      const next = resumedSteeredQueue.shift();
+      return next ? [next] : [];
+    },
   });
   assert.equal(resumedResult.status, 'succeeded');
-  assert.equal(startedTasks, 3);
+  assert.equal(startedTasks, 4);
   assert.equal(integrationCalls, 2);
-  assert.deepEqual(resumedPosted, []);
+  assert.deepEqual(resumedPosted, ['Answered earlier steered message.']);
 });
 
 test('a paused turn cannot start a subagent still preparing and failed children return errors', async (t) => {
