@@ -849,9 +849,12 @@ export function createLedger({
     );
   }
 
-  async function sessionCosts(sessionIds: string[]): Promise<Record<string, number | null>> {
+  async function sessionCosts(
+    sessionIds: string[],
+    connection: Pick<Pool, 'query'> = pool,
+  ): Promise<Record<string, number | null>> {
     if (!sessionIds.length) return {};
-    const { rows } = await pool.query<{ sessionId: string; costUsd: number | null }>(
+    const { rows } = await connection.query<{ sessionId: string; costUsd: number | null }>(
       `SELECT u.session_id AS "sessionId",
          CASE WHEN count(m.cost_usd)=count(*) THEN sum(m.cost_usd)::float8 END AS "costUsd"
        FROM model_usage m JOIN turns u ON u.id=m.turn_id AND u.owner_id=m.owner_id
@@ -916,10 +919,11 @@ export function createLedger({
 
   async function sessionUsage(
     sessionIds: string[],
+    connection: Pick<Pool, 'query'> = pool,
   ): Promise<Record<string, WorkUsage & { unpriced: boolean }>> {
     if (!sessionIds.length) return {};
     const { columns, thresholds } = usageForecastColumns(3, false);
-    const { rows } = await pool.query<WorkUsage & { sessionId: string; unpriced: boolean }>(
+    const { rows } = await connection.query<WorkUsage & { sessionId: string; unpriced: boolean }>(
       `SELECT u.session_id AS "sessionId",${columns}
        FROM model_usage m JOIN turns u ON u.id=m.turn_id AND u.owner_id=m.owner_id
        WHERE m.owner_id=$1 AND u.session_id=ANY($2::uuid[]) GROUP BY u.session_id`,
@@ -928,9 +932,9 @@ export function createLedger({
     return Object.fromEntries(rows.map(({ sessionId, ...usage }) => [sessionId, usage]));
   }
 
-  async function workUsage() {
+  async function workUsage(connection: Pick<Pool, 'query'> = pool) {
     const { columns, thresholds } = usageForecastColumns(2);
-    const { rows } = await pool.query<
+    const { rows } = await connection.query<
       WorkUsage & {
         kind: WorkKind;
         scheduleId: string | null;
@@ -1023,7 +1027,11 @@ export function createLedger({
     return { lanes, schedules, tasks, own: [...own.values()] };
   }
 
-  async function recentTurnUsage(turnId?: string, projectAtApiRates = false) {
+  async function recentTurnUsage(
+    turnId?: string,
+    projectAtApiRates = false,
+    connection: Pick<Pool, 'query'> = pool,
+  ) {
     const { columns, thresholds } = usageForecastColumns(3);
     const sampleCost = projectAtApiRates ? costWithPlan : 'm.cost_usd';
     const zeroWithTokens = projectAtApiRates
@@ -1031,7 +1039,7 @@ export function createLedger({
       : '';
     const priced = `count(${sampleCost})=count(*) AND (sum(${sampleCost})>0 ${zeroWithTokens})
       AND count(*) FILTER (WHERE ${unpricedZero})=0`;
-    const { rows } = await pool.query<WorkUsage & { recordedUsd: number; work: boolean }>(
+    const { rows } = await connection.query<WorkUsage & { recordedUsd: number; work: boolean }>(
       `WITH priced AS (
         SELECT m.turn_id,(u.source IN ('task','schedule') OR u.task_id IS NOT NULL) AS work,
           row_number() OVER (PARTITION BY u.source IN ('task','schedule') OR u.task_id IS NOT NULL

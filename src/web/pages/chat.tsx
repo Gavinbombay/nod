@@ -2,6 +2,9 @@ import { Tooltip } from '../components/tooltip';
 import { ResetChat } from '../components/reset-chat';
 import {
   Fragment,
+  lazy,
+  Suspense,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -11,8 +14,11 @@ import {
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { ArrowDown, Check, CornerUpLeft, LoaderCircle, Repeat, Route } from '../components/icons';
-import { TraceDrawer } from '../components/trace-drawer';
 import { readUiPreference, writeUiPreference } from '../lib/ui-preferences';
+
+const TraceDrawer = lazy(() =>
+  import('../components/trace-drawer').then((m) => ({ default: m.TraceDrawer })),
+);
 import type {
   Activity,
   AppState,
@@ -1277,6 +1283,7 @@ export function Chat({
     retry.current = null;
     requestedSends.current = [];
     setReplyNotice('');
+    composer.current?.clearText();
     setSending(false);
     setError('');
     setStopping(false);
@@ -2380,7 +2387,13 @@ export function Chat({
       <ArtifactWorkspace
         className="chat-page"
         files={files}
-        aside={tracing && <TraceDrawer changed={state.turns} onClose={() => toggleTrace(false)} />}
+        aside={
+          tracing && (
+            <Suspense fallback={null}>
+              <TraceDrawer changed={state.turns} onClose={() => toggleTrace(false)} />
+            </Suspense>
+          )
+        }
       >
         {toolbarActions || desktopSettingsAvailable() ? (
           <>

@@ -289,6 +289,7 @@ export interface AppDependencies {
   activity?: () => Promise<Activity[]>;
   planningTasks?: () => string | undefined;
   phoneOffer?: () => Promise<PhoneOffer | undefined>;
+  sleepNotice?: () => Promise<boolean>;
   rateLimit?: boolean;
 }
 
@@ -458,16 +459,18 @@ export async function createApp(dependencies: AppDependencies = {}) {
   }
   app.get('/api/configuration', async () => publicConfiguration());
   app.get('/api/state', async () => {
-    const thread = await activeThread(pool);
-    const cleared = (
-      await pool.query<{ at: string | null }>(
-        `SELECT to_char(chat_cleared_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at FROM threads WHERE id=$1 AND owner_id=$2`,
-        [thread.id, ownerId],
+    const existingThread = (
+      await pool.query<{ id: string; at: string | null }>(
+        `SELECT id,to_char(chat_cleared_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+         FROM threads WHERE owner_id=$1 AND archived_at IS NULL`,
+        [ownerId],
       )
-    ).rows[0]?.at;
+    ).rows[0];
+    const thread = existingThread ? { id: existingThread.id } : await activeThread(pool);
+    const cleared = existingThread?.at ?? undefined;
     const messageRows = pool.query(
-      `SELECT ${messageFields} FROM (SELECT m.* FROM messages m WHERE m.owner_id=$1 AND m.thread_id=$2 AND m.hidden_at IS NULL AND m.created_at>=COALESCE($3::timestamptz,'-infinity') AND ${chatMessageSql} ORDER BY date_trunc('milliseconds',m.created_at) DESC,m.id DESC LIMIT 151) m
-         LEFT JOIN messages target ON target.id=m.reply_to_message_id AND target.owner_id=m.owner_id AND target.hidden_at IS NULL ORDER BY date_trunc('milliseconds',m.created_at),m.id`,
+      `SELECT ${messageFields} FROM (SELECT m.* FROM messages m WHERE m.owner_id=$1 AND m.thread_id=$2 AND m.hidden_at IS NULL AND m.created_at>=COALESCE($3::timestamptz,'-infinity') AND ${chatMessageSql} ORDER BY date_trunc('milliseconds',m.created_at AT TIME ZONE 'UTC') DESC,m.id DESC LIMIT 151) m
+         LEFT JOIN messages target ON target.id=m.reply_to_message_id AND target.owner_id=m.owner_id AND target.hidden_at IS NULL ORDER BY date_trunc('milliseconds',m.created_at AT TIME ZONE 'UTC'),m.id`,
       [ownerId, thread.id, cleared ?? null],
     );
     const hiddenMetadata = messageRows.then(({ rows }) =>
@@ -490,6 +493,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
       activity,
       recovery,
       phoneOffer,
+      sleepNotice,
     ] = await Promise.all([
       messageRows,
       hiddenMetadata,
@@ -511,6 +515,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
       dependencies.activity?.() ?? [],
       chatRecovery(thread.id),
       dependencies.phoneOffer?.(),
+      dependencies.sleepNotice?.(),
     ]);
     const hasEarlierMessages = messages.rows.length > 150;
     const visibleIds = new Set(hiddenMessages.rows[0]!.visibleIds);
@@ -518,27 +523,32 @@ export async function createApp(dependencies: AppDependencies = {}) {
       .slice(hasEarlierMessages ? 1 : 0)
       .filter((message) => visibleIds.has(message.id));
     const recentIds = new Set(turns.rows.map((turn) => turn.id));
-    const olderTurns = await messageTurns(
-      thread.id,
-      visibleMessages.map((message) => message.turnId).filter((id) => id && !recentIds.has(id)),
-    );
+    const [olderTurns, tasks, renderedMessages] = await Promise.all([
+      messageTurns(
+        thread.id,
+        visibleMessages.map((message) => message.turnId).filter((id) => id && !recentIds.has(id)),
+      ),
+      dependencies.taskLedger?.(),
+      messageViews(visibleMessages),
+    ]);
     const planning = dependencies.planningTasks?.();
     return {
       threadId: thread.id,
       ...(cleared ? { chatClearedAt: cleared } : {}),
       ...(recovery ? { chatRecovery: recovery } : {}),
-      tasks: await dependencies.taskLedger?.(),
+      tasks,
       hasEarlierMessages,
       hiddenMessageCount: hiddenMessages.rows[0]!.count,
       hiddenMessageIds: hiddenMessages.rows[0]!.ids,
       pendingAnswerChoiceMessageIds: pendingChoices.rows.map(({ id }) => id),
-      messages: await messageViews(visibleMessages),
+      messages: renderedMessages,
       turns: [...turns.rows, ...olderTurns],
       activity,
       verificationRequests,
       planningTasks: planning !== undefined,
       ...(planning ? { planningStep: planning } : {}),
       ...(phoneOffer ? { phoneOffer } : {}),
+      ...(sleepNotice ? { sleepNotice: true as const } : {}),
       configuration: publicConfiguration(),
     };
   });
@@ -616,8 +626,11 @@ export async function createApp(dependencies: AppDependencies = {}) {
     const rows = await pool.query(
       `SELECT ${messageFields} FROM messages m
       LEFT JOIN messages target ON target.id=m.reply_to_message_id AND target.owner_id=m.owner_id AND target.hidden_at IS NULL
-      WHERE m.owner_id=$1 AND m.thread_id=$4 AND m.hidden_at IS NULL AND m.created_at>=COALESCE((SELECT chat_cleared_at FROM threads WHERE id=$4 AND owner_id=$1),'-infinity') AND ${chatMessageSql} AND ($2::timestamptz IS NULL OR date_trunc('milliseconds',m.created_at) < $2 OR (date_trunc('milliseconds',m.created_at) = $2 AND $3::uuid IS NOT NULL AND m.id < $3))
-      ORDER BY date_trunc('milliseconds',m.created_at) DESC,m.id DESC LIMIT 61`,
+      WHERE m.owner_id=$1 AND m.thread_id=$4 AND m.hidden_at IS NULL AND m.created_at>=COALESCE((SELECT chat_cleared_at FROM threads WHERE id=$4 AND owner_id=$1),'-infinity') AND ${chatMessageSql}
+        AND ($2::timestamptz IS NULL
+          OR ($3::uuid IS NULL AND date_trunc('milliseconds',m.created_at AT TIME ZONE 'UTC') < date_trunc('milliseconds',$2::timestamptz AT TIME ZONE 'UTC'))
+          OR ($3::uuid IS NOT NULL AND (date_trunc('milliseconds',m.created_at AT TIME ZONE 'UTC'),m.id) < (date_trunc('milliseconds',$2::timestamptz AT TIME ZONE 'UTC'),$3::uuid)))
+      ORDER BY date_trunc('milliseconds',m.created_at AT TIME ZONE 'UTC') DESC,m.id DESC LIMIT 61`,
       [ownerId, query.before ?? null, query.beforeId ?? null, thread.id],
     );
     const page = rows.rows.slice(0, 60);
@@ -941,6 +954,7 @@ export async function createApp(dependencies: AppDependencies = {}) {
   });
   app.get('/api/events', async (_request, reply) => {
     reply.hijack();
+    if (reply.raw.destroyed || reply.raw.writableEnded) return;
     streams.add(reply.raw);
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -970,12 +984,17 @@ export async function createApp(dependencies: AppDependencies = {}) {
     };
     send({ type: 'refresh' });
     events.on('event', send);
-    const timer = setInterval(() => reply.raw.write(': keepalive\n\n'), 15000);
-    reply.raw.on('close', () => {
+    const timer = setInterval(() => {
+      if (!reply.raw.destroyed) reply.raw.write(': keepalive\n\n');
+    }, 15000);
+    timer.unref();
+    const cleanup = () => {
       streams.delete(reply.raw);
       clearInterval(timer);
       events.off('event', send);
-    });
+    };
+    reply.raw.on('close', cleanup);
+    if (reply.raw.destroyed) cleanup();
   });
   app.post('/api/uploads', async (request) => {
     const file = await request.file();

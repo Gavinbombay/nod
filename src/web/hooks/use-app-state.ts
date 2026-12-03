@@ -166,7 +166,7 @@ export function useAppState(accountId?: string) {
             setState((current) => (current ? { ...current, activity } : current));
             activitySeen.current++;
             const taskRelatedActivity = JSON.stringify(
-              activity.filter((item) => item.taskId || !item.runId),
+              activity.filter((item) => Boolean(item.taskId)),
             );
             if (taskRelatedActivity !== activityWithoutScheduleRuns) {
               activityWithoutScheduleRuns = taskRelatedActivity;

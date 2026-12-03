@@ -1304,8 +1304,12 @@ test('fresh packaged Welcome captures one bounded opening and preserves an uncer
           Object.keys(event.properties).sort(),
           [
             '$current_url',
+            '$device_type',
             '$geoip_disable',
             '$host',
+            '$lib',
+            '$os',
+            '$os_version',
             '$pathname',
             '$process_person_profile',
             'analytics_schema',
@@ -5661,6 +5665,7 @@ test('verified server connections use the desktop ID and require both sharing ga
         {
           initialState: 'fresh',
           packaged: true,
+          platform: 'darwin',
           buildMetadata: { release: true },
           version: '0.1.17',
           prepareRuntime: () => assert.fail('A remote client must not prepare a local runtime.'),
@@ -5729,6 +5734,10 @@ test('verified server connections use the desktop ID and require both sharing ga
           analytics_schema: posthogHost.schemaVersion,
           environment: 'production',
           surface: 'desktop',
+          $lib: 'nod-desktop',
+          $device_type: 'Desktop',
+          $os: 'Mac OS X',
+          $os_version: '0.0.0',
           app_version: '0.1.17',
           route: '/server',
           $current_url: 'https://app.example/server',
@@ -5776,6 +5785,7 @@ test('server consent changes during native capture suppress a verified connectio
         {
           initialState: 'fresh',
           packaged: true,
+          platform: 'darwin',
           buildMetadata: { release: true },
           version: '0.1.17',
           prepareRuntime: () => assert.fail('A remote client must not prepare a local runtime.'),
@@ -13362,4 +13372,94 @@ test('startup status masks overlapping credentials and private roots in one pass
   assert.ok(!review.content.includes('Synthetic Private Owner'));
   assert.ok(!review.content.includes('synthetic-private-cross-tail'));
   assert.ok(!review.content.includes('synthetic-private-path-tail'));
+});
+
+test('runtime wake monitor tolerates a transient thaw failure and recovers an unresponsive engine after sleep', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lifecycleModule = await import('../main/lifecycle.mjs');
+  assert.equal(typeof lifecycleModule.startRuntimeWakeMonitor, 'function');
+  const powerMonitor = new EventEmitter();
+  let isActive = false;
+  let checks = 0;
+  let recoveries = 0;
+  let outcomes = [];
+  let recoveryError;
+  const reported = [];
+  const stop = lifecycleModule.startRuntimeWakeMonitor({
+    powerMonitor,
+    retryDelayMs: 500,
+    active: () => isActive,
+    checkHealth: async () => {
+      checks++;
+      const next = outcomes.shift();
+      if (next instanceof Error) throw next;
+    },
+    recover: async () => {
+      recoveries++;
+      if (recoveryError) throw recoveryError;
+    },
+    onError: (error) => reported.push(error),
+  });
+  t.after(stop);
+  const settle = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  powerMonitor.emit('resume');
+  await settle();
+  assert.equal(checks, 0);
+  assert.equal(recoveries, 0);
+
+  isActive = true;
+  outcomes = [new Error('ECONNREFUSED'), undefined];
+  powerMonitor.emit('resume');
+  await settle();
+  assert.equal(checks, 1);
+  assert.equal(recoveries, 0);
+  t.mock.timers.tick(500);
+  await settle();
+  assert.equal(checks, 2);
+  assert.equal(recoveries, 0);
+
+  outcomes = [new Error('ETIMEDOUT'), new Error('ETIMEDOUT')];
+  powerMonitor.emit('resume');
+  await settle();
+  t.mock.timers.tick(500);
+  await settle();
+  assert.equal(checks, 4);
+  assert.equal(recoveries, 1);
+  assert.deepEqual(reported, []);
+
+  const stopFailure = new Error('The previous Nod process has not stopped.');
+  recoveryError = stopFailure;
+  outcomes = [new Error('ETIMEDOUT'), new Error('ETIMEDOUT')];
+  powerMonitor.emit('resume');
+  await settle();
+  t.mock.timers.tick(500);
+  await settle();
+  assert.equal(recoveries, 2);
+  assert.deepEqual(reported, [stopFailure]);
+  recoveryError = undefined;
+  outcomes = [undefined];
+  powerMonitor.emit('resume');
+  await settle();
+  assert.equal(checks, 7);
+  assert.equal(recoveries, 2);
+  assert.deepEqual(reported, [stopFailure]);
+
+  outcomes = [new Error('ETIMEDOUT'), undefined];
+  powerMonitor.emit('resume');
+  await settle();
+  assert.equal(checks, 8);
+  stop();
+  t.mock.timers.tick(500);
+  await settle();
+  assert.equal(checks, 8);
+  assert.equal(recoveries, 2);
+
+  outcomes = [new Error('ETIMEDOUT'), new Error('ETIMEDOUT')];
+  powerMonitor.emit('resume');
+  await settle();
+  assert.equal(checks, 8);
+  assert.equal(recoveries, 2);
 });

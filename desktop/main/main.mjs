@@ -61,7 +61,11 @@ import { createChatReadCursorStore } from './chat-read-cursors.mjs';
 import { chromiumFetch } from './chromium-fetch.mjs';
 import { registerArtifactFileHandlers } from './artifact-file-handlers.mjs';
 import { saveArtifactDownload } from './downloads.mjs';
-import { createDesktopLifecycle, startupErrorDetails } from './lifecycle.mjs';
+import {
+  createDesktopLifecycle,
+  startRuntimeWakeMonitor,
+  startupErrorDetails,
+} from './lifecycle.mjs';
 import { createMacEncryption } from './mac-encryption.mjs';
 import {
   createDesktopUpdater,
@@ -278,6 +282,7 @@ let installUpdateOnQuit = true;
 let dismissedUpdateVersion;
 let pendingPreload;
 let stopUpdateChecks;
+let stopWakeMonitor;
 let disposeArtifactFiles;
 let closingEngine = false;
 let tray;
@@ -1823,6 +1828,17 @@ async function captureNativeAnalytics({
           analytics_schema: posthogConfig.schemaVersion,
           environment: analyticsEnvironment(nodBuild),
           surface: 'desktop',
+          $lib: 'nod-desktop',
+          $device_type: 'Desktop',
+          $os:
+            process.platform === 'darwin'
+              ? 'Mac OS X'
+              : process.platform === 'win32'
+                ? 'Windows'
+                : process.platform === 'linux'
+                  ? 'Linux'
+                  : process.platform,
+          $os_version: process.getSystemVersion(),
           app_version: app.getVersion(),
           ...properties,
           route,
@@ -3220,6 +3236,7 @@ async function quit(complete, failure = 'Nod could not finish shutting down.', u
     (error) => void writeDiagnostic(error.message).catch(() => {}),
   );
   await zoomPersistence;
+  stopWakeMonitor?.();
   stopUpdateChecks?.();
   const stoppingUpdates = updates?.dispose();
   updateReadinessNotice();
@@ -3899,6 +3916,48 @@ else {
           () => {},
         );
       }
+      stopWakeMonitor = startRuntimeWakeMonitor({
+        powerMonitor,
+        active: () =>
+          Boolean(engine) && engineReady && !closingEngine && !quitting && !remoteConnection,
+        checkHealth: async (signal) => {
+          const response = await engineRequest('/api/health', {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          });
+          if (!response.ok || (await response.json()).ok !== true)
+            throw new Error(`HTTP ${response.status}`);
+        },
+        recover: async (error) => {
+          if (!(await confirmRestart())) return;
+          const shown = [...engineWindows].some(
+            (window) => !window.isDestroyed() && window.isVisible(),
+          );
+          void writeDiagnostic(
+            `Local engine did not respond after sleep (${error?.message || 'health_failed'}). Restarting.`,
+            { event: 'wake_recovery' },
+          ).catch(() => {});
+          try {
+            await stopEngine();
+          } catch (stopError) {
+            void writeDiagnostic(
+              `Local engine could not stop after sleep (${stopError?.message || 'stop_failed'}). Restart skipped.`,
+              { event: 'wake_recovery', error: stopError },
+            ).catch(() => {});
+            return;
+          }
+          if (quitting || remoteConnection) return;
+          await prepare({ retry: true });
+          if (status.phase === 'error') {
+            if (!openWindow()) showSettings('general', true);
+          } else if (shown) showEngine({ focus: false });
+        },
+        onError: (error) => {
+          void writeDiagnostic(
+            `Local engine wake check failed (${error?.message || 'wake_failed'}).`,
+            { event: 'wake_recovery', error },
+          ).catch(() => {});
+        },
+      });
       configureAppSession();
       const image = nativeImage.createFromPath(join(desktopRoot, 'main', 'trayTemplate.png'));
       image.setTemplateImage(true);

@@ -11,6 +11,7 @@ import {
   type ScheduleRunPresentation,
   withPictures,
 } from '../shared/presentation.ts';
+import type { ScheduleDefaultKey } from '../shared/morning-brief.ts';
 import {
   answerChoicesSchema,
   choiceAnswerText,
@@ -33,8 +34,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, join, posix } from 'node:path';
 import { PgBoss } from 'pg-boss';
 import type { Pool, PoolClient } from 'pg';
-import { cancellationTransaction, pool } from './db.ts';
+import { cancellationTransaction, pool, poolSize } from './db.ts';
 import { afterCommit, afterRollback, transaction } from './transaction.ts';
+import { fileBytes } from '../shared/files.ts';
 import {
   laterSupersedingTurnSql,
   turnChainSql,
@@ -107,7 +109,7 @@ const rasterTypes = new Set([
 export const boss = new PgBoss({
   connectionString: databaseUrl,
   schema: process.env.PGBOSS_SCHEMA || 'pgboss',
-  max: 10,
+  max: Math.min(10, Math.max(2, poolSize(process.env.DATABASE_POOL_MAX, 12))),
 });
 async function cardPictures(
   presentation: Presentation | undefined,
@@ -298,7 +300,12 @@ export interface ThreadDependencies {
     bytes: Uint8Array,
     signal?: AbortSignal,
   ) => Promise<void>;
-  readArtifact?: (threadId: string, path: string, maxBytes: number) => Promise<Uint8Array>;
+  readArtifact?: (
+    threadId: string,
+    path: string,
+    maxBytes: number,
+    purpose?: 'attachment' | 'publication',
+  ) => Promise<Uint8Array>;
   workspaceAvailable?: () => boolean;
   cardImage?: (url: string, signal: AbortSignal) => Promise<PreviewImage | null>;
   mapTile?: (
@@ -321,6 +328,7 @@ export interface ThreadDependencies {
   spendingLimit?: () => Promise<{ monthlyUsd: number } | null>;
   checkIn?: (sessionId: string, turnId: string) => Promise<RuntimeContext['checkIn']>;
   scheduleCache?: (turnId: string) => Promise<RuntimeContext['scheduleCache']>;
+  scheduleDefault?: (turnId: string) => Promise<ScheduleDefaultKey | undefined>;
   skipTurn?: (sourceId: string) => Promise<boolean>;
   accountProfile?: () => Promise<RuntimeContext['account']>;
   connectedApps?: () => Promise<NonNullable<RuntimeContext['connectedApps']>>;
@@ -843,6 +851,7 @@ async function readAnswer(
     replyToMessageId: options.replyToMessageId,
     seenMessageId: options.seenMessageId,
     hasAttachments,
+    signal: arrival,
   });
 }
 
@@ -1571,6 +1580,20 @@ async function finishTurn(
 
 const interrupted = 'Interrupted.';
 
+function interruption(paused: boolean, desktop: boolean | undefined) {
+  if (!paused)
+    return {
+      reason: 'It stopped partway because Nod was closed or restarted while it was running',
+    };
+  return desktop
+    ? {
+        reason:
+          'It stopped partway because Nod was paused for more than a minute, usually because this computer went to sleep',
+        link: 'server' as const,
+      }
+    : { reason: 'It stopped partway because Nod was paused for more than a minute' };
+}
+
 const offlineCause =
   /\(transport cause: (ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ENETDOWN)\)\s*\[request phase: [^\]]*\]$/;
 const offlineHint = `Scheduled tasks run only while this computer is awake and online. To keep them running while it sleeps, [run Nod on a server](https://nod.n8n.io/docs/deploy/self-host/).`;
@@ -1578,7 +1601,7 @@ const offlineHint = `Scheduled tasks run only while this computer is awake and o
 function offlineFailure(error: unknown, provider: string | undefined) {
   if (
     !(error instanceof ModelRequestError) ||
-    ['compatible', 'azure', 'amazon-bedrock'].includes(String(provider))
+    ['compatible', 'bifrost', 'azure', 'amazon-bedrock'].includes(String(provider))
   )
     return;
   const code = offlineCause.exec(error.message)?.[1];
@@ -1854,7 +1877,10 @@ export async function startThreadWorkers(dependencies: ThreadDependencies) {
   const stranded = await pool.query("SELECT id FROM turns WHERE owner_id=$1 AND status='running'", [
     ownerId,
   ]);
-  for (const turn of stranded.rows) await failTurn(turn.id, dependencies.present);
+  for (const turn of stranded.rows)
+    await failTurn(turn.id, dependencies.present, interrupted, {
+      cause: interruption(false, dependencies.desktopRuntime),
+    });
   await sendDrain(undefined, (await activeThread()).id);
   const start = async () =>
     (drainWorker = await boss.work<{ threadId: string }>(
@@ -1909,7 +1935,10 @@ async function claimTurns(threadId: string) {
   }, pool);
 }
 
-export async function sweepExpiredTurns(present?: ThreadDependencies['present']) {
+export async function sweepExpiredTurns({
+  present,
+  desktop,
+}: { present?: ThreadDependencies['present']; desktop?: boolean } = {}) {
   await cardInteractions.expireOffers().catch(() => {});
   const { rows } = await pool.query<{ id: string }>(
     `SELECT id FROM turns
@@ -1925,10 +1954,40 @@ export async function sweepExpiredTurns(present?: ThreadDependencies['present'])
         [row.id, ownerId],
       )
       .then((res) => res.rowCount ?? 0);
-    if (expired && (await failTurn(row.id, present))) swept++;
+    const cause = interruption(running.has(row.id), desktop);
+    if (expired && (await failTurn(row.id, present, interrupted, { cause }))) swept++;
     abortTurns([row.id]);
   }
   return swept;
+}
+
+export async function reconcileQueuedTurns() {
+  if (stopping) return;
+  const { rows } = await pool.query<{ thread_id: string }>(
+    `SELECT DISTINCT u.thread_id FROM turns u JOIN threads th ON th.id=u.thread_id
+     WHERE u.owner_id=$1 AND th.archived_at IS NULL AND u.status='queued'
+       AND (u.start_after IS NULL OR u.start_after<=now())
+       AND NOT EXISTS (
+         SELECT 1 FROM turns r WHERE r.owner_id=$1 AND r.thread_id=u.thread_id
+           AND r.session_id=u.session_id AND r.status='running'
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM turns d WHERE d.owner_id=$1 AND d.session_id=u.session_id
+           AND d.status='queued' AND d.start_after>now()
+       )`,
+    [ownerId],
+  );
+  for (const row of rows) await sendDrain(undefined, row.thread_id);
+}
+
+export async function sweepTurns({
+  present,
+  desktop,
+}: { present?: ThreadDependencies['present']; desktop?: boolean } = {}) {
+  await sweepExpiredTurns({ present, desktop }).catch((error) =>
+    logFailure('turn_lease_sweep', error),
+  );
+  await reconcileQueuedTurns().catch((error) => logFailure('thread_drain_failed', error));
 }
 
 async function takeQueuedMessages(turnId: string, sessionId: string, channel: string) {
@@ -2253,6 +2312,10 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
   const work = dependencies.analytics
     ? await analyticsWork(turn).catch(() => undefined)
     : undefined;
+  const scheduleDefault =
+    work?.work_type === 'scheduled'
+      ? await dependencies.scheduleDefault?.(turn.id as string).catch(() => undefined)
+      : undefined;
   const analyticsProperties = {
     ...work,
     ...(dependencies.taskClassification ? { task_taxonomy_version: 1 as const } : {}),
@@ -2386,6 +2449,31 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       cardPictures(presentation, dependencies.cardImage, signal),
       cardMap(presentation, dependencies.mapTile, signal),
     ]);
+    const references = replyFileReferences(text);
+    const stagedFiles = new Map<string, { bytes: Buffer; fileName: string; mimeType: string }>();
+    const skippedPaths = new Set<string>();
+    for (const reference of references) {
+      const path = posix.resolve(`/workspace/${threadId}`, reference.path);
+      if (published.has(path) || stagedFiles.has(path) || skippedPaths.has(path)) continue;
+      const read = dependencies.readArtifact;
+      if (!read) throw new Error('Workspace file delivery is unavailable.');
+      await ensureCurrent();
+      try {
+        const resolved = artifacts.resolvePublication(threadId, path);
+        const bytes = Buffer.from(
+          await read(threadId, resolved.relativePath, fileBytes, 'publication'),
+        );
+        stagedFiles.set(path, {
+          bytes,
+          fileName: resolved.fileName,
+          mimeType: resolved.mimeType,
+        });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        skippedPaths.add(path);
+        logFailure('reply_file_skipped', error, { threadId, turnId });
+      }
+    }
     try {
       const id = await current(async (client) => {
         afterRollback(client, () => {
@@ -2439,21 +2527,21 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
           };
         }
         const files = new Map(attachments.map((file) => [file.id, file]));
-        const references = replyFileReferences(text);
         const replacements: Array<{ start: number; end: number; artifact: Artifact }> = [];
         for (const reference of references) {
           const path = posix.resolve(`/workspace/${threadId}`, reference.path);
+          if (skippedPaths.has(path)) continue;
           let artifact = created.get(path) ?? published.get(path);
           if (!artifact) {
-            const read = dependencies.readArtifact;
-            if (!read) throw new Error('Workspace file delivery is unavailable.');
+            const staged = stagedFiles.get(path);
+            if (!staged) continue;
             await client.query('SAVEPOINT reply_file');
             try {
-              artifact = await artifacts.publishArtifact(
+              artifact = await artifacts.storeArtifact(
+                staged.bytes,
+                staged.fileName,
+                staged.mimeType,
                 threadId,
-                path,
-                undefined,
-                read,
                 client,
                 (remove) => cleanup.push(remove),
               );
@@ -2992,16 +3080,16 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       publish: async (path, name) => {
         const read = dependencies.readArtifact;
         if (!read) throw new Error('Workspace file delivery is unavailable.');
+        const targetPath = taskContext
+          ? posix.resolve(`/workspace/${threadId}/tasks/${taskContext.id}`, path)
+          : path;
+        const resolved = artifacts.resolvePublication(threadId, targetPath, name);
+        await ensureCurrent();
+        const bytes = Buffer.from(
+          await read(threadId, resolved.relativePath, fileBytes, 'publication'),
+        );
         const artifact = await current((client) =>
-          artifacts.publishArtifact(
-            threadId,
-            taskContext
-              ? posix.resolve(`/workspace/${threadId}/tasks/${taskContext.id}`, path)
-              : path,
-            name,
-            read,
-            client,
-          ),
+          artifacts.storeArtifact(bytes, resolved.fileName, resolved.mimeType, threadId, client),
         );
         published.set(
           posix.resolve(
@@ -3045,6 +3133,11 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
     if (taskContext && result.status === 'succeeded' && result.result)
       await post(result.result, shared.splice(0));
     if (taskContext && result.completed) await dependencies.settleTask?.(ref, result.completed);
+    const opened =
+      !taskContext && result.status === 'succeeded'
+        ? await dependencies.taskContext?.(ref)
+        : undefined;
+    if (opened) await dependencies.settleTask?.(ref, replies.at(-1)?.text.trim() || opened.title);
     if (shared.length && (result.status === 'succeeded' || !result.message))
       await post('', shared.splice(0));
     const finalReply = result.spokenReply
@@ -3215,7 +3308,9 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
       }
       if (leaseLost) {
         outcome = 'interrupted';
-        await failTurn(turnId, dependencies.present);
+        await failTurn(turnId, dependencies.present, interrupted, {
+          cause: interruption(true, dependencies.desktopRuntime),
+        });
         return;
       }
       outcome = 'cancelled';
@@ -3348,6 +3443,7 @@ async function executeTurn(turn: any, dependencies: ThreadDependencies) {
                 : outcome,
           duration_ms: Math.max(0, Date.now() - startedAt),
           queue_duration_ms: Math.max(0, startedAt - new Date(turn.created_at).getTime()),
+          ...(scheduleDefault ? { schedule_default: scheduleDefault } : {}),
           ...(waitingReason ? { waiting_reason: waitingReason } : {}),
           ...(outcome === 'failed'
             ? {

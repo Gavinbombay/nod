@@ -1,3 +1,4 @@
+import { cancellationTransaction } from './db.ts';
 import { transaction } from './transaction.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -170,7 +171,7 @@ export async function sealedDataExists(pool: Pick<Pool, 'query'>) {
 const keyCheck = { id: 'key-check', owner_id: owner, origin: 'nod:vault' };
 
 async function verifyKey(pool: Pool, key: Buffer) {
-  await transaction(async (client) => {
+  await cancellationTransaction(async (client) => {
     await lockSetup(client, `nod-vault-key:${owner}`);
     await client.query(
       'CREATE TABLE IF NOT EXISTS vault_key_check (owner_id text PRIMARY KEY, ciphertext text NOT NULL)',

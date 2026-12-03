@@ -42,8 +42,10 @@ export const apiKeyModelProviders = [
 ] as const;
 
 export const apiKeyConnectionProviders = [...apiKeyModelProviders, 'elevenlabs'] as const;
-export const modelProviders = [...apiKeyModelProviders, 'compatible'] as const;
-export type ModelProvider = (typeof apiKeyConnectionProviders)[number] | 'compatible';
+export const modelProviders = [...apiKeyModelProviders, 'bifrost', 'compatible'] as const;
+export type ModelProvider = (typeof apiKeyConnectionProviders)[number] | 'bifrost' | 'compatible';
+export const usesServerAddress = (provider: ModelProvider) =>
+  provider === 'compatible' || provider === 'bifrost';
 export type ModelMethod = 'api_key' | 'subscription' | 'oauth';
 export type ModelEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -171,6 +173,18 @@ export function routeModel(
   const lane = route === 'light' ? undefined : present(route);
   if (lane) return { selection: lane, follows: 'lane' };
   return models.selection ? { selection: models.selection, follows: 'chat' } : null;
+}
+
+export function writesCardsUnaided(provider: string, model: string) {
+  if (provider === 'compatible') return false;
+  const id = model.toLowerCase();
+  const from = (pattern: RegExp, major: number) => Number(pattern.exec(id)?.[1] ?? 0) >= major;
+  return (
+    from(/gpt-(\d+)(?:\.\d+)?-sol/, 6) ||
+    from(/claude-(?:opus|sonnet)-(\d+)/, 5) ||
+    from(/gemini-(\d+)(?:\.\d+)?-argon/, 4) ||
+    from(/fable-(\d+)/, 5)
+  );
 }
 
 export function boundedPrice(cost: ModelChoice['pricing']) {
@@ -323,6 +337,7 @@ export const modelProviderNames = {
   'xiaomi-token-plan-sgp': 'Xiaomi Token Plan Singapore',
   zai: 'Z.AI',
   'zai-coding-cn': 'Z.AI Coding China',
+  bifrost: 'Bifrost',
   compatible: 'OpenAI-compatible',
 } as const satisfies Record<ModelProvider, string>;
 
@@ -475,6 +490,7 @@ export const modelProviderInfo: Record<
   },
   zai: { keyUrl: 'z.ai/manage-apikey/apikey-list', env: 'ZAI_API_KEY', catalog: 'bundled' },
   'zai-coding-cn': { keyUrl: 'open.bigmodel.cn', env: 'ZAI_CODING_CN_API_KEY', catalog: 'bundled' },
+  bifrost: { keyUrl: '', env: 'BIFROST_API_KEY', catalog: 'account' },
   compatible: { keyUrl: '', env: 'OPENAI_COMPATIBLE_API_KEY', catalog: 'account' },
 };
 

@@ -9959,6 +9959,8 @@ test('startup facts keep only structured bounded codes and do not call getters o
     undefined,
   );
   assert.equal(calls, 0);
+  assert.equal(startupEventFacts('wake_recovery', {}).event, 'wake_recovery');
+  assert.equal(startupEventFacts('synthetic-private-event', {}).event, 'diagnostic_text_omitted');
   for (const value of [-1, 1.5, Infinity, NaN, 86400001])
     assert.equal(startupEventFacts('update', { durationMs: value }).durationMs, undefined);
   assert.equal(

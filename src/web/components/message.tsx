@@ -52,8 +52,11 @@ import {
 import { nextReaction, reactionName } from '../lib/reactions';
 import { SetupActions } from './setup-link';
 import { TelegramChatLink, useTelegramChatUrl } from './telegram-chat-link';
-import { BrowserHandoff } from './browser-handoff';
 import { MessageAttachments } from './attachment-card';
+
+const BrowserHandoff = lazy(() =>
+  import('./browser-handoff').then((m) => ({ default: m.BrowserHandoff })),
+);
 import { AudioPlayer } from './audio-player';
 import { AnswerChoices, ChoiceAnswer, type AnswerChoicesProps } from './answer-choices';
 import { ApprovalCard, ApprovalChoiceCard, ApprovalFields, CodeRequestCard } from './action-card';
@@ -61,11 +64,16 @@ import { MessageLinkTooltip } from './message-link-tooltip';
 import { Tooltip } from './tooltip';
 import type { ImagePreview } from './attachment-images';
 import { MessagePresentation } from './message-presentation';
-import { CardPickContext, type CardPick } from './presentation-cards';
-import { BugReportCard } from './bug-report-card';
-import { ScheduleRunTrack } from './schedule-run';
+import { CardPickContext, type CardPick } from './card-pick-context';
 import { formatFullDateTime, formatTime, useDateFormat } from '../lib/date-format';
 import { copyContent, selectedText } from '../lib/clipboard';
+
+const BugReportCard = lazy(() =>
+  import('./bug-report-card').then((m) => ({ default: m.BugReportCard })),
+);
+const ScheduleRunTrack = lazy(() =>
+  import('./schedule-run').then((m) => ({ default: m.ScheduleRunTrack })),
+);
 
 function CopyBlock({ children, table = false }: { children: React.ReactNode; table?: boolean }) {
   const content = useRef<HTMLDivElement>(null);
@@ -126,7 +134,53 @@ function QuoteBlock({ children }: { children?: React.ReactNode }) {
   return <span> {children} </span>;
 }
 
-export function MessageQuote({
+const quoteRemarkPlugins = [remarkGfm];
+const quoteRehypePlugins: NonNullable<Parameters<typeof Markdown>[0]['rehypePlugins']> = [
+  rehypeRaw,
+  rehypeMessageBreaks,
+  [rehypeSanitize, messageSchema],
+];
+const quoteAllowedElements = [
+  'p',
+  'div',
+  'blockquote',
+  'pre',
+  'li',
+  'td',
+  'th',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'strong',
+  'em',
+  'del',
+  'code',
+  'u',
+  'br',
+  'img',
+];
+const QuoteImage = ({ alt }: { alt?: string }) => <span>{alt || 'Image'}</span>;
+const quoteComponents = {
+  p: QuoteBlock,
+  div: QuoteBlock,
+  blockquote: QuoteBlock,
+  pre: QuoteBlock,
+  li: QuoteBlock,
+  td: QuoteBlock,
+  th: QuoteBlock,
+  h1: QuoteBlock,
+  h2: QuoteBlock,
+  h3: QuoteBlock,
+  h4: QuoteBlock,
+  h5: QuoteBlock,
+  h6: QuoteBlock,
+  img: QuoteImage,
+};
+
+export const MessageQuote = memo(function MessageQuote({
   message,
   composing = false,
 }: {
@@ -157,47 +211,11 @@ export function MessageQuote({
             message.text
           ) : (
             <Markdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeRaw, rehypeMessageBreaks, [rehypeSanitize, messageSchema]]}
-              allowedElements={[
-                'p',
-                'div',
-                'blockquote',
-                'pre',
-                'li',
-                'td',
-                'th',
-                'h1',
-                'h2',
-                'h3',
-                'h4',
-                'h5',
-                'h6',
-                'strong',
-                'em',
-                'del',
-                'code',
-                'u',
-                'br',
-                'img',
-              ]}
+              remarkPlugins={quoteRemarkPlugins}
+              rehypePlugins={quoteRehypePlugins}
+              allowedElements={quoteAllowedElements}
               unwrapDisallowed
-              components={{
-                p: QuoteBlock,
-                div: QuoteBlock,
-                blockquote: QuoteBlock,
-                pre: QuoteBlock,
-                li: QuoteBlock,
-                td: QuoteBlock,
-                th: QuoteBlock,
-                h1: QuoteBlock,
-                h2: QuoteBlock,
-                h3: QuoteBlock,
-                h4: QuoteBlock,
-                h5: QuoteBlock,
-                h6: QuoteBlock,
-                img: ({ alt }) => <span>{alt || 'Image'}</span>,
-              }}
+              components={quoteComponents}
             >
               {message.text || 'Attachment'}
             </Markdown>
@@ -206,7 +224,7 @@ export function MessageQuote({
       </button>
     </Tooltip>
   );
-}
+});
 
 export const MessageText = memo(function MessageText({
   text,
@@ -298,12 +316,14 @@ export const MessageText = memo(function MessageText({
         </Markdown>
         <SetupActions actions={actions.filter((action) => !connected(action.href))} />
         {(handoff || kept) && handoffTurnId && (
-          <BrowserHandoff
-            key={handoffTurnId}
-            turnId={handoffTurnId}
-            paused={handoffPaused}
-            onKeep={setKept}
-          />
+          <Suspense fallback={null}>
+            <BrowserHandoff
+              key={handoffTurnId}
+              turnId={handoffTurnId}
+              paused={handoffPaused}
+              onKeep={setKept}
+            />
+          </Suspense>
         )}
       </div>
       <MessageLinkTooltip content={content} text={text} />
@@ -947,7 +967,11 @@ export function MessageBubble({
     >
       <div className="message-content">
         {work && <WorkLabel work={work} />}
-        {run && <ScheduleRunTrack run={run} />}
+        {run && (
+          <Suspense fallback={null}>
+            <ScheduleRunTrack run={run} />
+          </Suspense>
+        )}
         {modelFailure && <ModelFailureCard failure={modelFailure} />}
         <div
           className="message-row"
@@ -1069,12 +1093,14 @@ export function MessageBubble({
                 message.presentation.type !== 'apps' &&
                 message.presentation.type !== 'schedule-run' &&
                 (message.presentation.type === 'bug-report' ? (
-                  <BugReportCard
-                    key={message.presentation.draftId}
-                    draftId={message.presentation.draftId}
-                    title={message.presentation.title}
-                    summary={message.presentation.summary}
-                  />
+                  <Suspense fallback={null}>
+                    <BugReportCard
+                      key={message.presentation.draftId}
+                      draftId={message.presentation.draftId}
+                      title={message.presentation.title}
+                      summary={message.presentation.summary}
+                    />
+                  </Suspense>
                 ) : (
                   <CardPickContext.Provider value={cardPick}>
                     <MessagePresentation value={message.presentation} messageId={message.id} />

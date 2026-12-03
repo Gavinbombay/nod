@@ -4,7 +4,7 @@ import { databaseUrl, ownerId } from './config.ts';
 import { locksTable } from './locks.ts';
 import { transaction } from './transaction.ts';
 
-function poolSize(value: string | undefined, fallback: number) {
+export function poolSize(value: string | undefined, fallback: number) {
   const size = value === undefined ? fallback : Number(value);
   if (!Number.isSafeInteger(size) || size < 1)
     throw new Error('The database pool size must be a positive whole number.');
@@ -103,12 +103,17 @@ export async function initializeDatabase() {
     CREATE UNIQUE INDEX IF NOT EXISTS turns_owner_source ON turns(owner_id,source_id) WHERE source_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS turns_thread_queue ON turns(thread_id,status,created_at,id);
     CREATE INDEX IF NOT EXISTS turns_owner_time ON turns(owner_id,created_at,id);
+    CREATE INDEX IF NOT EXISTS turns_owner_session_time ON turns(owner_id,session_id,created_at DESC,id DESC);
+    CREATE INDEX IF NOT EXISTS turns_parent ON turns(owner_id,parent_turn_id) WHERE parent_turn_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS turns_owner_started ON turns(owner_id,started_at DESC,id DESC) WHERE started_at IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS turns_owner_active ON turns(owner_id) WHERE status IN ('queued','running','waiting');
     CREATE UNIQUE INDEX IF NOT EXISTS turns_proactive_queued ON turns(owner_id,thread_id) WHERE proactive AND source='event' AND status='queued';
     CREATE TABLE IF NOT EXISTS turn_events (
       id uuid PRIMARY KEY, turn_id uuid NOT NULL REFERENCES turns(id), type text NOT NULL,
       summary text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS turn_events_turn_time ON turn_events(turn_id,created_at);
+    CREATE INDEX IF NOT EXISTS turn_events_type_time ON turn_events(type,created_at DESC);
     CREATE INDEX IF NOT EXISTS turn_events_progress ON turn_events(turn_id,created_at,id) WHERE type IN ('step','steered');
     ALTER TABLE turn_events ADD COLUMN IF NOT EXISTS run_id uuid;
     ALTER TABLE turn_events ADD COLUMN IF NOT EXISTS parent_run_id uuid;
@@ -222,8 +227,12 @@ export async function initializeDatabase() {
     ALTER TABLE preferences ADD COLUMN IF NOT EXISTS computer_keep_out text[] NOT NULL DEFAULT '{}';
     ALTER TABLE preferences ADD COLUMN IF NOT EXISTS phone_offer_dismissed boolean NOT NULL DEFAULT false;
     ALTER TABLE preferences ADD COLUMN IF NOT EXISTS phone_offer_turn uuid REFERENCES turns(id) ON DELETE SET NULL;
+    ALTER TABLE preferences ADD COLUMN IF NOT EXISTS sleep_notice_seen boolean NOT NULL DEFAULT false;
     CREATE INDEX IF NOT EXISTS messages_owner_time ON messages(owner_id,created_at);
     CREATE INDEX IF NOT EXISTS messages_thread_time ON messages(thread_id,created_at);
+    CREATE INDEX IF NOT EXISTS messages_thread_visible_owner ON messages(owner_id,thread_id) WHERE hidden_at IS NULL;
+    CREATE INDEX IF NOT EXISTS messages_thread_visible_time ON messages(owner_id,thread_id,created_at,id) WHERE hidden_at IS NULL;
+    CREATE INDEX IF NOT EXISTS messages_thread_visible_ms ON messages(owner_id,thread_id,date_trunc('milliseconds',created_at AT TIME ZONE 'UTC') DESC,id DESC) WHERE hidden_at IS NULL;
     DROP TABLE IF EXISTS draft_instructions;
     DROP TABLE IF EXISTS browser_connections;
     DROP TABLE IF EXISTS credential_requests, credential_account_selections, password_manager_accounts;
