@@ -421,6 +421,9 @@ export function createAgentBrowserComputer(options: {
   }
 
   async function reserveBrowser(state: BrowserState, signal?: AbortSignal): Promise<void> {
+    const busyError = () =>
+      new Error('The browser sessions are busy. Finish an open browser task and retry.');
+    const waitDeadline = Date.now() + evictIdleMs + 500;
     const stopped = new Promise<never>((_, reject) => {
       if (signal?.aborted) reject(signal.reason);
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -452,9 +455,7 @@ export function createAgentBrowserComputer(options: {
           try {
             await closeBrowser(candidate.id, false, candidate.lastUsed);
           } catch {
-            throw new Error(
-              'The browser sessions are busy. Finish an open browser task and retry.',
-            );
+            throw busyError();
           }
         }
         if (disposed || state.closed || state.closing)
@@ -466,6 +467,7 @@ export function createAgentBrowserComputer(options: {
     while (!(await Promise.race([reserve(), stopped]))) {
       if (disposed || state.closed || state.closing)
         throw new Error('The browser session has expired. Open the URL again.');
+      if (Date.now() >= waitDeadline) throw busyError();
       await delay(500, undefined, { signal });
     }
   }

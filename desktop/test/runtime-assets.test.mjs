@@ -5378,6 +5378,12 @@ test('the computer starts without PostgreSQL unless a data move is pending, a fa
         );
         return run?.[run.indexOf('--memory') + 1];
       };
+      const tmpfsOf = (name) => {
+        const run = calls.find(
+          (command) => Array.isArray(command) && command[0] === 'run' && command.includes(name),
+        );
+        return run?.flatMap((arg, index) => (arg === '--tmpfs' ? [run[index + 1]] : []));
+      };
       if (outcome === 'move-failed') {
         assert.equal(error.code, 'NOD_DATABASE_MOVE_FAILED');
         assert.match(error.details, /Synthetic dump failure/);
@@ -5467,6 +5473,10 @@ test('the computer starts without PostgreSQL unless a data move is pending, a fa
         [memoryOf(names.workspace), memoryOf(names.browser)],
         outcome === 'low-memory' ? ['1g', '1g'] : ['2g', '2g'],
       );
+      assert.deepEqual(tmpfsOf(names.browser), [
+        outcome === 'low-memory' ? '/tmp:size=256m' : '/tmp:size=1g',
+        '/home/node:uid=1000,gid=1000,mode=700,size=256m',
+      ]);
       assert.deepEqual(Object.keys(runtime).sort(), ['close', 'environment']);
       assert.deepEqual(Object.keys(runtime.environment).sort(), [
         'DOCKER_CONFIG',

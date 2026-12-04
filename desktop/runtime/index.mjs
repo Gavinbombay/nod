@@ -922,7 +922,7 @@ exec "$docker" "$@"
       '--shm-size',
       '256m',
       '--tmpfs',
-      '/tmp:size=1g',
+      `/tmp:size=${lowMemory ? '256m' : '1g'}`,
       '--tmpfs',
       '/home/node:uid=1000,gid=1000,mode=700,size=256m',
       '--volume',

@@ -1521,9 +1521,12 @@ test('many task tabs stay open together and each keeps its own page, while low-m
     await delay(1100);
     const waiting = new AbortController();
     const blocked = open('later', waiting.signal);
-    await delay(700);
-    waiting.abort();
-    await assert.rejects(blocked, { name: 'AbortError' });
+    const watchdog = setTimeout(() => waiting.abort(), 3000);
+    try {
+      await assert.rejects(blocked, /The browser sessions are busy/);
+    } finally {
+      clearTimeout(watchdog);
+    }
     assert.deepEqual(pages(), ['chat', 'scheduled']);
   } finally {
     await Promise.all([computer.dispose(), capped.dispose()]);
