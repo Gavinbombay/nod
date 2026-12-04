@@ -70,6 +70,7 @@ interface BrowserState {
   targetId?: string;
   seenTabs: Set<string>;
   started: boolean;
+  lastUsed: number;
   busy: number;
   closed: boolean;
   closing: boolean;
@@ -252,7 +253,9 @@ export function createAgentBrowserComputer(options: {
   sandbox?: boolean;
   platform?: NodeJS.Platform;
   headless?: boolean;
+  evictIdleMs?: number;
   submitReadyMs?: number;
+  maxLiveSessions?: number;
   viewport?: { width: number; height: number };
   run?: typeof runProcess;
   daemonCommand?: typeof existingDaemonCommand;
@@ -301,6 +304,11 @@ export function createAgentBrowserComputer(options: {
   const viewport = options.viewport;
   const platform = options.platform ?? process.platform;
   const headed = options.headless === undefined ? platform === 'darwin' : !options.headless;
+  const evictIdleMs = options.evictIdleMs ?? 5 * 60_000;
+  const maxLiveSessions =
+    options.maxLiveSessions === undefined
+      ? Number.POSITIVE_INFINITY
+      : Math.max(1, options.maxLiveSessions);
   const holding = (state: BrowserState) =>
     state.heldAt !== undefined && Date.now() - state.heldAt < holdMs;
   let disposed = false;
@@ -375,6 +383,7 @@ export function createAgentBrowserComputer(options: {
         uploads: new Set(),
         seenTabs: new Set(),
         started: false,
+        lastUsed: Date.now(),
         busy: 0,
         closed: false,
         closing: false,
@@ -392,6 +401,7 @@ export function createAgentBrowserComputer(options: {
         state.busy -= 1;
         throw new Error('The browser session has expired. Open the URL again.');
       }
+      state.lastUsed = Date.now();
       try {
         const result = await operation();
         if (state.started && !state.closed && !state.closing)
@@ -399,6 +409,7 @@ export function createAgentBrowserComputer(options: {
         return result;
       } finally {
         state.busy -= 1;
+        state.lastUsed = Date.now();
       }
     };
     const pending = state.queue.then(execute, execute);
@@ -410,12 +421,53 @@ export function createAgentBrowserComputer(options: {
   }
 
   async function reserveBrowser(state: BrowserState, signal?: AbortSignal): Promise<void> {
-    signal?.throwIfAborted();
-    await allocate(async () => {
+    const stopped = new Promise<never>((_, reject) => {
+      if (signal?.aborted) reject(signal.reason);
+      signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+    });
+    stopped.catch(() => {});
+    const reserve = () =>
+      allocate(async () => {
+        if (state.started || state.saved.navigationFailed) return true;
+        if (signal?.aborted) return false;
+        const occupied = () =>
+          [...browsers.values()].filter((entry) => entry.started || entry.saved.navigationFailed);
+        const attempted = new Set<string>();
+        while (occupied().length >= maxLiveSessions) {
+          const candidate = occupied()
+            .filter(
+              (entry) =>
+                entry !== state &&
+                !attempted.has(entry.id) &&
+                !entry.busy &&
+                !entry.closed &&
+                !entry.closing &&
+                !entry.injecting &&
+                !holding(entry) &&
+                Date.now() - entry.lastUsed >= evictIdleMs,
+            )
+            .sort((a, b) => a.lastUsed - b.lastUsed)[0];
+          if (!candidate) return false;
+          attempted.add(candidate.id);
+          try {
+            await closeBrowser(candidate.id, false, candidate.lastUsed);
+          } catch {
+            throw new Error(
+              'The browser sessions are busy. Finish an open browser task and retry.',
+            );
+          }
+        }
+        if (disposed || state.closed || state.closing)
+          throw new Error('The browser session has expired. Open the URL again.');
+        if (signal?.aborted) return false;
+        state.started = true;
+        return true;
+      });
+    while (!(await Promise.race([reserve(), stopped]))) {
       if (disposed || state.closed || state.closing)
         throw new Error('The browser session has expired. Open the URL again.');
-      state.started = true;
-    });
+      await delay(500, undefined, { signal });
+    }
   }
 
   function selector(value: string | undefined): string {
@@ -2432,12 +2484,15 @@ export function createAgentBrowserComputer(options: {
     });
   }
 
-  async function closeBrowser(id: string, stale = false): Promise<void> {
+  async function closeBrowser(id: string, stale = false, idleAt?: number): Promise<void> {
     const state = browsers.get(threadIdentity(id));
     if (!state) return;
-    state.closing = true;
+    if (idleAt === undefined) state.closing = true;
     const close = async () => {
       if (browsers.get(id) !== state) return;
+      if (idleAt !== undefined && (state.lastUsed !== idleAt || state.busy || state.injecting))
+        return;
+      state.closing = true;
       if (!stale && state.started && !state.closed && !state.injecting)
         await captureScreen(state).catch(() => {});
       state.closed = true;

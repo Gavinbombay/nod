@@ -1459,20 +1459,78 @@ async function runtimeFixture(
   };
 }
 
-test('many task tabs stay open together and each keeps its own page', async () => {
+test('many task tabs stay open together and each keeps its own page, while low-memory containers cap live sessions and keep held ones', async () => {
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 8 * 1024 ** 3, 2 * 1024 ** 3).maxLiveSessions,
+    2,
+  );
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 8 * 1024 ** 3, 2 * 1024 ** 3).evictIdleMs,
+    60_000,
+  );
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).maxLiveSessions,
+    2,
+  );
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).evictIdleMs,
+    60_000,
+  );
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 12 * 1024 ** 3, 2 * 1024 ** 3).maxLiveSessions,
+    undefined,
+  );
+  assert.equal(
+    containerBrowserOptions('/data', 'arm64', 12 * 1024 ** 3, 2 * 1024 ** 3).evictIdleMs,
+    undefined,
+  );
   const directory = await mkdtemp(join(tmpdir(), 'nod-browser-tabs-'));
   const fixture = stagedLoginBrowser();
   const computer = createBrowserFixture({ dataRoot: directory, run: fixture.run });
   const ids = Array.from({ length: 10 }, (_, index) => `task-${index}`);
+  const cappedDirectory = await mkdtemp(join(tmpdir(), 'nod-browser-cap-'));
+  const cappedFixture = stagedLoginBrowser();
+  const capped = createBrowserFixture({
+    ...containerBrowserOptions(cappedDirectory, 'arm64', 8 * 1024 ** 3, 1024 ** 3),
+    viewport: undefined,
+    run: cappedFixture.run,
+    evictIdleMs: 1000,
+  });
+  const open = (id: string, signal?: AbortSignal) =>
+    capped.act(id, { action: 'open', url: 'https://1.1.1.1/login' }, signal);
+  const pages = () =>
+    ['chat', 'subagent', 'event', 'scheduled', 'later'].filter((id) => cappedFixture.pages.get(id));
   try {
     for (const id of ids) await computer.act(id, { action: 'open', url: 'https://1.1.1.1/login' });
     for (const id of ids) {
       fixture.pages.get(id)!.location = new URL(`https://1.1.1.1/${id}`);
       assert.equal((await computer.act(id, { action: 'snapshot' })).url, `https://1.1.1.1/${id}`);
     }
+    await open('chat');
+    await capped.hold('chat', true);
+    await open('subagent');
+    const stop = new AbortController();
+    const stopped = open('event', stop.signal);
+    await delay(200);
+    stop.abort();
+    await assert.rejects(stopped, { name: 'AbortError' });
+    assert.deepEqual(pages(), ['chat', 'subagent']);
+    await open('scheduled');
+    assert.deepEqual(pages(), ['chat', 'scheduled']);
+    await capped.hold('scheduled', true);
+    await delay(1100);
+    const waiting = new AbortController();
+    const blocked = open('later', waiting.signal);
+    await delay(700);
+    waiting.abort();
+    await assert.rejects(blocked, { name: 'AbortError' });
+    assert.deepEqual(pages(), ['chat', 'scheduled']);
   } finally {
-    await computer.dispose();
-    await rm(directory, { recursive: true, force: true });
+    await Promise.all([computer.dispose(), capped.dispose()]);
+    await Promise.all([
+      rm(directory, { recursive: true, force: true }),
+      rm(cappedDirectory, { recursive: true, force: true }),
+    ]);
   }
 });
 

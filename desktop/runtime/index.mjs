@@ -316,7 +316,10 @@ async function prepare(options, onComputerStart, progress = {}) {
       assets,
       imageDigest: manifest.guest.sha256,
       port: saved.port,
-      memory: Math.max(3, Math.min(6, Math.floor(totalmem() / 1024 ** 3 / 2))),
+      memory:
+        totalmem() <= 8 * 1024 ** 3
+          ? '2560MiB'
+          : Math.max(3, Math.min(6, Math.floor(totalmem() / 1024 ** 3 / 2))),
       cpus: Math.max(2, Math.min(4, hostCpus().length)),
     });
     const configFile = join(controlRoot, 'computer.yaml');
@@ -646,6 +649,7 @@ async function moveComputerDatabase({
   images,
   signal,
   status,
+  lowMemory,
 }) {
   status('starting', 'Opening your saved data…', 'storage');
   await images.postgres;
@@ -660,7 +664,7 @@ async function moveComputerDatabase({
       '--publish',
       `127.0.0.1:${process.platform === 'win32' ? port : 54329}:5432`,
       '--memory',
-      '512m',
+      lowMemory ? '256m' : '512m',
       '--cpus',
       '1',
       '--env',
@@ -765,7 +769,9 @@ export async function finishRuntime({
   database,
   onMoved,
   runtimeReady,
+  memoryBytes = totalmem(),
 }) {
+  const lowMemory = memoryBytes <= 8 * 1024 ** 3;
   status('starting', 'Preparing secure storage and tools…', 'storage');
   const images = {};
   const loadImage = (name) => {
@@ -803,6 +809,7 @@ export async function finishRuntime({
       images,
       signal,
       status,
+      lowMemory,
     });
     await onMoved?.();
   }
@@ -881,7 +888,7 @@ exec "$docker" "$@"
         '--pids-limit',
         '1024',
         '--memory',
-        '2g',
+        lowMemory ? '1g' : '2g',
         '--cpus',
         '2',
         '--volume',
@@ -909,7 +916,7 @@ exec "$docker" "$@"
       '--pids-limit',
       '768',
       '--memory',
-      '2g',
+      lowMemory ? '1g' : '2g',
       '--cpus',
       '2',
       '--shm-size',
