@@ -1469,11 +1469,18 @@ test('many task tabs stay open together and each keeps its own page, while low-m
   const ids = Array.from({ length: 10 }, (_, index) => `task-${index}`);
   const cappedDirectory = await mkdtemp(join(tmpdir(), 'nod-browser-cap-'));
   const cappedFixture = stagedLoginBrowser();
+  let down = false;
   const capped = createBrowserFixture({
     ...containerBrowserOptions(cappedDirectory, 'arm64', 1024 ** 3),
     viewport: undefined,
     run: cappedFixture.run,
     evictIdleMs: 1000,
+    onDaemonCommand: (command) => {
+      if (command.action === 'navigate' && String(command.url).endsWith('/down')) down = true;
+      else if (command.action === 'url' && down) down = false;
+      else return;
+      throw new BrowserActionError('browser_navigation_failed');
+    },
   });
   const open = (id: string, signal?: AbortSignal) =>
     capped.act(id, { action: 'open', url: 'https://1.1.1.1/login' }, signal);
@@ -1485,7 +1492,11 @@ test('many task tabs stay open together and each keeps its own page, while low-m
       fixture.pages.get(id)!.location = new URL(`https://1.1.1.1/${id}`);
       assert.equal((await computer.act(id, { action: 'snapshot' })).url, `https://1.1.1.1/${id}`);
     }
-    await open('chat');
+    const failed = capped.act('chat', { action: 'open', url: 'https://1.1.1.1/down' });
+    const retried = open('chat');
+    await assert.rejects(failed, { code: 'browser_navigation_failed' });
+    await retried;
+    assert.equal((await capped.act('chat', { action: 'snapshot' })).url, 'https://1.1.1.1/login');
     await capped.hold('chat', true);
     await open('subagent');
     const stop = new AbortController();

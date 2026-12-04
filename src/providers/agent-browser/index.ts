@@ -431,7 +431,10 @@ export function createAgentBrowserComputer(options: {
     stopped.catch(() => {});
     const reserve = () =>
       allocate(async () => {
-        if (state.started || state.saved.navigationFailed) return true;
+        if (state.started || state.saved.navigationFailed) {
+          state.started = true;
+          return true;
+        }
         if (signal?.aborted) return false;
         const occupied = () =>
           [...browsers.values()].filter((entry) => entry.started || entry.saved.navigationFailed);
