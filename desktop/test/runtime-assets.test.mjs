@@ -3929,8 +3929,17 @@ test('first-start recovery survives failed starts, cancellation, interrupted cre
   }
 });
 
-test('Mac runtime updates stop the old guest before changing its assets mount', async (t) => {
-  for (const initial of ['Running', 'Broken', 'Stopped', 'refused', 'stop-error', 'aborted']) {
+test('Mac runtime updates stop the old guest before changing its assets mount or low-memory allocation', async (t) => {
+  for (const initial of [
+    'Running',
+    'Broken',
+    'Stopped',
+    'low-memory-only',
+    'high-memory-unchanged',
+    'refused',
+    'stop-error',
+    'aborted',
+  ]) {
     await t.test(initial, async (t) => {
       const root = await mkdtemp(join(tmpdir(), 'nod-guest-update-'));
       t.after(() => rm(root, { recursive: true, force: true }));
@@ -3939,8 +3948,16 @@ test('Mac runtime updates stop the old guest before changing its assets mount', 
       const identity = createHash('sha256').update(dataRoot).digest('hex').slice(0, 12);
       const limaHome = join(root, '.nod-desktop', identity);
       const configuration = join(limaHome, 'nod/lima.yaml');
+      const sameAssets = initial === 'low-memory-only' || initial === 'high-memory-unchanged';
       const old = {
-        mounts: [{ location: join(root, 'old'), mountPoint: '/opt/nod-assets', writable: false }],
+        memory: '4GiB',
+        mounts: [
+          {
+            location: sameAssets ? assets : join(root, 'old'),
+            mountPoint: '/opt/nod-assets',
+            writable: false,
+          },
+        ],
       };
       await mkdir(join(limaHome, 'nod'), { recursive: true });
       await mkdir(join(assets, 'lima/bin'), { recursive: true });
@@ -3967,9 +3984,11 @@ test('Mac runtime updates stop the old guest before changing its assets mount', 
       );
       await writeFile(configuration, JSON.stringify(old));
       const controller = new AbortController();
-      let state = initial;
+      let state = sameAssets ? 'Running' : initial;
       const commands = [];
+      const highMemory = initial === 'high-memory-unchanged';
       const prepare = await macRuntimePrepare(root, assets, {
+        totalmem: () => (highMemory ? 16 : 8) * 1024 ** 3,
         waitFor: async (operation) => operation(),
         execute: async (_command, args) => {
           commands.push(args[0]);
@@ -3981,11 +4000,10 @@ test('Mac runtime updates stop the old guest before changing its assets mount', 
             if (initial === 'stop-error') throw new Error('Synthetic stop failure');
           }
           if (args[0] === 'start') {
-            assert.equal(state, 'Stopped');
-            assert.equal(
-              JSON.parse(await readFile(configuration, 'utf8')).mounts[0].location,
-              assets,
-            );
+            if (!highMemory) assert.equal(state, 'Stopped');
+            const updated = JSON.parse(await readFile(configuration, 'utf8'));
+            assert.equal(updated.mounts[0].location, assets);
+            assert.equal(updated.memory, highMemory ? '4GiB' : '2560MiB');
           }
           return '';
         },
@@ -4008,7 +4026,7 @@ test('Mac runtime updates stop the old guest before changing its assets mount', 
         await prepare(options, () => {});
         assert.equal(
           commands.filter((command) => command === 'stop').length,
-          initial === 'Stopped' ? 0 : 1,
+          initial === 'Stopped' || highMemory ? 0 : 1,
         );
         assert.ok(commands.includes('start'));
       }

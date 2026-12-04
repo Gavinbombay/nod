@@ -296,6 +296,7 @@ async function prepare(options, onComputerStart, progress = {}) {
     else await rm(join(limaHome, vm), { recursive: true, force: true });
     exists = false;
   }
+  const lowMemory = totalmem() <= 8 * 1024 ** 3;
   if (!exists) {
     if (!saved.initializing) {
       const entries = await readdir(join(limaHome, vm)).catch((error) => {
@@ -316,10 +317,9 @@ async function prepare(options, onComputerStart, progress = {}) {
       assets,
       imageDigest: manifest.guest.sha256,
       port: saved.port,
-      memory:
-        totalmem() <= 8 * 1024 ** 3
-          ? '2560MiB'
-          : Math.max(3, Math.min(6, Math.floor(totalmem() / 1024 ** 3 / 2))),
+      memory: lowMemory
+        ? '2560MiB'
+        : Math.max(3, Math.min(6, Math.floor(totalmem() / 1024 ** 3 / 2))),
       cpus: Math.max(2, Math.min(4, hostCpus().length)),
     });
     const configFile = join(controlRoot, 'computer.yaml');
@@ -339,7 +339,8 @@ async function prepare(options, onComputerStart, progress = {}) {
       config.mounts[0].writable !== false
     )
       throw new Error('The Nod computer has unexpected folder access.');
-    if (config.mounts[0].location !== assets) {
+    const shrinkMemory = lowMemory && ['3GiB', '4GiB'].includes(config.memory);
+    if (config.mounts[0].location !== assets || shrinkMemory) {
       const currentStatus = await runLima(['list', '--format', '{{.Status}}', vm]);
       if (currentStatus.trim() !== 'Stopped') {
         progress.step = 'update';
@@ -358,14 +359,17 @@ async function prepare(options, onComputerStart, progress = {}) {
         );
       }
       signal?.throwIfAborted();
-      config.mounts[0].location = assets;
-      config.images = [
-        {
-          location: join(assets, 'guest.img'),
-          arch: process.arch === 'x64' ? 'x86_64' : 'aarch64',
-          digest: `sha256:${manifest.guest.sha256}`,
-        },
-      ];
+      if (shrinkMemory) config.memory = '2560MiB';
+      if (config.mounts[0].location !== assets) {
+        config.mounts[0].location = assets;
+        config.images = [
+          {
+            location: join(assets, 'guest.img'),
+            arch: process.arch === 'x64' ? 'x86_64' : 'aarch64',
+            digest: `sha256:${manifest.guest.sha256}`,
+          },
+        ];
+      }
       const temporary = `${vmConfigPath}.${randomBytes(6).toString('hex')}.tmp`;
       await writeFile(temporary, JSON.stringify(config, null, 2), { mode: 0o600, flag: 'wx' });
       await rename(temporary, vmConfigPath);
