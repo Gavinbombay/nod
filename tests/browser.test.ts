@@ -1460,30 +1460,9 @@ async function runtimeFixture(
 }
 
 test('many task tabs stay open together and each keeps its own page, while low-memory containers cap live sessions and keep held ones', async () => {
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 8 * 1024 ** 3, 2 * 1024 ** 3).maxLiveSessions,
-    2,
-  );
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 8 * 1024 ** 3, 2 * 1024 ** 3).evictIdleMs,
-    15_000,
-  );
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).maxLiveSessions,
-    2,
-  );
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).evictIdleMs,
-    15_000,
-  );
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 12 * 1024 ** 3, 2 * 1024 ** 3).maxLiveSessions,
-    undefined,
-  );
-  assert.equal(
-    containerBrowserOptions('/data', 'arm64', 12 * 1024 ** 3, 2 * 1024 ** 3).evictIdleMs,
-    undefined,
-  );
+  assert.equal(containerBrowserOptions('/data', 'arm64', 1024 ** 3).maxLiveSessions, 2);
+  for (const limit of [2 * 1024 ** 3, 0, 2 ** 64])
+    assert.equal(containerBrowserOptions('/data', 'arm64', limit).maxLiveSessions, undefined);
   const directory = await mkdtemp(join(tmpdir(), 'nod-browser-tabs-'));
   const fixture = stagedLoginBrowser();
   const computer = createBrowserFixture({ dataRoot: directory, run: fixture.run });
@@ -1491,7 +1470,7 @@ test('many task tabs stay open together and each keeps its own page, while low-m
   const cappedDirectory = await mkdtemp(join(tmpdir(), 'nod-browser-cap-'));
   const cappedFixture = stagedLoginBrowser();
   const capped = createBrowserFixture({
-    ...containerBrowserOptions(cappedDirectory, 'arm64', 8 * 1024 ** 3, 1024 ** 3),
+    ...containerBrowserOptions(cappedDirectory, 'arm64', 1024 ** 3),
     viewport: undefined,
     run: cappedFixture.run,
     evictIdleMs: 1000,
