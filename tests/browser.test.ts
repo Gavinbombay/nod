@@ -1466,7 +1466,7 @@ test('many task tabs stay open together and each keeps its own page, while low-m
   );
   assert.equal(
     containerBrowserOptions('/data', 'arm64', 8 * 1024 ** 3, 2 * 1024 ** 3).evictIdleMs,
-    60_000,
+    15_000,
   );
   assert.equal(
     containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).maxLiveSessions,
@@ -1474,7 +1474,7 @@ test('many task tabs stay open together and each keeps its own page, while low-m
   );
   assert.equal(
     containerBrowserOptions('/data', 'arm64', 16 * 1024 ** 3, 1024 ** 3).evictIdleMs,
-    60_000,
+    15_000,
   );
   assert.equal(
     containerBrowserOptions('/data', 'arm64', 12 * 1024 ** 3, 2 * 1024 ** 3).maxLiveSessions,
