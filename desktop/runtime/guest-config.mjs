@@ -128,6 +128,19 @@ systemctl enable --now nod-docker.service
   };
 }
 
+export const guestSwap = `#!/bin/bash
+set -euo pipefail
+sysctl -qw vm.swappiness=100
+if grep -q '^/dev/zram0 ' /proc/swaps; then exit 0; fi
+modprobe zram
+if [ "$(cat /sys/block/zram0/disksize)" = 0 ]; then
+  echo zstd > /sys/block/zram0/comp_algorithm
+  echo 2560M > /sys/block/zram0/disksize
+fi
+mkswap /dev/zram0 >/dev/null
+swapon --priority 100 /dev/zram0
+`;
+
 export const protectNetworks = `#!/bin/bash
 set -euo pipefail
 {

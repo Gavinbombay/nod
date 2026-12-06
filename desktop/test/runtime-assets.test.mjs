@@ -3457,7 +3457,8 @@ async function macRuntimePrepare(home, assets, overrides = {}) {
     stageGuestImage,
     guestDiskIsEmpty,
   } = await import('../runtime/index.mjs');
-  const { guestConfiguration, protectGuest } = await import('../runtime/guest-config.mjs');
+  const { guestConfiguration, guestSwap, protectGuest } =
+    await import('../runtime/guest-config.mjs');
   const source = await readFile(new URL('../runtime/index.mjs', import.meta.url), 'utf8');
   return runInNewContext(
     `${source.slice(source.indexOf('async function prepare('), source.indexOf('export async function preloadRuntimeImages('))}; prepare`,
@@ -3484,6 +3485,7 @@ async function macRuntimePrepare(home, assets, overrides = {}) {
       hostCpus: () => [{}, {}],
       guestConfiguration,
       protectGuest,
+      guestSwap,
       availablePort,
       retainStopExecutable,
       stageGuestImage,
@@ -3737,9 +3739,9 @@ test('Linux guests run under QEMU for the host architecture with only the read-o
     );
 });
 
-test('Mac startup repairs existing guests before Docker and refuses failed or stopped protection', async (t) => {
-  const { protectGuest } = await import('../runtime/guest-config.mjs');
-  for (const outcome of ['ready', 'failed', 'aborted']) {
+test('Mac startup repairs existing guests before Docker, turns on low-memory swap, and refuses failed or stopped protection', async (t) => {
+  const { guestSwap, protectGuest } = await import('../runtime/guest-config.mjs');
+  for (const outcome of ['ready', 'failed', 'aborted', 'swap-failed', 'high-memory']) {
     await t.test(outcome, async () => {
       const root = await mkdtemp(join(tmpdir(), 'nod-guest-start-'));
       t.after(() => rm(root, { recursive: true, force: true }));
@@ -3773,15 +3775,20 @@ test('Mac startup repairs existing guests before Docker and refuses failed or st
       );
       const signal = new AbortController();
       const calls = [];
+      const inputs = [];
       const prepare = await macRuntimePrepare(root, assets, {
+        ...(outcome === 'high-memory' && { totalmem: () => 16 * 1024 ** 3 }),
         execute: async (command, args, options) => {
           calls.push(args[0]);
           if (args[0] === 'shell') {
-            assert.equal(calls.at(-2), 'start');
             assert.deepEqual(Array.from(args), ['shell', 'nod', 'sudo', 'bash', '-s']);
-            assert.equal(options.input, protectGuest);
+            inputs.push(options.input);
             if (outcome === 'aborted') signal.abort(new Error('Synthetic stop'));
-            if (outcome !== 'ready')
+            if (
+              outcome === 'failed' ||
+              outcome === 'aborted' ||
+              (outcome === 'swap-failed' && options.input === guestSwap)
+            )
               throw Object.assign(new Error('Synthetic protection failure'), {
                 details: 'Synthetic parser error',
               });
@@ -3796,17 +3803,34 @@ test('Mac startup repairs existing guests before Docker and refuses failed or st
         preserveRuntimeCache: true,
         signal: signal.signal,
       };
-      if (outcome === 'ready') {
+      if (outcome === 'ready' || outcome === 'high-memory') {
         await prepare(options, () => calls.push('starting'));
-        assert.deepEqual(calls, ['starting', 'start', 'shell', 'info', 'database']);
+        assert.deepEqual(inputs, outcome === 'ready' ? [protectGuest, guestSwap] : [protectGuest]);
+        assert.deepEqual(calls, [
+          'starting',
+          'start',
+          ...inputs.map(() => 'shell'),
+          'info',
+          'database',
+        ]);
       } else {
         await assert.rejects(
           prepare(options, () => calls.push('starting')),
           outcome === 'aborted'
             ? /Synthetic stop/
-            : { code: 'NOD_COMPUTER_PROTECTION_FAILED', details: 'Synthetic parser error' },
+            : {
+                code:
+                  outcome === 'swap-failed'
+                    ? 'NOD_COMPUTER_SWAP_FAILED'
+                    : 'NOD_COMPUTER_PROTECTION_FAILED',
+                details: 'Synthetic parser error',
+              },
         );
-        assert.deepEqual(calls, ['starting', 'start', 'shell']);
+        assert.deepEqual(
+          inputs,
+          outcome === 'swap-failed' ? [protectGuest, guestSwap] : [protectGuest],
+        );
+        assert.equal(calls.includes('info'), false);
       }
     });
   }
@@ -5489,7 +5513,7 @@ test('the computer starts without PostgreSQL unless a data move is pending, a fa
       assert.equal(error, undefined);
       assert.deepEqual(
         [memoryOf(names.workspace), memoryOf(names.browser)],
-        outcome === 'low-memory' ? ['1g', '1g'] : ['2g', '2g'],
+        outcome === 'low-memory' ? ['1g', '1536m'] : ['2g', '2g'],
       );
       assert.deepEqual(tmpfsOf(names.browser), [
         outcome === 'low-memory' ? '/tmp:size=256m' : '/tmp:size=1g',

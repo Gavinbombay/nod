@@ -7,7 +7,7 @@ export function containerBrowserOptions(
 ): Parameters<typeof createAgentBrowserComputer>[0] {
   if (architecture !== 'arm64' && architecture !== 'x64')
     throw new Error('The workspace browser architecture is unsupported.');
-  const lowMemory = memoryLimitBytes > 0 && memoryLimitBytes <= 1024 ** 3;
+  const lowMemory = memoryLimitBytes > 0 && memoryLimitBytes < 2 * 1024 ** 3;
   return {
     dataRoot,
     executable: `/app/node_modules/agent-browser/bin/agent-browser-linux-${architecture}`,

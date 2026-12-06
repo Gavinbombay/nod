@@ -18,7 +18,7 @@ import { delimiter, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pipeline } from 'node:stream/promises';
 import { moveDatabase } from './database.mjs';
-import { guestConfiguration, protectGuest, protectNetworks } from './guest-config.mjs';
+import { guestConfiguration, guestSwap, protectGuest, protectNetworks } from './guest-config.mjs';
 import {
   assetHash,
   availablePort,
@@ -411,6 +411,18 @@ async function prepare(options, onComputerStart, progress = {}) {
       { code: 'NOD_COMPUTER_PROTECTION_FAILED', details: error.details || error.stack },
     );
   }
+  if (lowMemory)
+    try {
+      await runLima(['shell', vm, 'sudo', 'bash', '-s'], { input: guestSwap });
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw Object.assign(
+        new Error(
+          'Nod could not turn on compressed memory in its private computer. Keep your app data and retry.',
+        ),
+        { code: 'NOD_COMPUTER_SWAP_FAILED', details: error.details || error.stack },
+      );
+    }
   if (saved.initializing !== false) {
     signal?.throwIfAborted();
     saved.initializing = false;
@@ -893,6 +905,7 @@ exec "$docker" "$@"
         '1024',
         '--memory',
         lowMemory ? '1g' : '2g',
+        ...(lowMemory ? ['--memory-swap', '2g'] : []),
         '--cpus',
         '2',
         '--volume',
@@ -920,7 +933,8 @@ exec "$docker" "$@"
       '--pids-limit',
       '768',
       '--memory',
-      lowMemory ? '1g' : '2g',
+      lowMemory ? '1536m' : '2g',
+      ...(lowMemory ? ['--memory-swap', '3g'] : []),
       '--cpus',
       '2',
       '--shm-size',
