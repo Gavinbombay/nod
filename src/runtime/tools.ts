@@ -1030,7 +1030,7 @@ const mcpGuide = (namespace: string, instructions?: string) =>
 export function mcpNamespaces(servers: NonNullable<RuntimeContext['mcpServers']>) {
   const taken = new Set<string>();
   return servers.map((server) => {
-    const base = mcpPart(server.service).slice(0, 20);
+    const base = mcpPart(server.service).slice(0, 20).replace(/_+$/, '');
     let namespace = base;
     for (let count = 2; taken.has(namespace); count++) namespace = `${base}_${count}`;
     taken.add(namespace);

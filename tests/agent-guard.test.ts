@@ -34,7 +34,7 @@ import { createDocumentation } from '../src/server/documentation.ts';
 import { coreSkills, forgetSentMemory, unsentMemory } from '../src/runtime/prompt.ts';
 import type { MemoryBrief } from '../src/ports/memory-recall.ts';
 import { localResultTimes } from '../src/runtime/time-context.ts';
-import { memoryActions, nodActions, toolDefinitions } from '../src/runtime/tools.ts';
+import { mcpToolNames, memoryActions, nodActions, toolDefinitions } from '../src/runtime/tools.ts';
 import { createAgentRuntime } from '../src/runtime/index.ts';
 import {
   inlineAppResult,
@@ -305,6 +305,20 @@ test('answer choices remain ordinary questions with runtime-owned IDs and bounde
     await call(tools, 'ask_user', { question: 'What should the report cover?' });
   });
   assert.equal(plain.result.answerChoices, undefined);
+});
+
+test('a shortened MCP namespace stays recoverable from its tool names', () => {
+  const server = { accountName: 'Synthetic account', tools: [{ name: 'search', inputSchema: {} }] };
+  const named = mcpToolNames([
+    { ...server, connectionId: 'a', pathId: 'a', service: 'abcdefghijklmnopqrs tuv', name: 'A' },
+    { ...server, connectionId: 'b', pathId: 'b', service: 'abcdefghijklmnopqrs-xyz', name: 'B' },
+  ]);
+  assert.deepEqual(
+    named.map(({ namespace }) => namespace),
+    ['abcdefghijklmnopqrs', 'abcdefghijklmnopqrs_2'],
+  );
+  for (const { namespace, tools } of named)
+    for (const { name } of tools) assert.equal(name.split('__')[1], namespace);
 });
 
 test('command output removes whole secrets before taking a bounded tail', async () => {
