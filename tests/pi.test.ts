@@ -10529,6 +10529,38 @@ test('LM Studio servers list tool-trained chat models with their loaded context 
   assert.deepEqual(aliased, definitions);
 });
 
+test('llama.cpp servers report the served context window instead of the training limit', async () => {
+  const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
+  const fetch = async (input: string | URL | Request) => {
+    const url = new URL(new Request(input).url);
+    if (url.pathname !== '/v1/models') return new Response('not found', { status: 404 });
+    return Response.json({
+      object: 'list',
+      data: [
+        {
+          id: 'fixture-served.gguf',
+          object: 'model',
+          owned_by: 'llamacpp',
+          meta: { n_ctx: 16384, n_ctx_train: 262144, n_params: 1, n_vocab: 1 },
+        },
+        { id: 'fixture-unloaded.gguf', object: 'model', owned_by: 'llamacpp' },
+        { id: 'fixture-invalid.gguf', meta: { n_ctx: 'large' } },
+      ],
+    });
+  };
+  const models = await createPiModelBackend({
+    fetch: fetch as typeof globalThis.fetch,
+  }).catalog('compatible', 'api_key', { type: 'endpoint', url: 'http://127.0.0.1:1/v1' });
+  assert.deepEqual(
+    models.map(({ choice, spec }) => [choice.id, choice.contextWindow, spec.maxTokens]),
+    [
+      ['fixture-served.gguf', 16384, 8192],
+      ['fixture-unloaded.gguf', 128_000, 32_768],
+      ['fixture-invalid.gguf', 128_000, 32_768],
+    ],
+  );
+});
+
 test('native provider discovery uses owned keys, bounded Google pagination and tool-capable account models', async () => {
   const { createPiModelBackend } = await import('../src/providers/pi/models.ts');
   const calls: string[] = [];

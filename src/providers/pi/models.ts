@@ -470,6 +470,7 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
         context_length: size,
         context_window: size,
         max_model_len: size,
+        meta: z.object({ n_ctx: size }).optional().catch(undefined),
         reasoning: z
           .object({ supported_efforts: z.array(z.string()) })
           .optional()
@@ -537,6 +538,7 @@ export function createPiModelBackend(options: { fetch?: typeof fetch } = {}): Mo
             entry.context_length ??
             entry.context_window ??
             entry.max_model_len ??
+            entry.meta?.n_ctx ??
             128_000;
           const contextWindow = Math.min(
             reportedContext,

@@ -95,6 +95,8 @@ With LM Studio 0.4 or later, Nod reads each model's details. It skips embedding 
 
 </Steps>
 
+Nod uses the context size that the server reports for each request slot. If you start the server with `--parallel`, each slot gets a share of `-c`, so raise `-c` until each slot has at least 65,536 tokens. After you change the context, restart the server and refresh the connection's model list.
+
 </TabItem>
 </Tabs>
 
