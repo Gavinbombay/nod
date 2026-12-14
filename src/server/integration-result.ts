@@ -124,8 +124,14 @@ export async function privateEmailResult(
       } catch {
         return () => value;
       }
+      const first = emails.length;
       const render = prepare(parsed);
-      return (checks) => JSON.stringify(render(checks));
+      const last = emails.length;
+      return (checks) => {
+        for (let index = first; index < last; index++)
+          if (checks[index] !== false) return JSON.stringify(render(checks));
+        return value;
+      };
     }
     if (Array.isArray(value)) {
       const children = value.map((entry) => prepare(entry));

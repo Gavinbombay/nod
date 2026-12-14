@@ -1773,6 +1773,30 @@ test('an unchecked mail body stays private and the result names how many were wi
   assert.deepEqual(checked, thread.data.messages[0]);
 });
 
+test('JSON text in a result stays unchanged unless an email inside it is withheld', async () => {
+  const texts = [
+    '{"id":1234567890123456789,"channel":"general"}',
+    '{\n  "name": "demo",\n  "version": 1.0\n}\n',
+    '[1e400]',
+    '{"a":1,"a":2}',
+  ];
+  for (const text of texts) {
+    const result = await privateEmailResult({ content: [{ type: 'text', text }] }, async () =>
+      assert.fail('no email to check'),
+    );
+    assert.deepEqual(result, { content: [{ type: 'text', text }] });
+  }
+  const secret = '482915';
+  const mail = `{\n  "id": 1234567890123456789,\n  "from": "login@example.test",\n  "subject": "Your sign-in code",\n  "body": "Your code is ${secret}."\n}`;
+  const read = await privateEmailResult({ text: mail }, async () => [false]);
+  assert.deepEqual(read, { text: mail });
+  const hidden = (await privateEmailResult({ text: mail }, async () => [true])) as {
+    text: string;
+  };
+  assert.equal(hidden.text.includes(secret), false);
+  assert.equal(JSON.parse(hidden.text).from, 'login@example.test');
+});
+
 test('skill actions keep their required fields and refuse fields from other actions', async () => {
   const managed: Array<{ action: string; args: unknown }> = [];
   await fixture(
