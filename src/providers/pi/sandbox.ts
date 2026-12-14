@@ -215,8 +215,15 @@ export function createSandbox(workspace: WorkspaceSession, timeZone?: string) {
     if (exitCode) throw new Error(`File not found or not readable: ${path}`);
     return output;
   }
-  const writeBytes = (path: string, bytes: Buffer) =>
-    writeWorkspaceFile(workspace, workspacePath(path), bytes);
+  async function writeBytes(path: string, bytes: Buffer) {
+    path = workspacePath(path);
+    const { exitCode, output } = await run(
+      workspace,
+      `[ ! -L ${quote(path)} ] || readlink -fz -- ${quote(path)}`,
+    );
+    if (exitCode) throw new Error(`Could not write ${path}.`);
+    await writeWorkspaceFile(workspace, output.toString().replace(/\0$/, '') || path, bytes);
+  }
   async function bash(
     command: string,
     cwd: string,

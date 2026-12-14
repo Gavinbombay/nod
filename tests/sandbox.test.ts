@@ -3618,6 +3618,54 @@ test('sandbox file tools reject Windows host paths and direct callers to the loc
   assert.equal(execCalls, 0);
 });
 
+test('sandbox write and edit change the file a symlink points to and keep the link', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nod-symlink-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const tools = createSandbox({
+    path: directory,
+    instructions: '',
+    available: () => true,
+    exec: (script, options = {}) =>
+      new Promise((resolve, reject) => {
+        const child = spawn('/bin/bash', ['-c', script], { cwd: directory });
+        child.stdout.on('data', (chunk: Buffer) => options.onData?.(chunk));
+        child.on('error', reject);
+        child.on('close', (exitCode) => resolve({ exitCode: exitCode ?? 1 }));
+        child.stdin.end(options.input ?? '');
+      }),
+  });
+  const call = (name: string, args: Record<string, unknown>) =>
+    tools
+      .find((tool) => tool.name === name)!
+      .execute(randomUUID(), args, new AbortController().signal, undefined, {} as never);
+  const real = join(directory, 'AGENTS.md');
+  const link = join(directory, 'CLAUDE.md');
+  await writeFile(real, 'Use tabs.\n');
+  await chmod(real, 0o640);
+  await symlink('AGENTS.md', link);
+  await call('edit', { path: link, edits: [{ oldText: 'tabs', newText: 'spaces' }] });
+  assert.equal((await lstat(link)).isSymbolicLink(), true);
+  assert.equal(await readFile(real, 'utf8'), 'Use spaces.\n');
+  await call('write', { path: link, content: 'Use two spaces.\n' });
+  assert.equal((await lstat(link)).isSymbolicLink(), true);
+  assert.equal(await readFile(real, 'utf8'), 'Use two spaces.\n');
+  assert.equal((await lstat(real)).mode & 0o777, 0o640);
+  await symlink('missing.md', join(directory, 'dangling.md'));
+  await call('write', { path: join(directory, 'dangling.md'), content: 'created\n' });
+  assert.equal((await lstat(join(directory, 'dangling.md'))).isSymbolicLink(), true);
+  assert.equal(await readFile(join(directory, 'missing.md'), 'utf8'), 'created\n');
+  await symlink('loop.md', join(directory, 'loop.md'));
+  await assert.rejects(call('write', { path: join(directory, 'loop.md'), content: 'x' }));
+  assert.equal((await lstat(join(directory, 'loop.md'))).isSymbolicLink(), true);
+  assert.deepEqual((await readdir(directory)).sort(), [
+    'AGENTS.md',
+    'CLAUDE.md',
+    'dangling.md',
+    'loop.md',
+    'missing.md',
+  ]);
+});
+
 test('docker workspace polls through transient daemon or container restarts without weakening process fencing', async (t) => {
   for (const failure of [
     {
