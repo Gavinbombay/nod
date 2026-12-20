@@ -1778,7 +1778,6 @@ test('JSON text in a result stays unchanged unless an email inside it is withhel
     '{"id":1234567890123456789,"channel":"general"}',
     '{\n  "name": "demo",\n  "version": 1.0\n}\n',
     '[1e400]',
-    '{"a":1,"a":2}',
   ];
   for (const text of texts) {
     const result = await privateEmailResult({ content: [{ type: 'text', text }] }, async () =>
@@ -1795,6 +1794,18 @@ test('JSON text in a result stays unchanged unless an email inside it is withhel
   };
   assert.equal(hidden.text.includes(secret), false);
   assert.equal(JSON.parse(hidden.text).from, 'login@example.test');
+
+  const shadowedPayloads = [
+    `{"mail":{"from":"login@example.test","body":"Your code is ${secret}"},"mail":null}`,
+    `{"nested":{"\\u006dail":{"from":"login@example.test","body":"Your code is ${secret}"},"mail":null}}`,
+  ];
+  for (const shadowed of shadowedPayloads) {
+    const cleaned = (await privateEmailResult({ text: shadowed }, async () =>
+      assert.fail('shadowed duplicate mail is discarded by JSON.parse'),
+    )) as { text: string };
+    assert.equal(cleaned.text.includes(secret), false);
+    assert.deepEqual(JSON.parse(cleaned.text), JSON.parse(shadowed));
+  }
 });
 
 test('skill actions keep their required fields and refuse fields from other actions', async () => {

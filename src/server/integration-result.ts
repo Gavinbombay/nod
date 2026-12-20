@@ -107,6 +107,102 @@ export function hiddenEmail(value: unknown) {
   );
 }
 
+function hasDuplicateJsonKeys(text: string): boolean {
+  let i = 0;
+  const skipWs = () => {
+    while (i < text.length && (text[i] === " " || text[i] === "\t" || text[i] === "\n" || text[i] === "\r"))
+      i++;
+  };
+  const readString = (): string | null => {
+    if (text[i] !== "\"") return null;
+    const start = i++;
+    while (i < text.length) {
+      const ch = text[i++];
+      if (ch === "\\") {
+        i++;
+      } else if (ch === "\"") {
+        try {
+          return JSON.parse(text.slice(start, i)) as string;
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  };
+  const scanValue = (): boolean => {
+    skipWs();
+    if (i >= text.length) return true;
+    const ch = text[i];
+    if (ch === "{") {
+      i++;
+      skipWs();
+      if (text[i] === "}") {
+        i++;
+        return false;
+      }
+      const keys = new Set<string>();
+      while (i < text.length) {
+        skipWs();
+        const key = readString();
+        if (key === null || keys.has(key)) return true;
+        keys.add(key);
+        skipWs();
+        if (text[i] !== ":") return true;
+        i++;
+        if (scanValue()) return true;
+        skipWs();
+        if (text[i] === ",") {
+          i++;
+          continue;
+        }
+        if (text[i] === "}") {
+          i++;
+          return false;
+        }
+        return true;
+      }
+      return true;
+    }
+    if (ch === "[") {
+      i++;
+      skipWs();
+      if (text[i] === "]") {
+        i++;
+        return false;
+      }
+      while (i < text.length) {
+        if (scanValue()) return true;
+        skipWs();
+        if (text[i] === ",") {
+          i++;
+          continue;
+        }
+        if (text[i] === "]") {
+          i++;
+          return false;
+        }
+        return true;
+      }
+      return true;
+    }
+    if (ch === "\"") return readString() === null;
+    while (
+      i < text.length &&
+      text[i] !== "," &&
+      text[i] !== "]" &&
+      text[i] !== "}" &&
+      text[i] !== " " &&
+      text[i] !== "\t" &&
+      text[i] !== "\n" &&
+      text[i] !== "\r"
+    )
+      i++;
+    return false;
+  };
+  return scanValue();
+}
+
 export async function privateEmailResult(
   value: unknown,
   check: MailCheck,
@@ -124,10 +220,12 @@ export async function privateEmailResult(
       } catch {
         return () => value;
       }
+      const hasDupKeys = hasDuplicateJsonKeys(value);
       const first = emails.length;
       const render = prepare(parsed);
       const last = emails.length;
       return (checks) => {
+        if (hasDupKeys) return JSON.stringify(render(checks));
         for (let index = first; index < last; index++)
           if (checks[index] !== false) return JSON.stringify(render(checks));
         return value;
