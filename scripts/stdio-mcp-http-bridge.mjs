@@ -69,13 +69,22 @@ function isPlainObject(value) {
 
 function isValidJsonRpcRequest(value) {
   if (!isPlainObject(value)) return false;
+  if (value.jsonrpc !== '2.0') return false;
   if (typeof value.method !== 'string' || !value.method.trim()) return false;
+  if (
+    Object.hasOwn(value, 'params') &&
+    value.params !== undefined &&
+    !Array.isArray(value.params) &&
+    !isPlainObject(value.params)
+  ) {
+    return false;
+  }
   if (
     Object.hasOwn(value, 'id') &&
     value.id !== null &&
     value.id !== undefined &&
-    typeof value.id !== 'string' &&
-    typeof value.id !== 'number'
+    ((typeof value.id !== 'string' && typeof value.id !== 'number') ||
+      value.id === '__bridge_init__')
   ) {
     return false;
   }
