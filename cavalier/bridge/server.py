@@ -1155,23 +1155,39 @@ _HUNT_TEXT = {
 }
 
 
-_SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _ALLOWED_STAGE_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"})
+_API_MEDIA_PREFIX = "/api/social/media/"
 
 
 def _sanitize_media_ref(raw: Any) -> tuple[bool, str]:
-    """Validate media_path/cover_path as a safe basename under CAVALIER_MEDIA_DIR."""
+    """Validate media_path/cover_path strictly as a safe basename-only string."""
     val = str(raw or "").strip()
     if not val:
         return True, ""
-    if "/" in val or "\\" in val or ".." in val or "\x00" in val:
+    if "\x00" in val or "\\" in val or ".." in val:
         return False, "invalid_media_path"
-    if not _SAFE_MEDIA_NAME_RE.match(val):
+    candidate = val
+    if val.startswith(_API_MEDIA_PREFIX):
+        candidate = val[len(_API_MEDIA_PREFIX):]
+    elif "/" in val:
+        mdir_raw = os.environ.get("CAVALIER_MEDIA_DIR", "").strip()
+        if not mdir_raw:
+            return False, "invalid_media_path"
+        try:
+            p = Path(val)
+            if p.parent.resolve() != Path(mdir_raw).expanduser().resolve():
+                return False, "invalid_media_path"
+            candidate = p.name
+        except OSError:
+            return False, "invalid_media_path"
+    if not candidate or "/" in candidate or "\\" in candidate or ".." in candidate:
+        return False, "invalid_media_path"
+    if not _SAFE_MEDIA_NAME_RE.match(candidate):
         return False, "invalid_media_filename"
-    if Path(val).suffix.lower() not in _ALLOWED_STAGE_MEDIA_EXTS:
+    if Path(candidate).suffix.lower() not in _ALLOWED_STAGE_MEDIA_EXTS:
         return False, "unsupported_media_extension"
-    mdir_base = Path(os.environ.get("CAVALIER_MEDIA_DIR", "data/media"))
-    return True, str(mdir_base / val)
+    return True, candidate
 
 
 def _hunt_https(value: Any) -> str | None:

@@ -178,22 +178,45 @@ LAYA_LABELS = ("builder_signal", "casual_chatter", "spam_or_hype")
 
 
 _ALLOWED_SOCIAL_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"})
-_SAFE_SOCIAL_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_SOCIAL_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_API_MEDIA_PREFIX = "/api/social/media/"
 
 
 def _safe_media_path_value(raw: Any) -> str:
-    """Sanitize media_path/cover_path to reject traversal and unsupported extensions."""
+    """Normalize media_path/cover_path to a strict basename-only string.
+
+    Accepts bare safe basenames, '/api/social/media/<safe_basename>', or an exact
+    match directly inside CAVALIER_MEDIA_DIR (stripped to basename). Rejects any
+    other slash, backslash, '..', NUL, leading dot, or disallowed extension.
+    """
     val = str(raw or "").strip()
     if not val:
         return ""
-    if ".." in Path(val).parts or "\\" in val or "\x00" in val:
+    if "\x00" in val or "\\" in val or ".." in val:
         return ""
-    name = Path(val).name
-    if not name or not _SAFE_SOCIAL_MEDIA_NAME_RE.match(name):
+    candidate = val
+    if val.startswith(_API_MEDIA_PREFIX):
+        candidate = val[len(_API_MEDIA_PREFIX):]
+    elif "/" in val:
+        # Allow legacy absolute path ONLY if its direct parent equals CAVALIER_MEDIA_DIR.
+        mdir_raw = os.environ.get("CAVALIER_MEDIA_DIR", "").strip()
+        if not mdir_raw:
+            return ""
+        try:
+            p = Path(val)
+            mdir = Path(mdir_raw).expanduser().resolve()
+            if p.parent.resolve() != mdir:
+                return ""
+            candidate = p.name
+        except OSError:
+            return ""
+    if not candidate or "/" in candidate or "\\" in candidate or ".." in candidate:
         return ""
-    if Path(name).suffix.lower() not in _ALLOWED_SOCIAL_MEDIA_EXTS:
+    if not _SAFE_SOCIAL_MEDIA_NAME_RE.match(candidate):
         return ""
-    return val[:400]
+    if Path(candidate).suffix.lower() not in _ALLOWED_SOCIAL_MEDIA_EXTS:
+        return ""
+    return candidate
 
 
 def _laya_label(raw: Any) -> str:

@@ -2613,11 +2613,16 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                                 upd["final_text"] = str(edata["user_reply"])
                             content_changed = True
                         if "media_path" in edata:
+                            from .db import _safe_media_path_value
                             raw_mp = str(edata["media_path"] or "").strip()
-                            if raw_mp and (".." in raw_mp or "\\" in raw_mp or Path(raw_mp).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm")):
-                                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
-                                return
-                            upd["media_path"] = raw_mp
+                            if raw_mp:
+                                clean_mp = _safe_media_path_value(raw_mp)
+                                if not clean_mp:
+                                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
+                                    return
+                                upd["media_path"] = clean_mp
+                            else:
+                                upd["media_path"] = ""
                             content_changed = True
                         if content_changed:
                             upd["proofed_reply"] = ""
@@ -2815,12 +2820,23 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                             )
                             return
                         new_reply = str(body.get("user_reply") if "user_reply" in body else item.get("user_reply") or "").strip()
-                        new_media = str(body.get("media_path") if "media_path" in body else item.get("media_path") or "").strip()
-                        new_cover = str(body.get("cover_path") if "cover_path" in body else item.get("cover_path") or "").strip()
-                        for mval in (new_media, new_cover):
-                            if mval and (".." in mval or "\\" in mval or Path(mval).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm")):
+                        from .db import _safe_media_path_value
+                        raw_media = str(body.get("media_path") if "media_path" in body else item.get("media_path") or "").strip()
+                        raw_cover = str(body.get("cover_path") if "cover_path" in body else item.get("cover_path") or "").strip()
+                        if raw_media:
+                            new_media = _safe_media_path_value(raw_media)
+                            if not new_media:
                                 self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
                                 return
+                        else:
+                            new_media = ""
+                        if raw_cover:
+                            new_cover = _safe_media_path_value(raw_cover)
+                            if not new_cover:
+                                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
+                                return
+                        else:
+                            new_cover = ""
                         changed = (
                             new_reply != str(item.get("user_reply") or "").strip()
                             or new_media != str(item.get("media_path") or "").strip()

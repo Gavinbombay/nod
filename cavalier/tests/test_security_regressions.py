@@ -481,6 +481,41 @@ class TestMuse2ParityRegressions(unittest.TestCase):
             self.assertEqual(out["error"], "system_halted")
             self.assertFalse(audit_fp.exists())
 
+    def test_parity_sec07_strict_basename_only_media_paths(self) -> None:
+        from cavalier.console.db import _safe_media_path_value
+        for bad in ("/etc/passwd.png", "sub/foo.png", "../foo.png", "foo/bar.png", ".hidden.png", "evil.html", "a\\b.png"):
+            self.assertEqual(_safe_media_path_value(bad), "", f"db should reject {bad}")
+            self.assertFalse(bridge_server._sanitize_media_ref(bad)[0], f"bridge should reject {bad}")
+        self.assertEqual(_safe_media_path_value("chart.png"), "chart.png")
+        self.assertEqual(_safe_media_path_value("/api/social/media/chart.png"), "chart.png")
+        self.assertEqual(bridge_server._sanitize_media_ref("chart.png"), (True, "chart.png"))
+        self.assertEqual(bridge_server._sanitize_media_ref("/api/social/media/chart.png"), (True, "chart.png"))
+        # Legacy absolute path strictly inside CAVALIER_MEDIA_DIR strips to basename
+        with tempfile.TemporaryDirectory() as td:
+            mdir = Path(td) / "media"
+            mdir.mkdir()
+            with mock.patch.dict("os.environ", {"CAVALIER_MEDIA_DIR": str(mdir)}, clear=False):
+                self.assertEqual(_safe_media_path_value(str(mdir / "chart.png")), "chart.png")
+                self.assertEqual(bridge_server._sanitize_media_ref(str(mdir / "chart.png")), (True, "chart.png"))
+                self.assertEqual(_safe_media_path_value(str(Path(td) / "other" / "chart.png")), "")
+                self.assertFalse(bridge_server._sanitize_media_ref(str(Path(td) / "other" / "chart.png"))[0])
+        # Endpoint-level save-reply rejects /etc/passwd.png with 400 and normalizes /api/social/media/chart.png -> chart.png
+        r = self.app.db.ingest_social_items([{"kind": "studio", "user_reply": "draft", "status": "SAVED"}])
+        iid = r["ids"][0]
+        st_bad, _ = self._call(
+            "POST", f"/api/social/{iid}/save-reply",
+            {"user_reply": "draft", "media_path": "/etc/passwd.png"},
+            headers={"X-Cavalier-Bridge-Token": "bridge-tok-m2"},
+        )
+        self.assertEqual(st_bad, 400)
+        st_ok, b_ok = self._call(
+            "POST", f"/api/social/{iid}/save-reply",
+            {"user_reply": "draft", "media_path": "/api/social/media/chart.png"},
+            headers={"X-Cavalier-Bridge-Token": "bridge-tok-m2"},
+        )
+        self.assertEqual(st_ok, 200)
+        self.assertEqual(b_ok["item"]["media_path"], "chart.png")
+
 
 if __name__ == "__main__":
     unittest.main()
