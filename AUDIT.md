@@ -3,12 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Status | `CLEAN_PASS` (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation; `1` Informational note) |
-| Audited Runtime Commit | `e75eeb567c1fdcdb9a74bf549486a9b2a105003c` (`e75eeb56`) |
+| Audited Runtime Commit | `9b335d0baa624b05d6aee7c74f32251cb2389093` (`9b335d0b`; hygiene-scrubbed on top of `e75eeb56`) |
 | Fork Delta Base | `47407008` (upstream `n8n-io/nod`) |
 | Full-Parity Runtime Integration | `3dfaf0d860da5ebcac0d492df07b3ea0f36fe16b` (`3dfaf0d8`) |
 | Parity Remediation Commit | `d727db71d13b843f40463a0e76a8616246c370a5` (`d727db71`) |
-| Methodology | Two-stage Cloudflare Security Audit Skill workflow across both v1.0 initial build (`8256f00c..76dda2e6`) and full-parity Optical Holo v57 build (`3dfaf0d8..e75eeb56`): local Muse Glimmer 1.5 30B multi-wave + fresh adversarial validation prepasses, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) sign-off and closure reviews |
-| Scope | Complete fork delta (`47407008..e75eeb56`): Nod TypeScript hardening (`src/`, `scripts/`), `cavalier/` Python core/bridge/console (20,902 lines), `cavalier/ui/` Optical Holo v57 cockpit & service worker, `skills/`, and `.github/workflows/ci.yml` |
+| Methodology | Two-stage Cloudflare Security Audit Skill workflow across both v1.0 initial build (`8256f00c..76dda2e6`) and full-parity Optical Holo v58 build (`3dfaf0d8..e75eeb56`): local Muse Glimmer 1.5 30B multi-wave + fresh adversarial validation prepasses, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) sign-off and closure reviews |
+| Scope | Complete fork delta (`47407008..e75eeb56`): Nod TypeScript hardening (`src/`, `scripts/`), `cavalier/` Python core/bridge/console (20,902 lines), `cavalier/ui/` Optical Holo v58 cockpit & service worker, `skills/`, and `.github/workflows/ci.yml` |
 | Open Confirmed Findings | `0` Critical, `0` High, `0` Medium, `0` Low, `1` Informational (descriptive bridge error label difference; rejection enforced) |
 | Open Needs Validation | `0` |
 | Offline Automated Tests | `233` passing (`211` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge JSON-RPC 2.0 smoke test (`19` invalid cases rejected) |
@@ -58,3 +58,10 @@ These controls live outside repository source and must be enforced by the deploy
 - **Secret & Data Directory Permissions**: Keep token files, PIN records, `runtime.env`, `persona.json`, private skill overlays, and audit logs restricted to the owning service user (`0600` files, `0700` directories).
 - **Trusted Local Harness & Workspace Roots**: `local-workspace.ts` runs shell commands inside an isolated thread directory and allowlisted environment; treat local workspace binaries and configured external skill directories as trusted operator-managed roots.
 - **Publication Boundary**: Commits are authored and verified locally; pushing tags or commits to a public remote is a manual post-audit owner action.
+
+## Pre-Push Hygiene Scrub (`9b335d0b`)
+
+- Scrubbed all 18 personal-name / legacy-track strings flagged by `crew-scan.py` `namegrep` across `cavalier/ui/` (5 lines -> dynamic persona `display_name` / `Operator`, assets bumped to `?v=58` / `cavalier-mfd-v58`) and `cavalier/{console,bridge}/` (13 lines -> `OPERATOR_RECEIPTS_BRIEF` loaded from `persona.json`, `public_persona` enum, generic skill names).
+- Final `crew-scan.py` on clean `git archive HEAD` fork-delta export: `namegrep hits: 0`.
+- Case-insensitive personal-name and legacy-handle check across `cavalier/` (excluding `vendor/`): `0` hits.
+- Mechanical dash/path/LAN check: `0` em/en dashes, `0` private service/home paths, `0` RFC1918 LAN IPs, `0` internal codenames, `0` disclosure slogans.
