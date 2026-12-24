@@ -13,10 +13,10 @@ This document defines the module boundaries, security invariants, and UX design 
    - **`cavalier/bridge/`**: **7 compact `cavalier_*` MCP facade tools** + **52+ legacy MCP tools** (`token_split=true`), optional lazy-loaded Playwright browser driver (`playwright` extra) for sequential verified 1-by-1 reply-chain publishing (`/api/x/publish-reply-chain`), and regular-file-contained GitHub, Hugging Face, and ops tools.
    - **`cavalier/console/`**: Full operator web console, idempotent SQLite schema migrations, terminal-state guards, dynamic persona metadata projection, and read-only status/metrics APIs.
 
-3. **5-Bay Optical Holo v58 Cockpit (`cavalier/ui/`, `?v=58` ES modules)**
+3. **5-Bay Mission Control v61 Cockpit (`cavalier/ui/`, `?v=58` ES modules)**
    - Smoked-glass cockpit organized into **5 primary bays**: **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck**, paired with a mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
    - **4 instant-swap themes** in unified `css/tokens.css`: **Optical Holo** (default), **Nocturne Velvet**, **Obsidian Slate**, and **Midnight Amber**.
-   - Service worker `sw.js` (`cavalier-mfd-v58`) uses network-first shell updates and bypasses `/api/*` strictly.
+   - Service worker `sw.js` (`cavalier-mfd-v61`) uses network-first shell updates and bypasses `/api/*` strictly.
    - Interactive surfaces: 3D Spatial Fleet and Memory stages (Three.js MIT, 2D/3D toggle), Tinder Swipe Deck, Visual Thread Rail, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile indicator, 10-check Preflight Inspector, Quiet Daily Metrics tab, A/B Diff Comparator, Media Lightbox, and Command Palette (`Cmd/Ctrl+K`).
 
 4. **Skill, Runtime & Persona Separation**

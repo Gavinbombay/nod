@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | Status | `CLEAN_PASS` (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation; `1` Informational note) |
-| Audited Runtime Commit | `9b335d0baa624b05d6aee7c74f32251cb2389093` (`9b335d0b`; hygiene-scrubbed on top of `e75eeb56`) |
+| Audited Runtime Commit | `3c1095f59c0d21dfd55f91c3251f12e7d53842a1` (`3c1095f5`; Mission Control v61 + dynamic persona owners on top of `e75eeb56`/`9b335d0b`) |
 | Fork Delta Base | `47407008` (upstream `n8n-io/nod`) |
 | Full-Parity Runtime Integration | `3dfaf0d860da5ebcac0d492df07b3ea0f36fe16b` (`3dfaf0d8`) |
 | Parity Remediation Commit | `d727db71d13b843f40463a0e76a8616246c370a5` (`d727db71`) |
-| Methodology | Two-stage Cloudflare Security Audit Skill workflow across both v1.0 initial build (`8256f00c..76dda2e6`) and full-parity Optical Holo v58 build (`3dfaf0d8..e75eeb56`): local Muse Glimmer 1.5 30B multi-wave + fresh adversarial validation prepasses, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) sign-off and closure reviews |
-| Scope | Complete fork delta (`47407008..e75eeb56`): Nod TypeScript hardening (`src/`, `scripts/`), `cavalier/` Python core/bridge/console (20,902 lines), `cavalier/ui/` Optical Holo v58 cockpit & service worker, `skills/`, and `.github/workflows/ci.yml` |
+| Methodology | Two-stage Cloudflare Security Audit Skill workflow across both v1.0 initial build (`8256f00c..76dda2e6`) and full-parity Mission Control v61 build (`3dfaf0d8..e75eeb56`): local Muse Glimmer 1.5 30B multi-wave + fresh adversarial validation prepasses, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) sign-off and closure reviews |
+| Scope | Complete fork delta (`47407008..e75eeb56`): Nod TypeScript hardening (`src/`, `scripts/`), `cavalier/` Python core/bridge/console (20,902 lines), `cavalier/ui/` Mission Control v61 cockpit & service worker, `skills/`, and `.github/workflows/ci.yml` |
 | Open Confirmed Findings | `0` Critical, `0` High, `0` Medium, `0` Low, `1` Informational (descriptive bridge error label difference; rejection enforced) |
 | Open Needs Validation | `0` |
-| Offline Automated Tests | `233` passing (`211` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge JSON-RPC 2.0 smoke test (`19` invalid cases rejected) |
+| Offline Automated Tests | `240` passing (`218` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge JSON-RPC 2.0 smoke test (`19` invalid cases rejected) |
 | Schema Validators | `validate-findings.cjs`: PASS; `validate-coverage-ledger.cjs`: PASS across all slice, sign-off, and closure ledgers |
 
 ## Full-Parity Remediated Findings (`PARITY-SEC-01..PARITY-SEC-10`)
@@ -65,3 +65,9 @@ These controls live outside repository source and must be enforced by the deploy
 - Final `crew-scan.py` on clean `git archive HEAD` fork-delta export: `namegrep hits: 0`.
 - Case-insensitive personal-name and legacy-handle check across `cavalier/` (excluding `vendor/`): `0` hits.
 - Mechanical dash/path/LAN check: `0` em/en dashes, `0` private service/home paths, `0` RFC1918 LAN IPs, `0` internal codenames, `0` disclosure slogans.
+
+## Mission Control v61 & Dynamic Owners Delta Review (`9b335d0b..3c1095f5`)
+
+- Codex Luna (`gpt-6-luna`, `reasoning effort: high`) delta review (`v60-luna-delta/`) verified dynamic `persona_github_owner` / `persona_hf_owner` validation, escaped `_gh_issue_url_re`, fail-closed empty owner handling, owner-keyed `_gh_cache`, safe `HOME`/`PATH` handling, Mission Control v60/v61 UI (`0` new XSS sinks, `0` `eval`/inline handlers, `sw.js` `cavalier-mfd-v61` `/api/` + `/ws` bypass).
+- Result: `0` confirmed Critical/High/Medium/Low vulnerabilities; `1` deployment-env hardening note (`github-owner-env-validation`: `cavalier/bridge/server.py:1848` reads operator-controlled `CAVALIER_GITHUB_OWNER` directly before building GitHub triage URLs; sibling `_gh_owner()` validates with `OWNER_RE`).
+- Offline suite updated to `240` passing (`218` Python + `22` Nod TypeScript).

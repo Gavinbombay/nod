@@ -6,19 +6,19 @@
 
 <p align="center">
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="license: Apache-2.0"></a>
-  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 233 passing"></a>
+  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 240 passing"></a>
   <a href="AUDIT.md"><img src="docs/badges/security-audit.svg" alt="security audit: CLEAN_PASS"></a>
 </p>
 
 ![Cavalier modular dark cockpit architecture](docs/assets/cavalier-hero.jpg)
 
-**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Optical Holo v58 smoked-glass operator cockpit, sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
+**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Mission Control v61 smoked-glass operator cockpit, sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
 
 [For AI agents](#for-ai-agents) · [How it works](HOW-IT-WORKS.md) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Security notes](docs/SECURITY.md) · [Security audit](AUDIT.md)
 
 ## Features
 
-- **5-bay Optical Holo v58 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v58`), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
+- **5-bay Mission Control v61 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v61`), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
 - **Rich social and spatial workflows:** Tinder Swipe Deck for triaging mentions, Visual Thread Rail with reordering, A/B Diff Comparator, Media Lightbox, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile heading indicator, and 3D Spatial Fleet and Memory stages (Three.js MIT, with 2D/3D toggle).
 - **10-check voice, AI-slop, and claims preflight inspector:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before operator approval.
 - **Sequential verified 1-by-1 reply-chain publisher (`/api/x/publish-reply-chain`):** Replaces fragile multi-box thread composers with hop-by-hop verified reply chains, atomic text insertion, media-ready polling (up to 90s), live status URL capture per hop, and stop-without-rewording receipts on rejection.
@@ -54,7 +54,7 @@ For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path r
 
 ```mermaid
 flowchart LR
-    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (5-bay Optical Holo v58, 127.0.0.1:5845)"]
+    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (5-bay Mission Control v61, 127.0.0.1:5845)"]
     Console --> DB["SQLite State + Metrics (cavalier.db)"]
     Console --> Core["Core Safety Engine (preflight, shaker, halt, metrics)"]
     Console -->|"Parallel loopback fetch"| Nod["Hardened Nod Runtime (src/server, 127.0.0.1:5840)"]
@@ -68,7 +68,7 @@ Persona configuration (`CAVALIER_PERSONA_FILE`), `runtime.env`, and private oper
 
 ## Screenshots
 
-Public captures are taken from Optical Holo v58 against a disposable SQLite database and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
+Public captures are taken from Mission Control v61 against a disposable SQLite database and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
 
 | Social Inbox Swipe Deck (`1440x900`) | Studio X Article `5:2` (`1440x900`) |
 | --- | --- |
@@ -114,7 +114,7 @@ python3 -m cavalier.bridge.server
 CAVALIER_ENV_FILE="$HOME/.config/cavalier/runtime.env" ./scripts/start-cavalier.sh
 ```
 
-### 4. Run offline verification (`233 passing`)
+### 4. Run offline verification (`240 passing`)
 
 ```sh
 python3 -m py_compile $(find cavalier -name '*.py' | sort)
@@ -127,7 +127,7 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Optical Holo v58 cockpit (`cavalier/ui/`) | Ready | 4 themes, `?v=58` ES modules, `sw.js` `cavalier-mfd-v58`, 3D Fleet/Memory stages, mobile thumb dock |
+| 5-bay Mission Control v61 cockpit (`cavalier/ui/`) | Ready | 4 themes, `?v=58` ES modules, `sw.js` `cavalier-mfd-v61`, 3D Fleet/Memory stages, mobile thumb dock |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |

@@ -6,7 +6,7 @@ A plain-English operator guide covering the mental model, module map, runtime pa
 
 Three cooperating loopback services sit behind one TLS reverse proxy:
 
-1. **Cavalier Console (`cavalier/console`, default `:5845`):** Serves the 5-bay Optical Holo v58 smoked-glass cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`), manages operator PIN sessions, enforces HALT (`HTTP 423`), runs the 10-check preflight engine, stores SQLite state (`cavalier.db`), and logs quiet daily metrics snapshots.
+1. **Cavalier Console (`cavalier/console`, default `:5845`):** Serves the 5-bay Mission Control v61 smoked-glass cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`), manages operator PIN sessions, enforces HALT (`HTTP 423`), runs the 10-check preflight engine, stores SQLite state (`cavalier.db`), and logs quiet daily metrics snapshots.
 2. **Hardened Nod Runtime (`src/server`, default `:5840`):** Provides the AI agent loop, model routing, tool trust evaluation, schedule gating, sandboxed local workspace tools, and skill discovery (`skills/` plus optional read-only `NOD_EXTRA_SKILLS_DIRS`).
 3. **Cavalier Bridge / MCP (`cavalier/bridge`, default `:5843`):** Exposes **7 compact `cavalier_*` MCP facade tools** (`cavalier_social`, `cavalier_hud`, `cavalier_code`, `cavalier_fleet`, `cavalier_hunts`, `cavalier_focus`, `cavalier_arena`) plus **52+ legacy MCP tools** (`token_split=true`), optional lazy Playwright reply-chain publishing (`/api/x/publish-reply-chain`), and safe GitHub/HF staging.
 
@@ -31,7 +31,7 @@ Across `cavalier/core`, `cavalier/console`, and `cavalier/bridge`, the Python ru
 | `cavalier/bridge/chrome_driver.py` | Lazy-loaded Playwright driver with sequential verified 1-by-1 reply-chain publishing |
 | `cavalier/bridge/github_tools.py`, `hf_tools.py`, `ops_tools.py` | Approval-gated staging using `O_NOFOLLOW | O_NONBLOCK`, `--body=` flag guards, and safe archive extraction |
 | `cavalier/console/` | Web console server, idempotent SQLite migrations, terminal-state guards, LAYA safety gate, and UI static serving |
-| `cavalier/ui/` | 5-bay Optical Holo v58 ES modules (`?v=58`), unified `css/tokens.css`, 4 themes, `sw.js` (`cavalier-mfd-v58`), 3D Spatial Fleet/Memory stages, Swipe Deck, Visual Thread Rail, A/B Diff Comparator, Media Lightbox, Command Palette, and mobile thumb dock |
+| `cavalier/ui/` | 5-bay Mission Control v61 ES modules (`?v=58`), unified `css/tokens.css`, 4 themes, `sw.js` (`cavalier-mfd-v61`), 3D Spatial Fleet/Memory stages, Swipe Deck, Visual Thread Rail, A/B Diff Comparator, Media Lightbox, Command Palette, and mobile thumb dock |
 | `skills/` | 8 generic, hardware-agnostic, PII-free public social engagement skills |
 
 ## Request lifecycle
@@ -60,10 +60,10 @@ Across `cavalier/core`, `cavalier/console`, and `cavalier/bridge`, the Python ru
 ## Health, logs, and verification
 
 - **Console shell and health:** `curl -fsS http://127.0.0.1:5845/api/health` (expected `200`).
-- **Service worker check:** `/sw.js` serves `cavalier-mfd-v58` with `cache-control: no-cache`, bypassing `/api/*`.
+- **Service worker check:** `/sw.js` serves `cavalier-mfd-v61` with `cache-control: no-cache`, bypassing `/api/*`.
 - **Auth boundary smoke check:** `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5845/api/status` (expected `401` without PIN session on gated deployments).
 - **Logs:** All services emit structured diagnostics to `stderr` / `journald` (never logging tokens, PINs, or cookies).
-- **Offline self-checks (`233 passing`):**
+- **Offline self-checks (`240 passing`):**
   - `python3 -m py_compile $(find cavalier -name '*.py' | sort)` (exit `0`)
   - `PYTHONPATH=. python3 -m unittest discover -s cavalier/tests -v` (`211/211` OK, zero Playwright dependency)
   - `find cavalier/ui -name '*.js' ! -path '*/vendor/*' | xargs -n1 node --check` (exit `0`, all `?v=58`)
