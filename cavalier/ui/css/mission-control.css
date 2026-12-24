@@ -959,3 +959,44 @@ html[data-theme="mission"] .studio-media-select {
     display: none;
   }
 }
+
+/* ==========================================================================
+ * v61 FINAL POLISH (Mobile header/dock cleanup & Metrics sub-row hiding)
+ * ========================================================================== */
+#page-social .social-shell[data-platform="metrics"] .social-subtabs,
+#page-social .social-shell[data-platform="github"] .social-subtabs,
+#page-social .social-shell[data-platform="hf"] .social-subtabs,
+#page-social .social-shell[data-platform="hunts"] .social-subtabs {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  html[data-theme="mission"] #identity-rail .rail-hero,
+  html[data-theme="mission"] #identity-rail .mc-rail-group,
+  html[data-theme="mission"] #identity-rail .mc-sublink,
+  html[data-theme="mission"] #identity-rail .rail-pulse-card,
+  html[data-theme="mission"] #identity-rail .bezel-clock {
+    display: none;
+  }
+  html[data-theme="mission"] #identity-rail {
+    padding: 0;
+    min-height: 0;
+    height: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  html[data-theme="mission"] #btn-mc-brief {
+    display: none;
+  }
+}
+
+@media (max-width: 440px) {
+  html[data-theme="mission"] #cartridge-pill,
+  html[data-theme="mission"] #btn-mobile-pulse {
+    display: none;
+  }
+  html[data-theme="mission"] #top-annunciator .ann-controls {
+    gap: 5px;
+  }
+}

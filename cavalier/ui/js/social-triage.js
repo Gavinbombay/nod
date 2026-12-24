@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=60";
+import { getPersona } from "/js/persona-store.js?v=61";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -10,7 +10,7 @@ import { getPersona } from "/js/persona-store.js?v=60";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=60";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=61";
 
 export function createSocialTriage(ctx) {
   const {
