@@ -16,9 +16,9 @@ from unittest import mock
 from cavalier.bridge.github_tools import handoff_import_media
 from cavalier.bridge.server import BridgeApp, create_server as create_bridge_server
 from cavalier.console.db import CavalierDB
-from cavalier.console.server import ConsoleApp, create_server as create_console_server
+from cavalier.console.server import ConsoleApp, create_server
 from cavalier.core.config import CavalierConfig
-from cavalier.core.router import HttpRouter
+from cavalier.core.router import HttpRouter, PinGate
 
 
 class TestSec01FramingAndMediaTypes(unittest.TestCase):
@@ -117,7 +117,7 @@ class TestSec02To04And07ConsoleHardening(unittest.TestCase):
         self.app = ConsoleApp(self.cfg)
         self.app.pin_gate.set_pin("2468", iterations=10_000)
         self.app.halt.set_halted(False, "ok")
-        self.srv = create_console_server(self.app)
+        self.srv = create_server(self.app)
         self.port = self.srv.server_address[1]
         self._th = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self._th.start()
@@ -339,6 +339,124 @@ class TestSec05_06_08BridgeHardening(unittest.TestCase):
                 c.close()
                 self.assertEqual(r.status, 429)
                 self.assertEqual(d["error"], "shaker_hold")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
+
+class TestPinGateLegacySchema(unittest.TestCase):
+    def test_legacy_pin_json_auth_status_unlock_max_age_and_lockout(self) -> None:
+        import hashlib
+        import secrets
+        from cavalier.core.config import CavalierConfig
+        from cavalier.console.server import ConsoleApp, create_server
+        from cavalier.core.router import PinGate
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            pin_val = "246810"
+            salt_hex = secrets.token_hex(16)
+            hash_hex = hashlib.pbkdf2_hmac(
+                "sha256",
+                pin_val.encode("utf-8"),
+                bytes.fromhex(salt_hex),
+                1000,
+                dklen=32,
+            ).hex()
+            pin_file = root / "pin.json"
+            pin_file.write_text(json.dumps({
+                "algorithm": "pbkdf2_hmac_sha256",
+                "iterations": 1000,
+                "salt_hex": salt_hex,
+                "hash_hex": hash_hex,
+                "pin_length": 6,
+                "session_secret": secrets.token_hex(32),
+            }), encoding="utf-8")
+            pin_file.chmod(0o600)
+
+            cfg = CavalierConfig(
+                mfd_host="127.0.0.1",
+                mfd_port=0,
+                bridge_host="127.0.0.1",
+                bridge_port=0,
+                db_path=root / "cavalier.db",
+                pin_file=pin_file,
+                bridge_token_file=root / "bridge.token",
+                operator_token_file=root / "operator.token",
+                nod_token_file=root / "nod.token",
+                nod_url="http://127.0.0.1:9",
+                gateway_url="http://127.0.0.1:9",
+            )
+            gate = PinGate(pin_file, max_attempts=3, lockout_secs=60, session_ttl_secs=43200)
+            app = ConsoleApp(cfg, pin_gate=gate)
+            self.assertTrue(gate.is_configured())
+            self.assertEqual(gate.pin_length(), 6)
+
+            srv = create_server(app)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t.start()
+            try:
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request("GET", "/api/auth/status")
+                r = c.getresponse()
+                d = json.loads(r.read())
+                c.close()
+                self.assertEqual(r.status, 200)
+                self.assertTrue(d["configured"])
+                self.assertEqual(d["pin_length"], 6)
+                self.assertFalse(d["unlocked"])
+
+                # Valid legacy PIN unlocks and sets Max-Age cookie
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request(
+                    "POST",
+                    "/api/auth/unlock",
+                    body=json.dumps({"pin": pin_val}).encode("utf-8"),
+                    headers={"Content-Type": "application/json"},
+                )
+                r = c.getresponse()
+                cookie_hdr = r.getheader("Set-Cookie") or ""
+                d = json.loads(r.read())
+                c.close()
+                self.assertEqual(r.status, 200)
+                self.assertTrue(d["unlocked"])
+                self.assertIn("Max-Age=43200", cookie_hdr)
+                self.assertIn("HttpOnly", cookie_hdr)
+                self.assertIn("SameSite=Strict", cookie_hdr)
+
+                # Wrong PIN returns 401 then 429 after max_attempts
+                for i in range(3):
+                    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    c.request(
+                        "POST",
+                        "/api/auth/unlock",
+                        body=json.dumps({"pin": "999999"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json", "X-Real-IP": "198.51.100.7"},
+                    )
+                    r = c.getresponse()
+                    d = json.loads(r.read())
+                    c.close()
+                    self.assertEqual(r.status, 401)
+                    self.assertEqual(d["error"], "invalid_pin")
+                    if i < 2:
+                        self.assertEqual(d["lockout_remaining"], 0)
+                    else:
+                        self.assertEqual(d["lockout_remaining"], 60)
+
+                c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                c.request(
+                    "POST",
+                    "/api/auth/unlock",
+                    body=json.dumps({"pin": pin_val}).encode("utf-8"),
+                    headers={"Content-Type": "application/json", "X-Real-IP": "198.51.100.7"},
+                )
+                r = c.getresponse()
+                d = json.loads(r.read())
+                c.close()
+                self.assertEqual(r.status, 429)
+                self.assertEqual(d["error"], "locked_out")
+                self.assertGreater(d["lockout_remaining"], 0)
             finally:
                 srv.shutdown()
                 srv.server_close()

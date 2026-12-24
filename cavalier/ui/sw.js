@@ -1,4 +1,4 @@
-const CACHE_NAME = "cavalier-workbench-v1";
+const CACHE_NAME = "cavalier-workbench-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

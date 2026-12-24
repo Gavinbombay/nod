@@ -18,6 +18,7 @@ const leftRail = document.getElementById("left-rail");
 const drawerEl = document.getElementById("approvals-drawer");
 
 let pinBuf = "";
+let unlocking = false;
 let lockoutTimer = null;
 let overrideTimer = null;
 let overrideSecs = 0;
@@ -53,19 +54,36 @@ function setPinLockout(seconds) {
   }, 1000);
 }
 
+function formatPinError(data) {
+  if (data?.message) return String(data.message);
+  if (data?.error === "pin_not_configured") return "Operator PIN is not configured on server.";
+  if (data?.error === "locked_out") return "Too many attempts. Locked out.";
+  return "Invalid PIN.";
+}
+
 async function submitPin() {
+  if (unlocking || !pinBuf.length) return;
+  unlocking = true;
   pinError.hidden = true;
-  const res = await api("/api/auth/unlock", { method: "POST", body: { pin: pinBuf }, ignoreAuth: true });
-  pinBuf = "";
-  renderPinDots();
-  if (!res.ok || !(res.data?.unlocked || res.data?.authenticated)) {
-    pinError.textContent = res.data?.message || "Invalid PIN.";
-    pinError.hidden = false;
-    const rem = res.data?.lockout_remaining ?? res.data?.retry_after_secs;
-    if (rem) setPinLockout(rem);
-    return;
+  const attempt = pinBuf;
+  const submitBtn = document.getElementById("btn-pin-submit");
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const res = await api("/api/auth/unlock", { method: "POST", body: { pin: attempt }, ignoreAuth: true });
+    pinBuf = "";
+    renderPinDots();
+    if (!res.ok || !(res.data?.unlocked || res.data?.authenticated)) {
+      pinError.textContent = formatPinError(res.data);
+      pinError.hidden = false;
+      const rem = res.data?.lockout_remaining ?? res.data?.retry_after_secs;
+      if (rem) setPinLockout(rem);
+      return;
+    }
+    await enterUnlocked();
+  } finally {
+    unlocking = false;
+    if (submitBtn) submitBtn.disabled = false;
   }
-  enterUnlocked();
 }
 
 function showLocked(msg = "") {
@@ -157,7 +175,7 @@ async function refreshStatus() {
     if (cart) {
       store.activeCartridge = cart;
       document.getElementById("model-pill-label").textContent = cart;
-      document.getElementById("model-pip").className = "pip pip-ok";
+      document.getElementById("model-pip").className = cart === "Unavailable" ? "pip pip-warn" : "pip pip-ok";
     }
     setHaltState(Boolean(stRes.data.halted), stRes.data.halt_reason || "");
   }
@@ -342,9 +360,10 @@ async function boot() {
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
   const st = await api("/api/auth/status", { ignoreAuth: true });
   if (st.ok && st.data) {
-    store.pinLength = Number(st.data.pin_length) || 6;
+    store.pinLength = Math.max(4, Math.min(8, Number(st.data.pin_length) || 6));
     if (st.data.unlocked || st.data.authenticated) { await enterUnlocked(); return; }
   }
+  renderPinDots();
   showLocked();
   if (st.ok && st.data?.lockout_remaining) setPinLockout(st.data.lockout_remaining);
 }

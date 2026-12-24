@@ -12,14 +12,26 @@ html, body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [hidden] { display: none !important; }
+
+button, a, input, textarea, select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 
 button, input, textarea, select {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+.pin-key, .btn, .rail-item, .dock-item, .subtab-btn {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 button { cursor: pointer; }
@@ -1020,7 +1032,8 @@ body.is-halted .app-shell { padding-top: 36px; }
 .pin-dot.is-filled { background: var(--accent); border-color: var(--accent); }
 .pin-error { color: var(--danger); font-size: var(--text-sm); text-align: center; }
 .pin-lockout { font-size: var(--text-xs); text-align: center; }
-.pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.pin-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; touch-action: manipulation; }
+.pin-submit-btn { width: 100%; height: 48px; }
 .pin-key {
   height: 52px;
   border-radius: var(--radius-md);
@@ -1130,6 +1143,7 @@ body.is-halted .app-shell { padding-top: 36px; }
 }
 
 @media (max-width: 768px) {
+  input, textarea, select { font-size: 16px; }
   .hide-sm { display: none; }
   .hide-xs { display: none; }
   .rail-toggle-desktop { display: none; }

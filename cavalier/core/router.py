@@ -148,9 +148,30 @@ class PinGate:
         self._sessions: dict[str, float] = {}
         self._failures: dict[str, tuple[int, float]] = {}
 
+    @staticmethod
+    def _pin_fields(rec: dict[str, Any]) -> tuple[str, str, int]:
+        salt_hex = str(rec.get("salt") or rec.get("salt_hex") or "")
+        expected_hex = str(rec.get("hash") or rec.get("hash_hex") or "")
+        try:
+            iterations = int(rec.get("iterations") or 200_000)
+        except (TypeError, ValueError):
+            iterations = 200_000
+        return salt_hex, expected_hex, max(1, iterations)
+
+    def pin_length(self) -> int:
+        rec = self._load_record()
+        try:
+            raw = int(rec.get("pin_length") or 6)
+        except (TypeError, ValueError):
+            raw = 6
+        return max(4, min(8, raw))
+
     def is_configured(self) -> bool:
         try:
-            return self.pin_file.is_file() and bool(self._load_record().get("hash"))
+            if not self.pin_file.is_file():
+                return False
+            salt_hex, expected_hex, _ = self._pin_fields(self._load_record())
+            return bool(salt_hex and expected_hex)
         except Exception:
             return False
 
@@ -173,6 +194,7 @@ class PinGate:
             "iterations": iterations,
             "salt": salt,
             "hash": dk.hex(),
+            "pin_length": len(pin),
         }
         self.pin_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.pin_file.with_suffix(".tmp")
@@ -201,9 +223,7 @@ class PinGate:
             return False, "locked_out", rem
 
         rec = self._load_record()
-        salt_hex = str(rec.get("salt") or "")
-        expected_hex = str(rec.get("hash") or "")
-        iterations = int(rec.get("iterations") or 200_000)
+        salt_hex, expected_hex, iterations = self._pin_fields(rec)
         if not salt_hex or not expected_hex:
             return False, "pin_not_configured", 0
 
@@ -213,6 +233,7 @@ class PinGate:
                 (pin or "").encode("utf-8"),
                 bytes.fromhex(salt_hex),
                 iterations,
+                dklen=32,
             )
             matched = hmac.compare_digest(dk.hex(), expected_hex)
         except ValueError:

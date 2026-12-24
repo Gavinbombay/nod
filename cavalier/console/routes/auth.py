@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import http.cookies
+import threading
+import time
 from typing import Any
 
 from ...core.config import public_persona_view
 from ...core.router import RequestContext, RouteResponse
 
 COOKIE_NAME = "cavalier_session"
+_MODEL_CACHE_TTL = 15.0
+_model_cache_lock = threading.Lock()
+_model_cache: dict[str, tuple[float, str]] = {}
 
 
 def _cookie_value(headers: dict[str, str]) -> str | None:
@@ -22,6 +27,37 @@ def _cookie_value(headers: dict[str, str]) -> str | None:
         return None
     morsel = jar.get(COOKIE_NAME)
     return morsel.value if morsel else None
+
+
+def _active_model(app: Any) -> str:
+    key = str(getattr(app.config, "nod_url", ""))
+    now = time.monotonic()
+    with _model_cache_lock:
+        hit = _model_cache.get(key)
+        if hit and now < hit[0]:
+            return hit[1]
+    model = ""
+    try:
+        st, data = app.nod.request("GET", "/api/models", timeout=2.0)
+        if st == 200 and isinstance(data, dict):
+            sel = data.get("selection")
+            if isinstance(sel, dict):
+                model = str(sel.get("modelId") or sel.get("model") or "").strip()
+    except Exception:
+        model = ""
+    if not model:
+        try:
+            gw = app.integrations.gateway_models()
+            models = gw.get("models") if isinstance(gw, dict) else None
+            if isinstance(models, list) and models and isinstance(models[0], dict):
+                model = str(models[0].get("id") or "").strip()
+        except Exception:
+            model = ""
+    if not model:
+        model = "Unavailable"
+    with _model_cache_lock:
+        _model_cache[key] = (now + _MODEL_CACHE_TTL, model)
+    return model
 
 
 def register(app: Any) -> None:
@@ -39,6 +75,7 @@ def register(app: Any) -> None:
         return 200, {
             "ok": True,
             "configured": app.pin_gate.is_configured(),
+            "pin_length": app.pin_gate.pin_length(),
             "unlocked": unlocked,
             "authenticated": unlocked,
             "lockout_remaining": lock_rem,
@@ -51,6 +88,11 @@ def register(app: Any) -> None:
         ok, res, rem = app.pin_gate.verify_pin(pin, ctx.client_ip)
         if not ok:
             status = 429 if res == "locked_out" else (503 if res == "pin_not_configured" else 401)
+            msg = (
+                "Operator PIN is not configured on server."
+                if res == "pin_not_configured"
+                else ("Too many attempts. Locked out." if res == "locked_out" else "Invalid PIN.")
+            )
             return RouteResponse(
                 status=status,
                 payload={
@@ -58,12 +100,14 @@ def register(app: Any) -> None:
                     "unlocked": False,
                     "authenticated": False,
                     "error": res,
+                    "message": msg,
                     "lockout_remaining": rem,
                     "retry_after_secs": rem,
                 },
             )
         secure_flag = "; Secure" if ctx.headers.get("x-forwarded-proto", "").lower() == "https" else ""
-        cookie = f"{COOKIE_NAME}={res}; HttpOnly; SameSite=Strict; Path=/{secure_flag}"
+        max_age = int(app.pin_gate.session_ttl_secs)
+        cookie = f"{COOKIE_NAME}={res}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure_flag}"
         return RouteResponse(
             status=200,
             payload={"ok": True, "unlocked": True, "authenticated": True},
@@ -84,10 +128,14 @@ def register(app: Any) -> None:
     def _status(_ctx: RequestContext) -> tuple[int, Any]:
         halt_state = app.halt.state()
         pub_persona = public_persona_view(app.config.persona)
+        model = _active_model(app)
         return 200, {
             "ok": True,
             "halted": halt_state["halted"],
             "halt": halt_state,
+            "halt_reason": str(halt_state.get("reason") or ""),
+            "active_cartridge": model,
+            "model": model,
             "counts": app.db.counts(),
             "persona": pub_persona,
             "timezone": app.config.timezone,
