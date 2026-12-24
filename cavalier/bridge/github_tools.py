@@ -514,15 +514,21 @@ def github_generate_chart(spec: dict[str, Any] | str, prefix: str = "") -> dict[
 
         saved_files: list[dict[str, Any]] = []
         MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+        out_dir_resolved = out_dir.resolve()
         for fr in frames:
-            fid = str(fr.get("id") or "frame")
-            src_png = out_dir / f"{fid}.png"
-            if not src_png.is_file():
+            fid = str(fr.get("id") or "frame").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", fid):
+                continue
+            src_png = (out_dir_resolved / f"{fid}.png")
+            if src_png.is_symlink():
+                continue
+            src_resolved = src_png.resolve()
+            if not src_resolved.is_relative_to(out_dir_resolved) or not src_resolved.is_file():
                 continue
             safe_fid = SAFE_SLUG_RE.sub("-", fid.lower()).strip("-") or "frame"
             fname = f"{slug_prefix}-{safe_fid}-{ts}.png"
             dst_png = MEDIA_DIR / fname
-            w, h = _strip_png_metadata(src_png, dst_png)
+            w, h = _strip_png_metadata(src_resolved, dst_png)
             saved_files.append({
                 "filename": fname,
                 "path": str(dst_png),

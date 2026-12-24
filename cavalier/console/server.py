@@ -2568,25 +2568,64 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/social/thread/reorder":
+                is_bridge = getattr(self, "_via_bridge", False)
+                if is_bridge and self._halt_blocked("SOCIAL_REORDER_BLOCKED", "reorder", "HALT is active. Release HALT before modifying threads."):
+                    return
                 tkey = str(body.get("thread_key") or "").strip()
                 oids = body.get("ordered_ids")
                 if not tkey or not isinstance(oids, list) or not oids:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_reorder", "message": "thread_key and ordered_ids required."})
                     return
-                # Optionally persist unsaved edits passed alongside reorder so nothing is lost
+                locked_statuses = {"QUEUED", "SHAKER_QUEUED", "APPROVED", "SHIPPED", "POSTED", "ARCHIVED"}
+                str_oids = [str(x).strip() for x in oids if str(x).strip()]
+                for oid in str_oids:
+                    row = app.db.get_social_item(oid)
+                    if not row:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "not_found", "item_id": oid})
+                        return
+                    if str(row.get("niche_tag") or "").strip() != tkey:
+                        self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "thread_membership_mismatch", "item_id": oid})
+                        return
+                    if is_bridge and str(row.get("status") or "").upper() in locked_statuses:
+                        self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": "item_locked", "item_id": oid})
+                        return
                 edits = body.get("edits")
                 if isinstance(edits, dict):
                     for eid, edata in edits.items():
-                        if isinstance(edata, dict):
-                            upd = {}
-                            if "user_reply" in edata:
-                                upd["user_reply"] = str(edata["user_reply"])
+                        if not isinstance(edata, dict):
+                            continue
+                        eid_s = str(eid).strip()
+                        row = app.db.get_social_item(eid_s)
+                        if not row:
+                            self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "not_found", "item_id": eid_s})
+                            return
+                        if str(row.get("niche_tag") or "").strip() != tkey:
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "thread_membership_mismatch", "item_id": eid_s})
+                            return
+                        if is_bridge and str(row.get("status") or "").upper() in locked_statuses:
+                            self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": "item_locked", "item_id": eid_s})
+                            return
+                        upd: dict[str, Any] = {}
+                        content_changed = False
+                        if "user_reply" in edata:
+                            upd["user_reply"] = str(edata["user_reply"])
+                            if not is_bridge:
                                 upd["final_text"] = str(edata["user_reply"])
-                            if "media_path" in edata:
-                                upd["media_path"] = str(edata["media_path"])
-                            if upd:
-                                app.db.update_social_item(str(eid), upd)
-                cnt = app.db.reorder_studio_thread(tkey, [str(x) for x in oids])
+                            content_changed = True
+                        if "media_path" in edata:
+                            raw_mp = str(edata["media_path"] or "").strip()
+                            if raw_mp and (".." in raw_mp or "\\" in raw_mp or Path(raw_mp).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm")):
+                                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
+                                return
+                            upd["media_path"] = raw_mp
+                            content_changed = True
+                        if content_changed:
+                            upd["proofed_reply"] = ""
+                            upd["proof_preflight_json"] = "{}"
+                            upd["laya_verdict_json"] = "{}"
+                        if upd:
+                            app.db.update_social_item(eid_s, upd)
+                cnt = app.db.reorder_studio_thread(tkey, str_oids)
                 self._send_json(HTTPStatus.OK, {"ok": True, "reordered": cnt})
                 return
 
@@ -2758,20 +2797,57 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "not_found", "message": "Social item not found."})
                         return
                     if action == "save-reply":
-                        updated = app.db.update_social_item(
-                            item_id,
-                            {
-                                "user_reply": str(body.get("user_reply") if "user_reply" in body else item.get("user_reply") or "").strip(),
-                                "final_text": str(body.get("user_reply") if "user_reply" in body else item.get("final_text") or "").strip(),
-                                "source_text": str(body.get("source_text") if "source_text" in body else item.get("source_text") or "").strip(),
-                                "niche_tag": str(body.get("niche_tag") if "niche_tag" in body else item.get("niche_tag") or "").strip(),
-                                "media_path": str(body.get("media_path") if "media_path" in body else item.get("media_path") or "").strip(),
-                                "format_kind": str(body.get("format_kind") if "format_kind" in body else item.get("format_kind") or "post").strip(),
-                                "article_title": str(body.get("article_title") if "article_title" in body else item.get("article_title") or "").strip(),
-                                "cover_path": str(body.get("cover_path") if "cover_path" in body else item.get("cover_path") or "").strip(),
-                                "status": "DRAFTING" if item["status"] == "INBOX" else item["status"],
-                            },
+                        is_bridge = getattr(self, "_via_bridge", False)
+                        if is_bridge and self._halt_blocked("SOCIAL_EDIT_BLOCKED", item_id, "HALT is active. Release HALT before editing drafts."):
+                            return
+                        locked_statuses = {"QUEUED", "SHAKER_QUEUED", "APPROVED", "SHIPPED", "POSTED", "ARCHIVED"}
+                        cur_status = str(item.get("status") or "").upper()
+                        if is_bridge and cur_status in locked_statuses:
+                            self._send_json(
+                                HTTPStatus.CONFLICT,
+                                {"ok": False, "error": "item_locked", "message": f"Cannot edit item in status {cur_status} via bridge."},
+                            )
+                            return
+                        if cur_status in ("SHIPPED", "POSTED", "ARCHIVED"):
+                            self._send_json(
+                                HTTPStatus.CONFLICT,
+                                {"ok": False, "error": "terminal_item", "message": f"Cannot edit terminal item ({cur_status})."},
+                            )
+                            return
+                        new_reply = str(body.get("user_reply") if "user_reply" in body else item.get("user_reply") or "").strip()
+                        new_media = str(body.get("media_path") if "media_path" in body else item.get("media_path") or "").strip()
+                        new_cover = str(body.get("cover_path") if "cover_path" in body else item.get("cover_path") or "").strip()
+                        for mval in (new_media, new_cover):
+                            if mval and (".." in mval or "\\" in mval or Path(mval).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm")):
+                                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_media_path"})
+                                return
+                        changed = (
+                            new_reply != str(item.get("user_reply") or "").strip()
+                            or new_media != str(item.get("media_path") or "").strip()
+                            or new_cover != str(item.get("cover_path") or "").strip()
                         )
+                        upd_fields: dict[str, Any] = {
+                            "user_reply": new_reply,
+                            "source_text": str(body.get("source_text") if "source_text" in body else item.get("source_text") or "").strip(),
+                            "niche_tag": str(body.get("niche_tag") if "niche_tag" in body else item.get("niche_tag") or "").strip(),
+                            "media_path": new_media,
+                            "format_kind": str(body.get("format_kind") if "format_kind" in body else item.get("format_kind") or "post").strip(),
+                            "article_title": str(body.get("article_title") if "article_title" in body else item.get("article_title") or "").strip(),
+                            "cover_path": new_cover,
+                            "status": "DRAFTING" if cur_status == "INBOX" else cur_status,
+                        }
+                        if not is_bridge:
+                            upd_fields["final_text"] = new_reply if "user_reply" in body else str(item.get("final_text") or "")
+                        if changed:
+                            upd_fields["proofed_reply"] = ""
+                            upd_fields["proof_preflight_json"] = "{}"
+                            upd_fields["laya_verdict_json"] = "{}"
+                            if cur_status in ("PROOFED", "APPROVED"):
+                                upd_fields["status"] = "DRAFTING"
+                        updated = app.db.update_social_item(item_id, upd_fields)
+                        if updated is None:
+                            self._send_json(HTTPStatus.CONFLICT, {"ok": False, "error": "terminal_item"})
+                            return
                         pb_warn = {"ok": True, "warn_count": 0, "warnings": []}
                         if updated and (updated.get("platform") or "x") == "x":
                             try:

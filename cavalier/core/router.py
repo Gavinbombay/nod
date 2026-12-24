@@ -426,6 +426,18 @@ class HttpRouter:
                 True,
             )
 
+        # Reject non-zero Content-Length bodies on non-body methods (GET/HEAD/OPTIONS).
+        if method.upper() in ("GET", "HEAD", "OPTIONS") and framing_len > 0:
+            drain_request_body(rfile, headers)
+            return (
+                RouteResponse(
+                    status=int(HTTPStatus.BAD_REQUEST),
+                    payload={"ok": False, "error": "unexpected_request_body"},
+                    headers=sec_hdrs,
+                ),
+                True,
+            )
+
         if spec is None:
             drained = drain_request_body(rfile, headers)
             return (

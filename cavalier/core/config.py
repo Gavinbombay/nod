@@ -388,20 +388,33 @@ def persona_owner(kind: str, persona: dict[str, Any] | None = None) -> str:
     return str((persona or {}).get(key) or "").strip()
 
 
-def is_private_or_loopback_url(url: str) -> bool:
-    """Return True if URL targets loopback or RFC1918 private space."""
+def is_private_or_loopback_url(url: str, *, resolve_dns: bool = False) -> bool:
+    """Return True if URL targets loopback or RFC1918 private space (optionally resolving DNS)."""
     import ipaddress
+    import socket
     import urllib.parse
     try:
         parsed = urllib.parse.urlparse(url)
         host = (parsed.hostname or "").strip().lower()
     except Exception:
         return False
+    if not host:
+        return False
     if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
         return True
     try:
         ip = ipaddress.ip_address(host)
-        return ip.is_private or ip.is_loopback or ip.is_link_local
+        return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast
     except ValueError:
-        return False
+        pass
+    if resolve_dns:
+        try:
+            for info in socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM):
+                addr = info[4][0]
+                ip = ipaddress.ip_address(addr)
+                if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+                    return True
+        except OSError:
+            return True
+    return False
 

@@ -40,7 +40,13 @@ def nod_api(
     timeout: float = 15.0,
 ) -> tuple[int, Any]:
     """Send an authenticated JSON request to Nod on loopback."""
-    if not path.startswith("/api/"):
+    if (
+        not path.startswith("/api/")
+        or "\\" in path
+        or ".." in path.split("/")
+        or "\x00" in path
+        or any(ord(ch) < 0x20 for ch in path)
+    ):
         return 400, {"error": "invalid_nod_path"}
     tok = _read_token(NOD_TOKEN_FILE)
     if not tok:

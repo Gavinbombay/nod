@@ -235,8 +235,14 @@ def _run_laya_safety_check(text: str) -> dict[str, Any]:
                 str(k): str(v.get("choice") if isinstance(v, dict) else v)
                 for k, v in answers.items()
             }
-        safe = (ans_map.get("tone", "yes_safe") != "needs_review") and (
-            ans_map.get("leak", "clean_no_leaks") != "risky_content"
+        tone_val = ans_map.get("tone")
+        leak_val = ans_map.get("leak")
+        # Fail closed when LAYA omits required tone/leak keys.
+        safe = (
+            bool(tone_val)
+            and bool(leak_val)
+            and tone_val != "needs_review"
+            and leak_val != "risky_content"
         )
         return {
             "ok": True,

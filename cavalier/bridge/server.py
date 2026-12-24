@@ -1155,14 +1155,32 @@ _HUNT_TEXT = {
 }
 
 
+_SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_ALLOWED_STAGE_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"})
+
+
+def _sanitize_media_ref(raw: Any) -> tuple[bool, str]:
+    """Validate media_path/cover_path as a safe basename under CAVALIER_MEDIA_DIR."""
+    val = str(raw or "").strip()
+    if not val:
+        return True, ""
+    if "/" in val or "\\" in val or ".." in val or "\x00" in val:
+        return False, "invalid_media_path"
+    if not _SAFE_MEDIA_NAME_RE.match(val):
+        return False, "invalid_media_filename"
+    if Path(val).suffix.lower() not in _ALLOWED_STAGE_MEDIA_EXTS:
+        return False, "unsupported_media_extension"
+    mdir_base = Path(os.environ.get("CAVALIER_MEDIA_DIR", "data/media"))
+    return True, str(mdir_base / val)
+
+
 def _hunt_https(value: Any) -> str | None:
     text = str(value or "").strip().replace("\u2014", "-").replace("\u2013", "-")
     if not text:
         return ""
     if not text.startswith("https://") or any(ch.isspace() for ch in text):
         return None
-    low = text.lower()
-    if is_private_or_loopback_url(url):
+    if is_private_or_loopback_url(text):
         return None
     return text[:500]
 
@@ -1654,18 +1672,22 @@ class BridgeApp:
                     },
                 )
             elif tname == "x_stage_article":
-                _, out = _post_mfd_internal(
-                    "/api/social/new",
-                    {
-                        "kind": "studio",
-                        "format_kind": "x_article",
-                        "article_title": str(args.get("title") or args.get("article_title") or "").strip(),
-                        "user_reply": str(args.get("body") or args.get("text") or "").strip(),
-                        "cover_path": str(args.get("cover_path") or "").strip(),
-                        "media_path": str(args.get("cover_path") or args.get("media_path") or "").strip(),
-                        "status": "SAVED",
-                    },
-                )
+                ok_cov, clean_cov = _sanitize_media_ref(args.get("cover_path") or args.get("media_path"))
+                if not ok_cov:
+                    out = {"ok": False, "error": clean_cov, "message": "Invalid cover_path."}
+                else:
+                    _, out = _post_mfd_internal(
+                        "/api/social/new",
+                        {
+                            "kind": "studio",
+                            "format_kind": "x_article",
+                            "article_title": str(args.get("title") or args.get("article_title") or "").strip(),
+                            "user_reply": str(args.get("body") or args.get("text") or "").strip(),
+                            "cover_path": clean_cov,
+                            "media_path": clean_cov,
+                            "status": "SAVED",
+                        },
+                    )
             elif tname in ("metrics_history", "metrics_summary"):
                 lim = bounded_int(args.get("limit"), 30, 1, 365)
                 ml = MetricsLogger(
@@ -1691,6 +1713,7 @@ class BridgeApp:
                     out = {"ok": False, "error": "invalid_id", "message": "Invalid item_id."}
                 else:
                     payload = {"user_reply": str(args.get("text") or "").strip()}
+                    media_err = ""
                     if "title" in args:
                         payload["source_text"] = str(args["title"]).strip()
                     if "thread_tag" in args:
@@ -1700,12 +1723,27 @@ class BridgeApp:
                     if "article_title" in args:
                         payload["article_title"] = str(args["article_title"]).strip()
                     if "cover_path" in args:
-                        payload["cover_path"] = str(args["cover_path"]).strip()
-                    if "media_filename" in args:
-                        mf = str(args["media_filename"] or "").strip()
-                        mdir_base = Path(os.environ.get("CAVALIER_MEDIA_DIR", "data/media"))
-                        payload["media_path"] = str(mdir_base / Path(mf).name) if mf else ""
-                    _, out = _post_mfd_internal(f"/api/social/{iid}/save-reply", payload)
+                        ok_c, clean_c = _sanitize_media_ref(args.get("cover_path"))
+                        if not ok_c:
+                            media_err = clean_c
+                        else:
+                            payload["cover_path"] = clean_c
+                    if not media_err and "media_filename" in args:
+                        ok_m, clean_m = _sanitize_media_ref(args.get("media_filename"))
+                        if not ok_m:
+                            media_err = clean_m
+                        else:
+                            payload["media_path"] = clean_m
+                    if not media_err and "media_path" in args:
+                        ok_mp, clean_mp = _sanitize_media_ref(args.get("media_path"))
+                        if not ok_mp:
+                            media_err = clean_mp
+                        else:
+                            payload["media_path"] = clean_mp
+                    if media_err:
+                        out = {"ok": False, "error": media_err, "message": "Invalid media/cover reference."}
+                    else:
+                        _, out = _post_mfd_internal(f"/api/social/{iid}/save-reply", payload)
             elif tname == "social_reorder_thread":
                 _, out = _post_mfd_internal(
                     "/api/social/thread/reorder",
@@ -1734,16 +1772,20 @@ class BridgeApp:
                 raw = _diffuser_api("GET", f"/v1/fleet/jobs?limit={lim}", timeout=8.0)
                 out = raw if isinstance(raw, dict) else {"ok": True, "jobs": raw}
             elif tname == "homelab_diffuser_dispatch":
-                cap = str(args.get("capability") or "").strip()
-                inp = args.get("input") if isinstance(args.get("input"), dict) else {}
-                wid = str(args.get("worker_id") or "").strip()
-                if cap not in ALLOWED_LOCAL_CAPS:
-                    out = {"ok": False, "error": "capability_not_allowed", "allowed": sorted(ALLOWED_LOCAL_CAPS)}
+                halted, halt_reason = self._is_mfd_halted()
+                if halted:
+                    out = {"ok": False, "error": "halted", "http_status": 423, "reason": halt_reason}
                 else:
-                    req_body: dict[str, Any] = {"capability": cap, "input": inp, "async": False}
-                    if wid:
-                        req_body["worker_id"] = wid
-                    out = _diffuser_api("POST", "/v1/fleet/jobs", body=req_body, timeout=60.0)
+                    cap = str(args.get("capability") or "").strip()
+                    inp = args.get("input") if isinstance(args.get("input"), dict) else {}
+                    wid = str(args.get("worker_id") or "").strip()
+                    if cap not in ALLOWED_LOCAL_CAPS:
+                        out = {"ok": False, "error": "capability_not_allowed", "allowed": sorted(ALLOWED_LOCAL_CAPS)}
+                    else:
+                        req_body: dict[str, Any] = {"capability": cap, "input": inp, "async": False}
+                        if wid:
+                            req_body["worker_id"] = wid
+                        out = _diffuser_api("POST", "/v1/fleet/jobs", body=req_body, timeout=60.0)
             elif tname == "homelab_n8n_status":
                 out = _homelab_n8n_status()
             elif tname == "homelab_services_health":

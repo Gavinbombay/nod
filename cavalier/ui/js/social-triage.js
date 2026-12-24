@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=56";
+import { getPersona } from "/js/persona-store.js?v=57";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -10,7 +10,7 @@ import { getPersona } from "/js/persona-store.js?v=56";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=56";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=57";
 
 export function createSocialTriage(ctx) {
   const {
@@ -1215,7 +1215,7 @@ function renderSocial() {
       el.innerHTML = emptyState("Shaker queue is empty.", "Queue a Scout reply or a Studio post and it ships here on a human-paced timer.");
       return;
     }
-    // Group queued studio threads so Posts 2..N clearly show they ship together via X '+' / Post all
+    // Group queued studio threads so Posts 2..N clearly show sequential verified reply-chain shipping
     const threadGroups = new Map();
     queue.forEach((it) => {
       if (["QUEUED", "SHIPPING"].includes(it.status) && ["studio", "new_post"].includes(it.kind)) {
@@ -1245,7 +1245,7 @@ function renderSocial() {
       const etaTag = !isQueued
         ? "Saved (Held)"
         : (lm && !lm.isHead)
-          ? "Linked with Post 1 (Post all)"
+          ? "Sequential reply chain (after Post 1)"
           : lm
             ? `${fmtRelativeEta(it.scheduled_at_utc)} · ${lm.count} linked`
             : fmtRelativeEta(it.scheduled_at_utc);

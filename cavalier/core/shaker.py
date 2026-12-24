@@ -355,6 +355,23 @@ class BurstGovernor:
         }
 
     def set_window_override(self, minutes: int = 120, now_utc: datetime | None = None) -> dict[str, Any]:
+        if self.halt_checker is not None:
+            try:
+                halted = bool(self.halt_checker())
+            except Exception:
+                halted = True
+            if halted:
+                return {"ok": False, "active": False, "error": "system_halted"}
+        if self.audit_log_path is not None:
+            clamped = max(OVERRIDE_MIN_MINUTES, min(OPERATOR_OVERRIDE_MAX_MINUTES, int(minutes)))
+            if not audit_override_event(
+                self.audit_log_path,
+                source="http_operator",
+                enabled=True,
+                minutes=clamped,
+                reason="set_window_override",
+            ):
+                return {"ok": False, "active": False, "error": "audit_write_failed"}
         now = now_utc or utc_now_dt()
         clamped = max(OVERRIDE_MIN_MINUTES, min(OPERATOR_OVERRIDE_MAX_MINUTES, int(minutes)))
         self.override_until_utc = now + timedelta(minutes=clamped)

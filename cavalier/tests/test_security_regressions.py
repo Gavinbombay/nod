@@ -294,5 +294,193 @@ class TestSec05_06_08FullBridgeHardening(unittest.TestCase):
                     srv.server_close()
 
 
+class TestMuse2ParityRegressions(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        td = Path(self._td.name)
+        ui = td / "ui"
+        ui.mkdir()
+        (ui / "index.html").write_text("<h1>UI</h1>", encoding="utf-8")
+        mdir = td / "media"
+        mdir.mkdir()
+        btok = td / "bridge.token"
+        btok.write_text("bridge-tok-m2", encoding="utf-8")
+        self._env = mock.patch.dict(
+            "os.environ",
+            {
+                "CAVALIER_MFD_PIN": "246810",
+                "CAVALIER_X_TOKEN_FILE": str(btok),
+                "CAVALIER_MEDIA_DIR": str(mdir),
+                "CAVALIER_DISABLE_BACKGROUND_WORKERS": "1",
+            },
+            clear=False,
+        )
+        self._env.start()
+        from cavalier.console import social_engine
+        self._tok_patch = mock.patch.object(social_engine, "X_BRIDGE_TOKEN_FILE", btok)
+        self._tok_patch.start()
+        self.app = console_server.CavalierApp(
+            db_path=td / "m2.db",
+            pin_json_path=td / "pin.json",
+            pin_ref_path=td / "pin.txt",
+            static_dir=ui,
+        )
+        self.app.media_dir = mdir
+        self.srv = console_server.ThreadingHTTPServer(("127.0.0.1", 0), console_server.make_handler(self.app))
+        self.port = self.srv.server_address[1]
+        self._th = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self._th.start()
+
+    def tearDown(self) -> None:
+        self.srv.shutdown()
+        self.srv.server_close()
+        self._tok_patch.stop()
+        self._env.stop()
+        self._td.cleanup()
+
+    def _call(self, method: str, path: str, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        h = dict(headers or {})
+        payload = json.dumps(body).encode("utf-8") if body is not None else None
+        if payload is not None:
+            h.setdefault("Content-Type", "application/json")
+        c.request(method, path, body=payload, headers=h)
+        r = c.getresponse()
+        data = r.read()
+        c.close()
+        return r.status, json.loads(data) if data else {}
+
+    def test_w2_01_bridge_save_reply_blocks_queued_and_halted(self) -> None:
+        res = self.app.db.ingest_social_items([{"kind": "studio", "text": "orig", "status": "SAVED"}], allow_privileged=True)
+        iid = res["ids"][0]
+        self.app.db.update_social_item(iid, {"status": "QUEUED", "final_text": "approved"})
+        st, body = self._call(
+            "POST", f"/api/social/{iid}/save-reply",
+            {"user_reply": "tampered"},
+            headers={"X-Cavalier-Bridge-Token": "bridge-tok-m2"},
+        )
+        self.assertEqual(st, 409)
+        self.assertEqual(body["error"], "item_locked")
+        self.assertEqual(self.app.db.get_social_item(iid)["final_text"], "approved")
+
+        # HALT=1 blocks bridge edit even on SAVED draft
+        res2 = self.app.db.ingest_social_items([{"kind": "studio", "text": "draft", "status": "SAVED"}])
+        iid2 = res2["ids"][0]
+        self.app.db.set_halted(True, "pause")
+        st_h, _ = self._call(
+            "POST", f"/api/social/{iid2}/save-reply",
+            {"user_reply": "edit while halted"},
+            headers={"X-Cavalier-Bridge-Token": "bridge-tok-m2"},
+        )
+        self.assertEqual(st_h, 423)
+        self.app.db.set_halted(False, "resume")
+
+    def test_w2_02_reorder_checks_thread_membership_and_locked_status(self) -> None:
+        r1 = self.app.db.ingest_social_items([
+            {"kind": "studio", "niche_tag": "thread-a", "user_reply": "a1", "status": "SAVED"},
+            {"kind": "studio", "niche_tag": "thread-b", "user_reply": "b1", "status": "SAVED"},
+        ])
+        id_a, id_b = r1["ids"][0], r1["ids"][1]
+        st_m, b_m = self._call(
+            "POST", "/api/social/thread/reorder",
+            {"thread_key": "thread-a", "ordered_ids": [id_a], "edits": {id_b: {"user_reply": "hijack"}}},
+            headers={"X-Cavalier-Bridge-Token": "bridge-tok-m2"},
+        )
+        self.assertEqual(st_m, 403)
+        self.assertEqual(b_m["error"], "thread_membership_mismatch")
+        self.assertEqual(self.app.db.get_social_item(id_b)["user_reply"], "b1")
+
+    def test_w3_01_and_w3_03_terminal_state_guards(self) -> None:
+        r = self.app.db.ingest_social_items([{"kind": "studio", "user_reply": "shipped", "status": "SAVED"}])
+        iid = r["ids"][0]
+        self.app.db.update_social_item(iid, {"status": "SHIPPED"})
+        self.assertIsNone(self.app.db.update_social_item(iid, {"user_reply": "rewritten"}))
+        self.assertEqual(self.app.db.get_social_item(iid)["status"], "SHIPPED")
+
+        c = self.app.db.ingest_comms({"id": "CM-TERM", "source_body": "hi", "draft_text": "d1"})
+        self.assertEqual(c["status"], "PENDING")
+        self.app.db.set_comms_status("CM-TERM", "APPROVED")
+        self.assertIsNone(self.app.db.update_comms_draft("CM-TERM", "tamper"))
+        self.assertIsNone(self.app.db.set_comms_status("CM-TERM", "PENDING"))
+
+    def test_w3_04_laya_fails_closed_on_missing_keys(self) -> None:
+        from cavalier.console import laya_gate, social_engine
+
+        class _FakeResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps({"answers": []}).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as td:
+            tf = Path(td) / "laya.token"
+            tf.write_text("tok", encoding="utf-8")
+            with (
+                mock.patch.object(laya_gate, "enabled", return_value=True),
+                mock.patch.object(social_engine, "LAYA_TOKEN_FILE", tf),
+                mock.patch("urllib.request.urlopen", return_value=_FakeResp()),
+            ):
+                out = social_engine._run_laya_safety_check("hello")
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["verdict"], "REVIEW")
+
+    def test_w4_01_nod_api_blocks_traversal(self) -> None:
+        from cavalier.console import nod_bridge
+        st1, _ = nod_bridge.nod_api("GET", "/api/../etc/passwd")
+        st2, _ = nod_bridge.nod_api("GET", "/api/foo\\bar")
+        self.assertEqual(st1, 400)
+        self.assertEqual(st2, 400)
+
+    def test_w6_01_w6_02_w6_03_w6_04_bridge_fixes(self) -> None:
+        # W6-03: _hunt_https no longer raises NameError
+        self.assertIsNone(bridge_server._hunt_https("https://127.0.0.1/bad"))
+        self.assertEqual(bridge_server._hunt_https("https://example.org/ok"), "https://example.org/ok")
+        # W6-01/W6-02: _sanitize_media_ref rejects traversal & disallowed ext
+        self.assertFalse(bridge_server._sanitize_media_ref("../secret.png")[0])
+        self.assertFalse(bridge_server._sanitize_media_ref("evil.html")[0])
+        self.assertTrue(bridge_server._sanitize_media_ref("good.png")[0])
+        # W6-04: homelab_diffuser_dispatch respects HALT 423
+        app = bridge_server.BridgeApp()
+        with mock.patch.object(app, "_is_mfd_halted", return_value=(True, "paused")):
+            rpc = app.handle_mcp(
+                {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "homelab_diffuser_dispatch", "arguments": {"capability": "local.llm"}}},
+                auth_scope="agent",
+            )
+        self.assertIn("423", json.dumps(rpc))
+
+    def test_w1_03_router_rejects_get_with_content_length(self) -> None:
+        r = HttpRouter()
+
+        @r.route("GET", r"/api/ping", auth="public")
+        def _ping(_ctx):
+            return 200, {"ok": True}
+
+        hdrs = HTTPMessage()
+        hdrs.add_header("Content-Length", "5")
+        resp, should_close = r.dispatch(
+            method="GET", path="/api/ping", query={}, headers=hdrs,
+            remote_addr="127.0.0.1", rfile=io.BytesIO(b"hello"),
+            is_pin_auth=lambda: False, is_bridge_auth=lambda: False,
+            is_operator_auth=lambda: False, is_halted=lambda: False,
+        )
+        self.assertEqual(resp.status, 400)
+        self.assertEqual(resp.payload["error"], "unexpected_request_body")
+        self.assertTrue(should_close)
+
+    def test_w1_02_set_window_override_respects_halt_and_audit(self) -> None:
+        from cavalier.core.shaker import BurstGovernor
+        with tempfile.TemporaryDirectory() as td:
+            audit_fp = Path(td) / "audit.jsonl"
+            gov = BurstGovernor(audit_log_path=audit_fp, halt_checker=lambda: True)
+            out = gov.set_window_override(30)
+            self.assertFalse(out["active"])
+            self.assertEqual(out["error"], "system_halted")
+            self.assertFalse(audit_fp.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

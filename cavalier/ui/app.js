@@ -1,25 +1,25 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=56";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=57";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=56";
-import { createDebrief } from "/js/debrief.js?v=56";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=56";
-import { createDiffCompare } from "/js/diff-compare.js?v=56";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=56";
-import { createMobileGlass } from "/js/mobile-glass.js?v=56";
-import { createApprovalRail } from "/js/approval-rail.js?v=56";
-import { createCommandPalette } from "/js/command-palette.js?v=56";
-import { createTimeline } from "/js/timeline.js?v=56";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=56";
-import { createDeckOverview } from "/js/deck-overview.js?v=56";
-import { createFleetView } from "/js/fleet-view.js?v=56";
-import { createSocialTriage } from "/js/social-triage.js?v=56";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=56";
-import { createChatView } from "/js/chat-view.js?v=56";
-import { createMemoryView } from "/js/memory-view.js?v=56";
-import { createHoloDeck } from "/js/holo-deck.js?v=56";
-import { createHudDirector } from "/js/hud-director.js?v=56";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=56";
-import { createSocialHub } from "/js/social-hub.js?v=56";
+import { createAppsDeck } from "/js/apps-deck.js?v=57";
+import { createDebrief } from "/js/debrief.js?v=57";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=57";
+import { createDiffCompare } from "/js/diff-compare.js?v=57";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=57";
+import { createMobileGlass } from "/js/mobile-glass.js?v=57";
+import { createApprovalRail } from "/js/approval-rail.js?v=57";
+import { createCommandPalette } from "/js/command-palette.js?v=57";
+import { createTimeline } from "/js/timeline.js?v=57";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=57";
+import { createDeckOverview } from "/js/deck-overview.js?v=57";
+import { createFleetView } from "/js/fleet-view.js?v=57";
+import { createSocialTriage } from "/js/social-triage.js?v=57";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=57";
+import { createChatView } from "/js/chat-view.js?v=57";
+import { createMemoryView } from "/js/memory-view.js?v=57";
+import { createHoloDeck } from "/js/holo-deck.js?v=57";
+import { createHudDirector } from "/js/hud-director.js?v=57";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=57";
+import { createSocialHub } from "/js/social-hub.js?v=57";
 (() => {
   "use strict";
 
@@ -784,7 +784,7 @@ import { createSocialHub } from "/js/social-hub.js?v=56";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=56");
+      mod = await import("/spatial-stage.js?v=57");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -834,7 +834,7 @@ import { createSocialHub } from "/js/social-hub.js?v=56";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=56");
+      mod = await import("/spatial-core.js?v=57");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2459,7 +2459,7 @@ import { createSocialHub } from "/js/social-hub.js?v=56";
           <button type="button" id="btn-thread-chat-footer" class="hw-btn hw-btn-sm" style="border-color:var(--champagne);color:var(--champagne-soft)">Chat with Cavalier</button>
         </div>
         <div class="wb-footer-right">
-          <span class="mono muted" style="font-size:11px">Linked via X '+' / Post all (~45s)</span>
+          <span class="mono muted" style="font-size:11px">Sequential verified reply chain (1 post at a time)</span>
           <button type="button" id="btn-thread-queue-all" class="hw-btn hw-btn-sm">Queue in Shaker</button>
           <button type="button" id="btn-thread-post-now" class="hw-btn hw-btn-primary">Post Thread Now</button>
         </div>
@@ -2760,8 +2760,8 @@ import { createSocialHub } from "/js/social-hub.js?v=56";
       if (queued > 0) {
         showToast(
           mode === "now"
-            ? `Shipping ${queued} linked post(s) now via X '+' / Post all (~45s).`
-            : `Queued ${queued} linked post(s) in Shaker (ships together via X '+' / Post all).`
+            ? `Shipping ${queued} post(s) sequentially as a verified reply chain.`
+            : `Queued ${queued} post(s) in Shaker (ships as a sequential verified reply chain).`
         );
         state.socialTab = "queue";
         await Promise.all([loadSocial(), refreshStatus(true)]);

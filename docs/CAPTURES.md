@@ -16,7 +16,7 @@ Public screenshots stored under `docs/captures/` are captured from the full Opti
 
 - Side-by-side parity gate vs baseline services: `20/20` console endpoints matched (`0` missing keys), `7/7` compact MCP facade tools matched, `3/3` GPUs reported, `0` skewed `?v=` asset versions (all `?v=56`).
 - Horizontal overflow: `0px` across all 5 desktop bays (`1440x900`) and all 5 mobile bays (`390x844`).
-- Automated offline test suite backing `docs/badges/build.svg`: `202` Python unit tests + `22` Nod hardening/trust tests = `224 passing`.
+- Automated offline test suite backing `docs/badges/build.svg`: `210` Python unit tests + `22` Nod hardening/trust tests = `232 passing`.
 
 ## Reproduction Notes
 

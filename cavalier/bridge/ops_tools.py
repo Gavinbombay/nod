@@ -420,7 +420,10 @@ def _restore_nod_backup(tar_path: Path, prev_commit: str, logs: list[str]) -> bo
             for member in tf.getmembers():
                 if member.name.startswith("/") or ".." in Path(member.name).parts:
                     continue
-                tf.extract(member, path=str(NOD_REPO_DIR))
+                if hasattr(tarfile, "data_filter"):
+                    tf.extract(member, path=str(NOD_REPO_DIR), filter="data")
+                else:
+                    tf.extract(member, path=str(NOD_REPO_DIR))
         logs.append(f"restored backup tarball {tar_path.name}")
     except Exception as exc:
         logs.append(f"backup restore error: {exc}")

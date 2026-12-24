@@ -778,7 +778,7 @@ export function createFleetView(ctx) {
       .join("");
 
     const capSummary = (diff.workers || [])
-      .map((w) => `<div class="mono" style="font-size:11px;color:var(--ink-secondary)"><strong style="color:var(--ink)">${esc(fleetDisplayName(w.worker_id))}</strong>: ${(w.capabilities || []).join(", ")}</div>`)
+      .map((w) => `<div class="mono" style="font-size:11px;color:var(--ink-secondary)"><strong style="color:var(--ink)">${esc(fleetDisplayName(w.worker_id))}</strong>: ${(w.capabilities || []).map((c) => esc(String(c))).join(", ")}</div>`)
       .join("");
 
     const prevDiag = $("sys-diag-drawer");
@@ -920,7 +920,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=56");
+      mod = await import("/spatial-fleet.js?v=57");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;

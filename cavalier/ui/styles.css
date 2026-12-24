@@ -10269,3 +10269,65 @@ html[data-hud="holo"] .halt-banner,
 .social-shell[data-platform="metrics"] #social-pane-metrics {
   display: block;
 }
+
+/* v57 mobile 390px brand/model non-overlap & clean full-width Social tab scroll row */
+@media (max-width: 640px) {
+  #top-annunciator .ann-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  #top-annunciator .brand-cluster {
+    flex: 0 0 auto;
+    min-width: 0;
+    gap: 5px;
+  }
+  #top-annunciator .brand-name {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  #top-annunciator #btn-cartridge,
+  #top-annunciator .ann-model-chip,
+  #top-annunciator .cartridge-chip {
+    min-width: 0;
+    max-width: 118px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #top-annunciator .ann-right {
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+  #page-social .social-header-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 8px;
+  }
+  #page-social .hub-switch-bar {
+    order: 1;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    justify-content: flex-start;
+    gap: 3px;
+  }
+  #page-social .hub-seg {
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  #page-social .social-head-right {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+}

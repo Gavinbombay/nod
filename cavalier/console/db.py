@@ -177,6 +177,25 @@ def strip_dashes(text: str) -> str:
 LAYA_LABELS = ("builder_signal", "casual_chatter", "spam_or_hype")
 
 
+_ALLOWED_SOCIAL_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"})
+_SAFE_SOCIAL_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def _safe_media_path_value(raw: Any) -> str:
+    """Sanitize media_path/cover_path to reject traversal and unsupported extensions."""
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if ".." in Path(val).parts or "\\" in val or "\x00" in val:
+        return ""
+    name = Path(val).name
+    if not name or not _SAFE_SOCIAL_MEDIA_NAME_RE.match(name):
+        return ""
+    if Path(name).suffix.lower() not in _ALLOWED_SOCIAL_MEDIA_EXTS:
+        return ""
+    return val[:400]
+
+
 def _laya_label(raw: Any) -> str:
     val = str(raw or "").strip()
     return val if val in LAYA_LABELS else ""
@@ -744,6 +763,8 @@ class CavalierDB:
         draft_text: str,
         attachments: list[dict[str, str]] | None = None,
         context_type: str | None = None,
+        *,
+        allow_terminal_edit: bool = False,
     ) -> dict[str, Any] | None:
         now = utc_now()
         with self._lock:
@@ -751,6 +772,8 @@ class CavalierDB:
             try:
                 row = conn.execute("SELECT * FROM comms_items WHERE id = ?", (item_id,)).fetchone()
                 if not row:
+                    return None
+                if not allow_terminal_edit and str(row["status"] or "").upper() in ("APPROVED", "DISMISSED", "ARCHIVED"):
                     return None
                 att_json = json.dumps(attachments) if attachments is not None else row["attachments_json"]
                 ctx = context_type if context_type is not None else row["context_type"]
@@ -772,22 +795,28 @@ class CavalierDB:
         item_id: str,
         status: str,
         approval_receipt: dict[str, Any] | None = None,
+        *,
+        allow_terminal_edit: bool = False,
     ) -> dict[str, Any] | None:
         now = utc_now()
+        next_status = str(status or "").strip().upper()
         with self._lock:
             conn = self._connect()
             try:
                 row = conn.execute("SELECT * FROM comms_items WHERE id = ?", (item_id,)).fetchone()
                 if not row:
                     return None
+                cur_status = str(row["status"] or "").upper()
+                if not allow_terminal_edit and cur_status in ("APPROVED", "DISMISSED", "ARCHIVED") and next_status != cur_status:
+                    return None
                 receipt_json = json.dumps(approval_receipt) if approval_receipt is not None else row["approval_receipt_json"]
                 conn.execute(
                     "UPDATE comms_items SET status = ?, approval_receipt_json = ?, updated_at = ? WHERE id = ?",
-                    (status, receipt_json, now, item_id),
+                    (next_status, receipt_json, now, item_id),
                 )
                 conn.execute(
                     "INSERT INTO audit_log (ts, action, target_id, detail) VALUES (?, ?, ?, ?)",
-                    (now, f"COMMS_{status}", item_id, f"Status transitioned to {status}"),
+                    (now, f"COMMS_{next_status}", item_id, f"Status transitioned to {next_status}"),
                 )
                 conn.commit()
             finally:
@@ -1156,7 +1185,7 @@ class CavalierDB:
                             str(raw.get("source_created_at") or "")[:64],
                             user_reply[:2000],
                             (user_reply[:2000] if (allow_privileged and status == "SAVED") else ""),
-                            str(raw.get("media_path") or "")[:400],
+                            _safe_media_path_value(raw.get("media_path")),
                             status,
                             str(raw.get("niche_tag") or "")[:64],
                             _safe_int(raw.get("scout_score"), 0, 0, 100),
@@ -1166,7 +1195,7 @@ class CavalierDB:
                             _safe_int(raw.get("laya_ms"), 0, 0, 60000),
                             fmt,
                             str(raw.get("article_title") or "")[:240],
-                            str(raw.get("cover_path") or "")[:400],
+                            _safe_media_path_value(raw.get("cover_path")),
                             now,
                             now,
                         ),
@@ -1180,7 +1209,13 @@ class CavalierDB:
             self.log_audit("SOCIAL_INGEST", ",".join(created_ids[:4]), f"Ingested {added} social item(s), skipped {skipped}")
         return {"added": added, "skipped": skipped, "ids": created_ids}
 
-    def update_social_item(self, item_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def update_social_item(
+        self,
+        item_id: str,
+        fields: dict[str, Any],
+        *,
+        allow_terminal_edit: bool = False,
+    ) -> dict[str, Any] | None:
         allowed = {
             "source_text", "source_url", "parent_url", "niche_tag", "user_reply", "proofed_reply", "proof_notes_json", "proof_preflight_json",
             "laya_verdict_json", "final_text", "media_path", "status",
@@ -1188,6 +1223,7 @@ class CavalierDB:
             "live_url", "proof_screenshot", "error_message",
             "format_kind", "article_title", "cover_path",
         }
+        terminal_statuses = {"SHIPPED", "POSTED", "ARCHIVED"}
         clean: dict[str, Any] = {}
         for k, v in fields.items():
             if k == "proof_notes":
@@ -1198,16 +1234,24 @@ class CavalierDB:
                 clean["laya_verdict_json"] = json.dumps(v)
             elif k in ("source_url", "parent_url", "live_url"):
                 clean[k] = public_https_url(v)
+            elif k in ("media_path", "cover_path"):
+                clean[k] = _safe_media_path_value(v)
             elif k in allowed:
                 clean[k] = v
         if not clean:
             return self.get_social_item(item_id)
         clean["updated_at"] = utc_now()
-        sets = ", ".join(f"{k} = ?" for k in clean)
-        vals = list(clean.values()) + [item_id]
         with self._lock:
             conn = self._connect()
             try:
+                cur_row = conn.execute("SELECT status FROM social_items WHERE id = ?", (item_id,)).fetchone()
+                if not cur_row:
+                    return None
+                cur_status = str(cur_row["status"] or "").upper()
+                if not allow_terminal_edit and cur_status in terminal_statuses:
+                    return None
+                sets = ", ".join(f"{k} = ?" for k in clean)
+                vals = list(clean.values()) + [item_id]
                 conn.execute(f"UPDATE social_items SET {sets} WHERE id = ?", vals)
                 conn.commit()
             finally:
