@@ -1,6 +1,13 @@
 """Core shared modules for Cavalier console and bridge services."""
 
-from .config import CavalierConfig, load_persona, public_persona_view
+from .config import (
+    CavalierConfig,
+    load_persona,
+    persona_github_owner,
+    persona_handle,
+    persona_hf_owner,
+    public_persona_view,
+)
 from .halt import HaltManager
 from .http_pool import LoopbackClient, parallel_fetch
 from .metrics import MetricsLogger
@@ -21,6 +28,9 @@ __all__ = [
     "inspect_image_dimensions",
     "load_persona",
     "parallel_fetch",
+    "persona_github_owner",
+    "persona_handle",
+    "persona_hf_owner",
     "public_persona_view",
     "run_preflight",
 ]

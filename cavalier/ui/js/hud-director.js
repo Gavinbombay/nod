@@ -373,6 +373,7 @@ export function createHudDirector(ctx) {
     return svg;
   }
   function syncLeader() {
+    if (document.documentElement.getAttribute("data-hud") !== "holo") { clearLeader(); return; }
     const d = hud.directive;
     const from = document.getElementById("hud-ribbon");
     const to = leaderTarget();

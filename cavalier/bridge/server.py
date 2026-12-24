@@ -24,7 +24,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ..core.config import is_private_or_loopback_url, load_persona
+from ..core.config import (
+    is_private_or_loopback_url,
+    load_persona,
+    persona_github_owner,
+    persona_handle,
+)
 from ..core.metrics import MetricsLogger
 from ..core.router import _parse_content_length, drain_request_body
 from .chrome_driver import HumanChromeDriver, validate_x_status_url
@@ -1297,7 +1302,9 @@ _SPAM_NOISE_RE = re.compile(
 
 
 def _filter_x_items(items: list[dict[str, Any]], drop_self: bool = True) -> list[dict[str, Any]]:
-    """Deduplicate canonical status URLs, drop spam noise, and skip @operator self-posts during cold scouting."""
+    """Deduplicate canonical status URLs, drop spam noise, and skip operator self-posts during cold scouting."""
+    own_h = persona_handle(load_persona()).lower()
+    self_handles = {own_h, own_h.lstrip("@"), "@operator", "operator"}
     seen_urls: set[str] = set()
     clean: list[dict[str, Any]] = []
     for it in items or []:
@@ -1306,7 +1313,7 @@ def _filter_x_items(items: list[dict[str, Any]], drop_self: bool = True) -> list
         handle = str(it.get("author_handle") or "").strip().lower()
         text = str(it.get("source_text") or it.get("text") or "").strip()
         url = str(it.get("source_url") or it.get("url") or "").split("?")[0].strip()
-        if drop_self and handle in ("@operator", "Operator"):
+        if drop_self and handle in self_handles:
             continue
         if not text or len(text) < 18:
             continue
@@ -1608,7 +1615,8 @@ class BridgeApp:
                     reply_url = str(args.get("reply_to_url") or "").strip()
                     if reply_url:
                         validate_x_status_url(reply_url)
-                    author_handle = str(args.get("author_handle") or "@operator").strip() or "@operator"
+                    default_h = persona_handle(load_persona())
+                    author_handle = str(args.get("author_handle") or default_h).strip() or default_h
                     _, out = _post_mfd_internal(
                         "/api/social/ingest",
                         {
@@ -1837,16 +1845,19 @@ class BridgeApp:
                 raw_repo = str(args.get("repo") or "").strip().split("/")[-1]
                 num = int(args.get("number") or 0)
                 k_seg = "pull" if str(args.get("kind") or "issue").strip().lower() in ("pr", "pull", "pulls") else "issues"
+                gh_owner = (os.environ.get("CAVALIER_GITHUB_OWNER") or "").strip() or persona_github_owner(load_persona())
                 if not raw_repo or num <= 0:
                     out = {"ok": False, "error": "repo and positive number are required."}
+                elif not gh_owner:
+                    out = {"ok": False, "error": "github_owner_not_configured"}
                 else:
-                    gh_url = f"https://github.com/Operator/{raw_repo}/{k_seg}/{num}"
+                    gh_url = f"https://github.com/{gh_owner}/{raw_repo}/{k_seg}/{num}"
                     author = str(args.get("author_handle") or "github-user").strip().lstrip("@")
                     payload = {
                         "platform": "github",
                         "author_handle": f"@{author}",
                         "source_ref": gh_url,
-                        "source_body": f"[Operator/{raw_repo} #{num}] " + str(args.get("source_summary") or "").strip(),
+                        "source_body": f"[{gh_owner}/{raw_repo} #{num}] " + str(args.get("source_summary") or "").strip(),
                         "draft_text": str(args.get("draft_text") or "").strip(),
                         "context_type": "github_reply",
                     }
@@ -2103,7 +2114,7 @@ def make_handler(app: BridgeApp):
                 if halted:
                     self._send_json(HTTPStatus.LOCKED, {"ok": False, "error": "halted", "reason": halt_reason, "items": []})
                     return
-                handle = str(body.get("handle") or load_persona().get("handle") or "@operator").lstrip("@")
+                handle = str(body.get("handle") or persona_handle(load_persona())).lstrip("@")
                 limit = bounded_int(body.get("limit"), 20, 1, 30)
                 ov = bool(body.get("override_window", False)) if is_operator else False
                 bypass = bool(body.get("manual_override", True)) if is_operator else False

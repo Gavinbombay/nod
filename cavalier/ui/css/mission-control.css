@@ -1,0 +1,961 @@
+/* ==========================================================================
+ * CAVALIER MISSION CONTROL (v60)
+ * Grounded dark engineering cockpit aligned with Diffuser Mission Control.
+ * Scoped cleanly to html[data-theme="mission"] (default) + grounded classic
+ * layout (data-hud != "holo"), preserving Holo 3D Stage as an opt-in toggle.
+ * ========================================================================== */
+
+html[data-theme="mission"] {
+  color-scheme: dark;
+  background: #0D1015;
+}
+
+html[data-theme="mission"] body {
+  background: #0D1015;
+  color: #F2F4F7;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.005em;
+}
+
+html[data-theme="mission"] .serif {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+html[data-theme="mission"] .mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Theme swatch dot for Mission Control */
+.theme-swatch[data-theme-id="mission"] {
+  --sw-hi: #FFC176;
+  --sw-aura: #2E2419;
+  --sw-void: #0D1015;
+}
+.theme-swatch[data-theme-id="mission"][aria-checked="true"] {
+  box-shadow: 0 0 0 2px #101318, 0 0 0 3px #FFC176;
+}
+
+/* --------------------------------------------------------------------------
+ * 1. REDESIGNED #pin-gate (Crisp Architectural Dot-Grid Monolith)
+ * -------------------------------------------------------------------------- */
+html[data-theme="mission"] .pin-gate {
+  background-color: #0D1015;
+  background-image: radial-gradient(rgba(142, 154, 168, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px;
+  backdrop-filter: none;
+}
+
+html[data-theme="mission"] .pin-card {
+  background: #161A21;
+  border: 1px solid #2A313D;
+  border-top: 2px solid #FFC176;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  padding: 28px 26px 24px;
+  max-width: 360px;
+}
+
+html[data-theme="mission"] .pin-hero-bg,
+html[data-theme="mission"] .pin-glow,
+html[data-theme="mission"] .pin-ring-svg,
+html[data-theme="mission"] .hero-telemetry-ring {
+  display: none;
+}
+
+html[data-theme="mission"] .pin-crest-wrap {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #2E2419;
+  border: 1px solid rgba(255, 193, 118, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 12px;
+  box-shadow: none;
+}
+
+html[data-theme="mission"] .pin-crest-wrap img {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+}
+
+html[data-theme="mission"] .pin-title {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 22px;
+  letter-spacing: -0.025em;
+  color: #F2F4F7;
+}
+
+html[data-theme="mission"] .pin-subtitle {
+  color: #8E9AA8;
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+}
+
+html[data-theme="mission"] .pin-dot {
+  background: #11151B;
+  border: 1px solid #343C4A;
+}
+
+html[data-theme="mission"] .pin-dot.is-filled {
+  background: #FFC176;
+  border-color: #FFC176;
+  box-shadow: 0 0 8px rgba(255, 193, 118, 0.4);
+}
+
+html[data-theme="mission"] .pin-key {
+  background: #1B2029;
+  border: 1px solid #262C36;
+  border-radius: 10px;
+  color: #F2F4F7;
+  box-shadow: none;
+  touch-action: manipulation;
+}
+
+html[data-theme="mission"] .pin-key:hover {
+  background: #232A35;
+  border-color: #343C4A;
+}
+
+html[data-theme="mission"] .pin-key.pin-key-enter {
+  background: #FFC176;
+  border-color: #FFC176;
+  color: #14110C;
+  font-weight: 600;
+}
+
+html[data-theme="mission"] .pin-key.pin-key-enter:hover {
+  background: #FFD094;
+}
+
+/* --------------------------------------------------------------------------
+ * 2. SINGLE 56px TOP BAR (#top-annunciator) - ZERO OVERLAPS
+ * -------------------------------------------------------------------------- */
+html[data-theme="mission"] .top-annunciator {
+  height: 56px;
+  min-height: 56px;
+  background: #101318;
+  border-bottom: 1px solid #262C36;
+  backdrop-filter: none;
+  box-shadow: none;
+  padding: 0 18px;
+  gap: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+html[data-theme="mission"] .ann-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+html[data-theme="mission"] .brand-cluster {
+  display: none;
+}
+
+.mc-breadcrumb {
+  display: none;
+}
+
+html[data-theme="mission"] .mc-breadcrumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: #8E9AA8;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.mc-bc-root { color: #8E9AA8; font-weight: 500; }
+.mc-bc-sep { color: #343C4A; }
+.mc-bc-cur { color: #F2F4F7; font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; }
+
+html[data-theme="mission"] .cartridge-pill {
+  background: #161A21;
+  border: 1px solid #262C36;
+  color: #BFC6D0;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme="mission"] .mission-ticker {
+  display: none;
+}
+
+html[data-theme="mission"] .ann-subsystems {
+  display: none;
+}
+
+html[data-theme="mission"] .ann-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.mc-search-pill {
+  display: none;
+}
+
+html[data-theme="mission"] .mc-search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #262C36;
+  background: #11151B;
+  color: #8E9AA8;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+html[data-theme="mission"] .mc-search-pill:hover {
+  border-color: #343C4A;
+  color: #F2F4F7;
+  background: #161A21;
+}
+
+.mc-search-kbd {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid #262C36;
+  background: #161A21;
+  color: #8E9AA8;
+}
+
+html[data-theme="mission"] .hw-btn {
+  background: #161A21;
+  border: 1px solid #262C36;
+  border-radius: 8px;
+  color: #BFC6D0;
+  box-shadow: none;
+  font-weight: 500;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+html[data-theme="mission"] .hw-btn:hover:not(:disabled) {
+  background: #1E242D;
+  border-color: #343C4A;
+  color: #F2F4F7;
+}
+
+html[data-theme="mission"] .hw-btn-primary,
+html[data-theme="mission"] .hw-btn-champagne {
+  background: #FFC176;
+  border-color: #FFC176;
+  color: #14110C;
+  font-weight: 600;
+}
+
+html[data-theme="mission"] .hw-btn-primary:hover:not(:disabled),
+html[data-theme="mission"] .hw-btn-champagne:hover:not(:disabled) {
+  background: #FFD094;
+  border-color: #FFD094;
+  color: #14110C;
+}
+
+html[data-theme="mission"] .hw-btn-halt {
+  border-color: rgba(255, 166, 161, 0.36);
+  background: rgba(255, 166, 161, 0.10);
+  color: #FFA6A1;
+}
+
+html[data-theme="mission"] .hw-btn-halt[aria-pressed="true"] {
+  background: #991B1B;
+  border-color: #FFA6A1;
+  color: #FFFFFF;
+}
+
+html[data-theme="mission"] .deck-pill,
+html[data-theme="mission"] .mg-pulse {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 3. GROUNDED LEFT MISSION RAIL (#identity-rail, 232px on >=960px)
+ * -------------------------------------------------------------------------- */
+@media (min-width: 960px) {
+  html[data-theme="mission"]:not([data-hud="holo"]) .identity-rail {
+    width: 232px;
+    min-width: 232px;
+    background: #101318;
+    border-right: 1px solid #262C36;
+    backdrop-filter: none;
+    box-shadow: none;
+    padding: 14px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+html[data-theme="mission"] .rail-hero {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #1F252F;
+  border-radius: 0;
+  padding: 2px 4px 14px;
+  margin-bottom: 2px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  box-shadow: none;
+  text-align: left;
+  position: relative;
+}
+
+html[data-theme="mission"] .rail-hero-glow,
+html[data-theme="mission"] .rail-heartbeat {
+  display: none;
+}
+
+html[data-theme="mission"] .hero-ring-wrap {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-theme="mission"] .hero-crest-halo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: #2E2419;
+  border: 1px solid rgba(255, 193, 118, 0.36);
+  box-shadow: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-theme="mission"] .hero-crest-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+
+html[data-theme="mission"] .rail-hero-copy {
+  min-width: 0;
+  align-items: flex-start;
+  text-align: left;
+}
+
+html[data-theme="mission"] .rail-hero-title {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #F2F4F7;
+  line-height: 1.2;
+}
+
+html[data-theme="mission"] .rail-hero-meta {
+  justify-content: flex-start;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+html[data-theme="mission"] .rail-status-pill {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: #8E9AA8;
+}
+
+html[data-theme="mission"] .rail-model-badge {
+  display: none;
+}
+
+html[data-theme="mission"] .rail-compact-btn {
+  top: 6px;
+  right: 2px;
+  border-color: #262C36;
+  background: #161A21;
+  color: #8E9AA8;
+}
+
+/* Rail Section Headers */
+.mc-rail-group {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  html[data-theme="mission"] .mc-rail-group {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #6B7785;
+    padding: 10px 10px 4px;
+  }
+}
+
+html[data-theme="mission"] .softkey-bezel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+html[data-theme="mission"] .softkey {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  color: #BFC6D0;
+  padding: 8px 10px;
+  min-height: 36px;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+html[data-theme="mission"] .softkey:hover {
+  background: #1E242D;
+  color: #F2F4F7;
+}
+
+html[data-theme="mission"] .softkey.is-active {
+  background: #2E2419;
+  border-color: rgba(255, 193, 118, 0.28);
+  color: #FFC176;
+  box-shadow: none;
+}
+
+html[data-theme="mission"] .softkey.is-active .softkey-icon {
+  color: #FFC176;
+}
+
+html[data-theme="mission"] .softkey-idx {
+  background: transparent;
+  border: 1px solid #262C36;
+  color: #6B7785;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+html[data-theme="mission"] .softkey.is-active .softkey-idx {
+  border-color: rgba(255, 193, 118, 0.32);
+  color: #FFC176;
+}
+
+/* Quick-jump sublinks in desktop rail */
+.mc-sublink {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  html[data-theme="mission"] .mc-sublink {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 10px 5px 28px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #8E9AA8;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  html[data-theme="mission"] .mc-sublink:hover {
+    background: #1E242D;
+    color: #F2F4F7;
+  }
+  html[data-theme="mission"] .mc-sublink::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #343C4A;
+    flex-shrink: 0;
+  }
+}
+
+html[data-theme="mission"] .rail-pulse-card {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-radius: 10px;
+  padding: 8px 6px;
+  margin-top: auto;
+  box-shadow: none;
+}
+
+html[data-theme="mission"] .bezel-clock {
+  display: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 4. FLAT GROUNDED BRIEF / HUD DIRECTOR (Kill diagonal SVG tether & rotateY)
+ * -------------------------------------------------------------------------- */
+html[data-hud="classic"] #hud-leader-svg,
+html:not([data-hud="holo"]) #hud-leader-svg,
+html[data-theme="mission"]:not([data-hud="holo"]) #hud-leader-svg,
+html[data-theme="mission"]:not([data-hud="holo"]) #hud-ribbon {
+  display: none !important;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-card {
+  transform: none !important;
+  perspective: none !important;
+  background: #161A21 !important;
+  border: 1px solid #262C36 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.52) !important;
+  backdrop-filter: none !important;
+  max-width: 720px;
+  width: calc(100% - 28px);
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  top: 72px !important;
+  left: 50% !important;
+  right: auto !important;
+  transform: translateX(-50%) !important;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-tick {
+  display: none !important;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-metric {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-radius: 10px;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-m-ring,
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-m-corner {
+  display: none;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-title {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  color: #F2F4F7;
+}
+
+html[data-theme="mission"]:not([data-hud="holo"]) .hdr-close {
+  background: #1E242D;
+  border: 1px solid #343C4A;
+  color: #F2F4F7;
+  border-radius: 7px;
+  padding: 5px 10px;
+}
+
+/* --------------------------------------------------------------------------
+ * 5. CHAT "JUMP TO LATEST" FIX (Never overlaps message text)
+ * -------------------------------------------------------------------------- */
+html[data-theme="mission"] .chat-log {
+  padding-bottom: 52px;
+}
+
+html[data-theme="mission"] .chat-latest-btn {
+  position: sticky;
+  bottom: 10px;
+  align-self: center;
+  z-index: 6;
+  background: #1E242D !important;
+  border: 1px solid #343C4A !important;
+  color: #F2F4F7 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48) !important;
+  backdrop-filter: none !important;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  margin-top: -36px;
+}
+
+html[data-theme="mission"] .chat-msg-assistant,
+html[data-theme="mission"] .chat-bubble {
+  background: #161A21;
+  border: 1px solid #262C36;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 6. FLAGSHIP 2-PANE SOCIAL DESK + 4-CARD KPI STRIP
+ * -------------------------------------------------------------------------- */
+html[data-theme="mission"] .hud-stage,
+html[data-theme="mission"] .social-shell {
+  background: #0D1015;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.mc-kpi-strip {
+  display: none;
+}
+
+html[data-theme="mission"] .mc-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px 18px 8px;
+  background: #0D1015;
+}
+
+.mc-kpi-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px 14px;
+  border-radius: 12px;
+  border: 1px solid #262C36;
+  background: #161A21;
+  color: #F2F4F7;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.mc-kpi-card:hover {
+  border-color: #343C4A;
+  background: #1B2029;
+}
+
+.mc-kpi-card.is-active {
+  border-color: rgba(255, 193, 118, 0.45);
+  background: #1C1A16;
+}
+
+.mc-kpi-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: #8E9AA8;
+  letter-spacing: 0.02em;
+}
+
+.mc-kpi-num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: #F2F4F7;
+}
+
+.mc-kpi-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  opacity: 0.85;
+}
+.mc-kpi-bar.is-cyan { background: #75D8EF; }
+.mc-kpi-bar.is-amber { background: #FFC176; }
+.mc-kpi-bar.is-violet { background: #BBABFA; }
+.mc-kpi-bar.is-emerald { background: #78DDB3; }
+
+html[data-theme="mission"] #page-social .social-header-bar {
+  background: #101318;
+  border-top: 1px solid #262C36;
+  border-bottom: 1px solid #262C36;
+  padding: 8px 18px;
+}
+
+html[data-theme="mission"] #page-social .social-subtabs {
+  background: #0D1015;
+  border-bottom: 1px solid #262C36;
+  padding: 7px 18px;
+}
+
+html[data-theme="mission"] #page-social .filter-tab {
+  border-radius: 7px;
+  color: #8E9AA8;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 11px;
+}
+
+html[data-theme="mission"] #page-social .filter-tab.is-active {
+  background: #2E2419;
+  border-color: rgba(255, 193, 118, 0.32);
+  color: #FFC176;
+}
+
+html[data-theme="mission"] #page-social .hub-switch-bar {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-radius: 9px;
+  padding: 2px;
+}
+
+html[data-theme="mission"] #page-social .hub-seg.is-active {
+  background: #2E2419;
+  color: #FFC176;
+  border-radius: 7px;
+  box-shadow: none;
+}
+
+/* Full-width 2-Pane Engagement Workbench */
+html[data-theme="mission"] #social-pane-desk.is-swipe-mode {
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 12px 18px 24px;
+}
+
+.mc-swipe-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  align-items: start;
+}
+
+@media (min-width: 1180px) {
+  .mc-swipe-layout {
+    grid-template-columns: 296px minmax(0, 1fr);
+  }
+}
+
+.mc-queue-rail {
+  display: none;
+}
+
+@media (min-width: 1180px) {
+  .mc-queue-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #101318;
+    border: 1px solid #262C36;
+    border-radius: 12px;
+    padding: 10px;
+    max-height: 620px;
+    overflow-y: auto;
+  }
+}
+
+.mc-queue-rail-head {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8E9AA8;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid #1F252F;
+  margin-bottom: 2px;
+}
+
+.mc-queue-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #BFC6D0;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.mc-queue-item:hover {
+  background: #1E242D;
+  color: #F2F4F7;
+}
+
+.mc-queue-item.is-active {
+  background: #2E2419;
+  border-color: rgba(255, 193, 118, 0.35);
+  color: #F2F4F7;
+}
+
+.mc-queue-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mc-queue-item-snip {
+  font-size: 11.5px;
+  color: #8E9AA8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-theme="mission"] .swipe-card {
+  background: #161A21;
+  border: 1px solid #262C36;
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+  padding: 18px;
+}
+
+html[data-theme="mission"] .swipe-stack-ghost {
+  display: none;
+}
+
+html[data-theme="mission"] .swipe-angle-box {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-left: 3px solid #FFC176;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #BFC6D0;
+  font-size: 12.5px;
+}
+
+html[data-theme="mission"] .swipe-angle-box b {
+  color: #FFC176;
+}
+
+html[data-theme="mission"] .swipe-reply-input {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-radius: 9px;
+  color: #F2F4F7;
+}
+
+html[data-theme="mission"] .swipe-reply-input:focus {
+  border-color: #FFC176;
+  outline: none;
+}
+
+/* Cards across Projects, Fleet, Metrics, Studio, Apps */
+html[data-theme="mission"] .hub-card,
+html[data-theme="mission"] .thread-card,
+html[data-theme="mission"] .cl-card,
+html[data-theme="mission"] .dial-card,
+html[data-theme="mission"] .apps-card,
+html[data-theme="mission"] .mfd-card {
+  background: #161A21;
+  border: 1px solid #262C36;
+  border-radius: 12px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="mission"] .mfd-input,
+html[data-theme="mission"] .hub-input,
+html[data-theme="mission"] .thread-textarea,
+html[data-theme="mission"] .studio-media-select {
+  background: #11151B;
+  border: 1px solid #262C36;
+  border-radius: 8px;
+  color: #F2F4F7;
+}
+
+/* --------------------------------------------------------------------------
+ * 7. MOBILE (<=959px) - Clean 52px header, untruncated "Cavalier", 0px overflow
+ * -------------------------------------------------------------------------- */
+@media (max-width: 959px) {
+  html[data-theme="mission"] .mc-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 10px 12px 6px;
+    gap: 8px;
+  }
+  html[data-theme="mission"] .top-annunciator {
+    height: 52px;
+    min-height: 52px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  html[data-theme="mission"] .brand-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+  }
+  html[data-theme="mission"] #top-annunciator .brand-cluster .brand-name {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-style: normal;
+    text-transform: none;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: #F2F4F7;
+    white-space: nowrap;
+    overflow: visible;
+  }
+  html[data-theme="mission"] .mc-breadcrumb,
+  html[data-theme="mission"] .mc-search-pill {
+    display: none;
+  }
+  html[data-theme="mission"] .identity-rail {
+    background: #101318;
+    border-top: 1px solid #262C36;
+    backdrop-filter: none;
+  }
+  html[data-theme="mission"] .softkey-bezel {
+    flex-direction: row;
+    gap: 2px;
+  }
+  html[data-theme="mission"] .softkey {
+    padding: 6px 4px;
+    touch-action: manipulation;
+  }
+  html[data-theme="mission"] .softkey.is-active {
+    background: #2E2419;
+    border-color: rgba(255, 193, 118, 0.28);
+    color: #FFC176;
+  }
+  html[data-theme="mission"] input,
+  html[data-theme="mission"] textarea,
+  html[data-theme="mission"] select {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  html[data-theme="mission"] #cartridge-pill {
+    display: none;
+  }
+  html[data-theme="mission"] .rail-pill-label {
+    display: none;
+  }
+}

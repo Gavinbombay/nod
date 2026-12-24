@@ -24,6 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from ..core.config import load_persona, persona_handle
 from ..core.shaker import next_post_delta_secs
 
 
@@ -525,7 +526,7 @@ class HumanChromeDriver:
                             break
                         self._human_scroll(page, steps=1)
                     raw_items = list(collected.values())
-                    own = (self.session_handle or "@operator").lower()
+                    own = (self.session_handle or persona_handle(load_persona())).lower()
                     filtered = []
                     for it in raw_items:
                         if it.get("author_handle", "").lower() == own:
@@ -552,8 +553,9 @@ class HumanChromeDriver:
 
 
 
-    def fetch_own_profile_posts(self, handle: str = "Operator", limit: int = 20) -> dict[str, Any]:
-        clean_h = re.sub(r"[^A-Za-z0-9_]", "", (handle or "Operator").lstrip("@")) or "Operator"
+    def fetch_own_profile_posts(self, handle: str = "", limit: int = 20) -> dict[str, Any]:
+        default_h = persona_handle(load_persona()).lstrip("@")
+        clean_h = re.sub(r"[^A-Za-z0-9_]", "", (handle or default_h).lstrip("@")) or default_h
         with self._lock:
             if self.session_state == "CIRCUIT_OPEN":
                 return {"ok": False, "error": "circuit_open", "reason": self.circuit_reason, "items": []}

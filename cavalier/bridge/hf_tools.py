@@ -25,7 +25,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-HF_OWNER = (os.environ.get("HF_OWNER") or "Operator").strip() or "Operator"
+from ..core.config import load_persona, persona_hf_owner
+
 HF_API = "https://huggingface.co/api"
 HF_WEB = "https://huggingface.co"
 HF_TIMEOUT_SECS = 8.0
@@ -37,7 +38,16 @@ HUB_CACHE_ROOT = Path(os.environ.get("CAVALIER_HF_CACHE_ROOT", os.environ.get("C
 MAX_WALK_FILES = 20000
 MAX_README_BYTES = 256 * 1024
 
-OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")
+OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
+
+
+def _hf_owner() -> str:
+    env_val = os.environ.get("HF_OWNER", "").strip()
+    if env_val:
+        if ".." not in env_val and OWNER_RE.match(env_val):
+            return env_val
+        return ""
+    return persona_hf_owner(load_persona())
 TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._/-]")
 _SAFE_TAG_RE = re.compile(r"[^A-Za-z0-9._:/+-]")
@@ -127,8 +137,11 @@ def _clean_hub_item(raw: Any, kind: str) -> dict[str, Any] | None:
 
 
 def hf_account_overview(owner: str = "", refresh: bool = False) -> dict[str, Any]:
-    owner = (owner or HF_OWNER).strip()
-    if not OWNER_RE.match(owner):
+    owner = (owner or _hf_owner()).strip()
+    if not owner:
+        return {"ok": False, "error": "hf_owner_not_configured", "owner": "", "auth_mode": auth_mode(), "online": False,
+                "models": [], "datasets": [], "spaces": []}
+    if ".." in owner or not OWNER_RE.match(owner):
         return {"ok": False, "error": "invalid_owner", "owner": "", "auth_mode": auth_mode(), "online": False,
                 "models": [], "datasets": [], "spaces": []}
     now = time.monotonic()

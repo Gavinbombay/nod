@@ -11,18 +11,32 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..core.config import load_persona, persona_github_owner, persona_handle
+
 GH_BIN = os.environ.get("CAVALIER_GH_BIN", "gh")
-GH_OWNER = "Operator"
+OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 BRAND_KIT_DIR = Path(os.environ.get("CAVALIER_BRAND_KIT_DIR", "data/brand-kit"))
 BUILD_CHARTS_SCRIPT = BRAND_KIT_DIR / "build_charts.py"
 VENV_PYTHON = os.environ.get("CAVALIER_VENV_PYTHON", "python3")
 MEDIA_DIR = Path(os.environ.get("CAVALIER_MEDIA_DIR", "data/media"))
 
 REPO_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
-GH_ISSUE_URL_RE = re.compile(
-    r"^https://github\.com/Operator/([A-Za-z0-9][A-Za-z0-9._-]{0,99})/(issues|pull)/([0-9]{1,8})(?:/.*)?$"
-)
 SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9._-]+")
+
+
+def _gh_owner() -> str:
+    env_val = os.environ.get("CAVALIER_GITHUB_OWNER", "").strip()
+    if env_val:
+        if ".." not in env_val and OWNER_RE.match(env_val):
+            return env_val
+        return ""
+    return persona_github_owner(load_persona())
+
+
+def _gh_issue_url_re(owner: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"^https://github\.com/{re.escape(owner)}/([A-Za-z0-9][A-Za-z0-9._-]{{0,99}})/(issues|pull)/([0-9]{{1,8}})(?:/.*)?$"
+    )
 
 BANNED_PUBLIC_PHRASES = [
     "built " + "with ai",
@@ -33,9 +47,9 @@ BANNED_PUBLIC_PHRASES = [
 ]
 
 
-def _validate_repo(repo: str) -> tuple[bool, str]:
+def _validate_repo(repo: str, owner: str = "") -> tuple[bool, str]:
     raw = str(repo or "").strip()
-    if raw.startswith(f"{GH_OWNER}/"):
+    if owner and raw.startswith(f"{owner}/"):
         raw = raw.split("/", 1)[1]
     if not REPO_NAME_RE.match(raw):
         return False, "Invalid repository name (expected letters, digits, ., _, -)."
@@ -46,7 +60,7 @@ def _run_gh(args: list[str], timeout: float = 25.0) -> tuple[bool, str, str]:
     if not Path(GH_BIN).is_file():
         return False, "", f"gh CLI not found at {GH_BIN}"
     env = os.environ.copy()
-    env.setdefault("HOME", "<operator-home>")
+    env.setdefault("HOME", str(Path.home()))
     env["GH_PROMPT_DISABLED"] = "1"
     try:
         proc = subprocess.run(
@@ -64,12 +78,15 @@ def _run_gh(args: list[str], timeout: float = 25.0) -> tuple[bool, str, str]:
 
 
 def github_list_repos(visibility: str = "all", limit: int = 25) -> dict[str, Any]:
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured", "owner": "", "count": 0, "repos": []}
     vis = str(visibility or "all").strip().lower()
     if vis not in ("all", "public", "private"):
         vis = "all"
     lim = max(1, min(50, int(limit or 25)))
     args = [
-        "repo", "list", GH_OWNER,
+        "repo", "list", owner,
         "--limit", str(lim),
         "--json", "name,visibility,description,stargazerCount,forkCount,updatedAt,url,isArchived,primaryLanguage",
     ]
@@ -96,14 +113,17 @@ def github_list_repos(visibility: str = "all", limit: int = 25) -> dict[str, Any
             "updated_at": r.get("updatedAt"),
             "url": r.get("url"),
         })
-    return {"ok": True, "owner": GH_OWNER, "count": len(repos), "repos": repos}
+    return {"ok": True, "owner": owner, "count": len(repos), "repos": repos}
 
 
 def github_repo_overview(repo: str) -> dict[str, Any]:
-    valid, clean_repo = _validate_repo(repo)
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured"}
+    valid, clean_repo = _validate_repo(repo, owner)
     if not valid:
         return {"ok": False, "error": clean_repo}
-    full = f"{GH_OWNER}/{clean_repo}"
+    full = f"{owner}/{clean_repo}"
     ok_meta, out_meta, err_meta = _run_gh(
         [
             "repo", "view", full,
@@ -168,10 +188,13 @@ def github_repo_overview(repo: str) -> dict[str, Any]:
 
 
 def github_list_issues(repo: str, kind: str = "issue", state: str = "open", limit: int = 15) -> dict[str, Any]:
-    valid, clean_repo = _validate_repo(repo)
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured"}
+    valid, clean_repo = _validate_repo(repo, owner)
     if not valid:
         return {"ok": False, "error": clean_repo}
-    full = f"{GH_OWNER}/{clean_repo}"
+    full = f"{owner}/{clean_repo}"
     k = "pr" if str(kind or "issue").strip().lower() in ("pr", "pull", "pulls") else "issue"
     st = str(state or "open").strip().lower()
     if st not in ("open", "closed", "all"):
@@ -191,13 +214,16 @@ def github_list_issues(repo: str, kind: str = "issue", state: str = "open", limi
 
 
 def github_get_issue(repo: str, number: int, kind: str = "issue") -> dict[str, Any]:
-    valid, clean_repo = _validate_repo(repo)
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured"}
+    valid, clean_repo = _validate_repo(repo, owner)
     if not valid:
         return {"ok": False, "error": clean_repo}
     num = int(number or 0)
     if num <= 0 or num > 99999999:
         return {"ok": False, "error": "Invalid issue/PR number."}
-    full = f"{GH_OWNER}/{clean_repo}"
+    full = f"{owner}/{clean_repo}"
     k = "pr" if str(kind or "issue").strip().lower() in ("pr", "pull", "pulls") else "issue"
     ok, out, err = _run_gh(
         [k, "view", str(num), "--repo", full, "--json", "number,title,state,author,body,comments,labels,createdAt,updatedAt,url"],
@@ -215,10 +241,13 @@ def github_get_issue(repo: str, number: int, kind: str = "issue") -> dict[str, A
 
 
 def github_audit_repo_checklist(repo: str) -> dict[str, Any]:
-    valid, clean_repo = _validate_repo(repo)
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured"}
+    valid, clean_repo = _validate_repo(repo, owner)
     if not valid:
         return {"ok": False, "error": clean_repo}
-    full = f"{GH_OWNER}/{clean_repo}"
+    full = f"{owner}/{clean_repo}"
 
     ok_meta, out_meta, err_meta = _run_gh(
         ["repo", "view", full, "--json", "name,description,visibility,url,defaultBranchRef,repositoryTopics"],
@@ -408,7 +437,7 @@ def github_generate_chart(spec: dict[str, Any] | str, prefix: str = "") -> dict[
 
     meta = dict(spec.get("meta") or {})
     if not str(meta.get("footer") or "").strip():
-        meta["footer"] = "@operator · Operator.com"
+        meta["footer"] = persona_handle(load_persona())
     if not str(meta.get("frame_label") or "").strip():
         meta["frame_label"] = "Benchmark"
     norm_frames = []
@@ -554,13 +583,20 @@ def github_generate_chart(spec: dict[str, Any] | str, prefix: str = "") -> dict[
 
 def github_post_approved_comment(url: str, body: str) -> tuple[int, dict[str, Any]]:
     """INTERNAL ONLY: called exclusively by Cavalier MFD after explicit owner click on Approve in 1 Comms."""
+    owner = _gh_owner()
+    if not owner:
+        return 400, {
+            "ok": False,
+            "error": "github_owner_not_configured",
+            "reason": "Configure github_owner in persona or CAVALIER_GITHUB_OWNER before posting comments.",
+        }
     raw_url = str(url or "").strip()
-    m = GH_ISSUE_URL_RE.match(raw_url)
+    m = _gh_issue_url_re(owner).match(raw_url)
     if not m:
         return 400, {
             "ok": False,
             "error": "invalid_github_target",
-            "reason": "Target must be https://github.com/Operator/<repo>/issues/<n> or /pull/<n>.",
+            "reason": f"Target must be https://github.com/{owner}/<repo>/issues/<n> or /pull/<n>.",
         }
     repo_name, kind_seg, num_str = m.group(1), m.group(2), m.group(3)
     text = str(body or "").strip()
@@ -570,7 +606,7 @@ def github_post_approved_comment(url: str, body: str) -> tuple[int, dict[str, An
         return 400, {"ok": False, "error": "em_or_en_dash_blocked"}
 
     cmd_kind = "pr" if kind_seg == "pull" else "issue"
-    full = f"{GH_OWNER}/{repo_name}"
+    full = f"{owner}/{repo_name}"
     ok, out, err = _run_gh(
         [cmd_kind, "comment", num_str, "--repo", full, "--body=" + text],
         timeout=25.0,

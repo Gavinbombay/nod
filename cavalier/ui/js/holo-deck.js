@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=58";
+import { getPersona } from "/js/persona-store.js?v=60";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -19,7 +19,7 @@ import { getPersona } from "/js/persona-store.js?v=58";
  * fleetVitals, status, social). Waveforms plot only real samples collected since page load;
  * with no samples a series says so. Nothing here approves, queues or posts anything.
  */
-const HUD_KEY = "cavalier_hud_mode";
+const HUD_KEY = "cavalier_hud_mode_v2";
 const WING_KEY = "cavalier_holo_wing";
 const HOLO_MIN_W = 1180;
 const R_FRAC = 0.46;            // compass radius as a fraction of min(stage w, h); shared with the 3D scene
@@ -80,7 +80,7 @@ export function createHoloDeck(ctx) {
   const mq = window.matchMedia ? window.matchMedia(`(min-width: ${HOLO_MIN_W}px)`) : null;
   const series = seriesStore();
   const holo = {
-    pref: "holo", on: false, wing: "telemetry", wingChosen: false, core: null, token: 0, loading: false,
+    pref: "classic", on: false, wing: "telemetry", wingChosen: false, core: null, token: 0, loading: false,
     paused: "", model: null, built: false, lastSig: "", focus: "", directorKey: "", hoverKey: "",
     layout: "chat", projectsData: null, projectsLoading: false, projectsFailedAt: 0, arenaData: null,
   };
@@ -95,7 +95,7 @@ export function createHoloDeck(ctx) {
   const gb = (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(1));
 
   function wide() { return !mq || mq.matches; }
-  function holoActive() { return wide(); }
+  function holoActive() { return holo.pref === "holo" && wide(); }
 
   /* ---------------- HUD mode ---------------- */
   function applyHudMode(opts = {}) {
@@ -229,7 +229,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=58");
+      mod = await import("/spatial-holo.js?v=60");
     } catch (_) {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;

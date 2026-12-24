@@ -20,10 +20,11 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from ..core.config import load_persona, persona_github_owner
 from .integrations import _scrub_text
 from .social_engine import call_x_bridge
 
-GITHUB_OWNER = "Operator"
+OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 GITHUB_CACHE_TTL_SECS = 60.0
 N8N_LOOPBACK = "http://127.0.0.1:5678"
 N8N_PUBLIC_URL = "https://n8n.thaladex.app"
@@ -35,12 +36,22 @@ _WORKFLOW_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 _WEBHOOK_PATH_RE = re.compile(r"^[A-Za-z0-9_\-/:.]{1,200}$")
 
 _gh_lock = threading.Lock()
-_gh_cache: dict[str, Any] = {"ts": 0.0, "data": None}
+_gh_cache: dict[str, Any] = {"ts": 0.0, "owner": "", "data": None}
+
+
+def get_github_owner() -> str:
+    env_val = os.environ.get("CAVALIER_GITHUB_OWNER", "").strip()
+    if env_val:
+        if ".." not in env_val and OWNER_RE.match(env_val):
+            return env_val
+        return ""
+    return persona_github_owner(load_persona())
 
 
 def reset_caches() -> None:
     with _gh_lock:
         _gh_cache["ts"] = 0.0
+        _gh_cache["owner"] = ""
         _gh_cache["data"] = None
 
 
@@ -69,15 +80,16 @@ def _unwrap_mcp(data: Any) -> dict[str, Any] | None:
     return None
 
 
-def _clean_repo(r: dict[str, Any]) -> dict[str, Any] | None:
+def _clean_repo(r: dict[str, Any], owner: str = "") -> dict[str, Any] | None:
     name = _REPO_NAME_RE.sub("", str(r.get("name") or ""))[:100]
     if not name:
         return None
+    resolved_owner = owner or get_github_owner()
     vis = str(r.get("visibility") or "").strip().upper()
     vis = vis if vis in ("PUBLIC", "PRIVATE", "INTERNAL") else "PRIVATE"
     url = str(r.get("url") or "")
     if not url.startswith("https://github.com/"):
-        url = f"https://github.com/{GITHUB_OWNER}/{name}"
+        url = f"https://github.com/{resolved_owner}/{name}" if resolved_owner else ""
 
     def _int(v: Any) -> int:
         try:
@@ -99,10 +111,20 @@ def _clean_repo(r: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def get_github_repos(refresh: bool = False) -> dict[str, Any]:
+    owner = get_github_owner()
+    if not owner:
+        return {
+            "online": False,
+            "owner": "",
+            "repos": [],
+            "error": "github_owner_not_configured",
+            "cached": False,
+        }
     now = time.monotonic()
     with _gh_lock:
         cached = _gh_cache.get("data")
-        if not refresh and cached is not None and now - float(_gh_cache["ts"]) < GITHUB_CACHE_TTL_SECS:
+        cached_owner = str(_gh_cache.get("owner") or "")
+        if not refresh and cached is not None and cached_owner == owner and now - float(_gh_cache["ts"]) < GITHUB_CACHE_TTL_SECS:
             return dict(cached, cached=True)
 
     status, data = call_x_bridge(
@@ -125,15 +147,19 @@ def get_github_repos(refresh: bool = False) -> dict[str, Any]:
             reason = str(data.get("error") or "")
         return {
             "online": False,
-            "owner": GITHUB_OWNER,
+            "owner": owner,
             "repos": [],
             "error": _scrub_text(reason or f"bridge_http_{status}", 120),
             "cached": False,
         }
-    repos = [c for c in (_clean_repo(r) for r in payload["repos"] if isinstance(r, dict)) if c]
-    out = {"online": True, "owner": GITHUB_OWNER, "repos": repos}
+    resp_owner = str(payload.get("owner") or owner).strip()
+    if not resp_owner or ".." in resp_owner or not OWNER_RE.match(resp_owner):
+        resp_owner = owner
+    repos = [c for c in (_clean_repo(r, owner=resp_owner) for r in payload["repos"] if isinstance(r, dict)) if c]
+    out = {"online": True, "owner": resp_owner, "repos": repos}
     with _gh_lock:
         _gh_cache["ts"] = time.monotonic()
+        _gh_cache["owner"] = owner
         _gh_cache["data"] = out
     return dict(out, cached=False)
 

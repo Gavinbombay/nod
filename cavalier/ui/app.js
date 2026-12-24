@@ -1,25 +1,25 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=58";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=60";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=58";
-import { createDebrief } from "/js/debrief.js?v=58";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=58";
-import { createDiffCompare } from "/js/diff-compare.js?v=58";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=58";
-import { createMobileGlass } from "/js/mobile-glass.js?v=58";
-import { createApprovalRail } from "/js/approval-rail.js?v=58";
-import { createCommandPalette } from "/js/command-palette.js?v=58";
-import { createTimeline } from "/js/timeline.js?v=58";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=58";
-import { createDeckOverview } from "/js/deck-overview.js?v=58";
-import { createFleetView } from "/js/fleet-view.js?v=58";
-import { createSocialTriage } from "/js/social-triage.js?v=58";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=58";
-import { createChatView } from "/js/chat-view.js?v=58";
-import { createMemoryView } from "/js/memory-view.js?v=58";
-import { createHoloDeck } from "/js/holo-deck.js?v=58";
-import { createHudDirector } from "/js/hud-director.js?v=58";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=58";
-import { createSocialHub } from "/js/social-hub.js?v=58";
+import { createAppsDeck } from "/js/apps-deck.js?v=60";
+import { createDebrief } from "/js/debrief.js?v=60";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=60";
+import { createDiffCompare } from "/js/diff-compare.js?v=60";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=60";
+import { createMobileGlass } from "/js/mobile-glass.js?v=60";
+import { createApprovalRail } from "/js/approval-rail.js?v=60";
+import { createCommandPalette } from "/js/command-palette.js?v=60";
+import { createTimeline } from "/js/timeline.js?v=60";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=60";
+import { createDeckOverview } from "/js/deck-overview.js?v=60";
+import { createFleetView } from "/js/fleet-view.js?v=60";
+import { createSocialTriage } from "/js/social-triage.js?v=60";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=60";
+import { createChatView } from "/js/chat-view.js?v=60";
+import { createMemoryView } from "/js/memory-view.js?v=60";
+import { createHoloDeck } from "/js/holo-deck.js?v=60";
+import { createHudDirector } from "/js/hud-director.js?v=60";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=60";
+import { createSocialHub } from "/js/social-hub.js?v=60";
 (() => {
   "use strict";
 
@@ -630,11 +630,17 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
 
   /* v28 REQ-17: Curated dark-glass cockpit theme presets. CSS reads html[data-theme]; the
    * 3D modules read window.__cavalierTheme and recolor live on the "cavalier:theme" event. */
-  const THEME_KEY = "cavalier_theme";
-  const DEFAULT_THEME = "holo";
+  const THEME_KEY = "cavalier_theme_v2";
+  const DEFAULT_THEME = "mission";
   /* v40: Optical Holo (sapphire-ice cyan + warm champagne gold on a deep midnight void) is the new
    * default; holoA / holoA2 / holoB feed the Optical Holo Table directly. */
   const THEMES = {
+    "mission": {
+      label: "Mission Control", meta: "#0D1015",
+      void: 0x0D1015, deep: 0x101318, aura: 0x2E2419, auraRing: 0xFFC176, auraLit: 0xFFC176,
+      accent: 0xFFC176, accentSoft: 0xFFD6A0,
+      holoA: 0x75D8EF, holoA2: 0x75D8EF, holoB: 0xFFC176,
+    },
     "holo": {
       label: "Optical Holo", meta: "#05080F",
       void: 0x03060C, deep: 0x07101C, aura: 0x0E4A6B, auraRing: 0x38BDF8, auraLit: 0x38BDF8,
@@ -784,7 +790,7 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=58");
+      mod = await import("/spatial-stage.js?v=60");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -834,7 +840,7 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=58");
+      mod = await import("/spatial-core.js?v=60");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1017,9 +1023,34 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
   const NAV_PARENT = { comms: "social", dispatch: "apps", memory: "apps" };
   function navParent(page) { return NAV_PARENT[page] || page; }
 
+  const MC_BC_LABELS = {
+    chat: "Agent Chat",
+    social: "Social Desk",
+    comms: "Approvals & Comms",
+    apps: "Projects & Apps",
+    dispatch: "Runs & Dispatch",
+    memory: "Memory Inspector",
+    system: "Compute Fleet",
+  };
+
+  function dismissBriefOverlay() {
+    try {
+      if (hudDirector && hudDirector.isDirecting && hudDirector.isDirecting()) {
+        hudDirector.handleEscape();
+      }
+    } catch {}
+    const svg = document.getElementById("hud-leader-svg");
+    if (svg) svg.remove();
+    const rib = document.getElementById("hud-ribbon");
+    if (rib) rib.hidden = true;
+  }
+
   function switchPage(page) {
+    dismissBriefOverlay();
     const prevPage = state.activePage;
     state.activePage = page;
+    const bc = $("mc-bc-cur");
+    if (bc) bc.textContent = MC_BC_LABELS[page] || page;
     startBayPoll(page);
     const parent = navParent(page);
     document.querySelectorAll(".softkey").forEach((btn) => {
@@ -3903,14 +3934,18 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
       const mtab = btn.dataset.mobileTab;
       if (mtab === "deck") { deckOverview.open(); return; }
       if (mtab === "projects") {
+        dismissBriefOverlay();
         switchPage("apps");
         openAppsTab("projects");
+        const bc = $("mc-bc-cur"); if (bc) bc.textContent = "Projects Board";
         document.querySelectorAll("#softkey-nav .softkey").forEach((b) => b.classList.toggle("is-active", b.id === "softkey-projects"));
         return;
       }
       if (mtab === "deck-bay") {
+        dismissBriefOverlay();
         switchPage("apps");
         openAppsTab("integrations");
+        const bc = $("mc-bc-cur"); if (bc) bc.textContent = "Apps & Ecosystem";
         document.querySelectorAll("#softkey-nav .softkey").forEach((b) => b.classList.toggle("is-active", b.id === "softkey-deck-bay"));
         return;
       }
@@ -3929,6 +3964,34 @@ import { createSocialHub } from "/js/social-hub.js?v=58";
     if ($("rail-x-pulse")) $("rail-x-pulse").addEventListener("click", () => switchPage("social"));
     if ($("rail-sync-pulse")) $("rail-sync-pulse").addEventListener("click", () => openTimelineDrawer());
     if ($("btn-rail-palette")) $("btn-rail-palette").addEventListener("click", () => openPalette());
+    if ($("btn-mc-search")) $("btn-mc-search").addEventListener("click", () => openPalette());
+    if ($("btn-mc-brief")) $("btn-mc-brief").addEventListener("click", () => {
+      const b = document.getElementById("btn-daily-brief") || document.getElementById("btn-brief-morning");
+      if (b) b.click();
+      else { switchPage("chat"); showToast("Opening Agent Chat for briefing."); }
+    });
+    document.querySelectorAll("[data-mc-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        dismissBriefOverlay();
+        const tgt = btn.getAttribute("data-mc-jump");
+        switchPage("social");
+        if (tgt === "metrics") {
+          if (socialHub && socialHub.setPlatform) socialHub.setPlatform("metrics");
+        } else {
+          if (socialHub && socialHub.setPlatform) socialHub.setPlatform("x");
+          state.socialTab = tgt;
+          renderSocial();
+        }
+      });
+    });
+    document.querySelectorAll("[data-kpi-tab]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const tgt = card.getAttribute("data-kpi-tab");
+        if (socialHub && socialHub.setPlatform) socialHub.setPlatform("x");
+        state.socialTab = tgt;
+        renderSocial();
+      });
+    });
     const palKbd = $("rail-palette-kbd");
     if (palKbd && !/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || "")) palKbd.textContent = "Ctrl K";
 

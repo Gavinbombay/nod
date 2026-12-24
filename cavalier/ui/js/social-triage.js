@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=58";
+import { getPersona } from "/js/persona-store.js?v=60";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -10,7 +10,7 @@ import { getPersona } from "/js/persona-store.js?v=58";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=58";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=60";
 
 export function createSocialTriage(ctx) {
   const {
@@ -231,7 +231,20 @@ export function createSocialTriage(ctx) {
       ? `<a href="${esc(safeSrcUrl)}" target="_blank" rel="noopener noreferrer" class="mono" style="font-size:11px;color:rgb(var(--holo-a-rgb,103,232,249))">Open post</a>`
       : "";
 
+    const queueRailHtml = `<aside class="mc-queue-rail" aria-label="Queue preview">
+      <div class="mc-queue-rail-head mono">${isInboxLane ? "Inbox Queue" : "Scout Queue"} (${items.length})</div>
+      ${items.slice(0, 40).map((it) => {
+        const ih = String(it.author_handle || "").trim() || getPersona().handle || "@operator";
+        const active = String(it.id) === String(cur.id);
+        return `<button type="button" class="mc-queue-item${active ? " is-active" : ""}" data-mc-pick="${esc(it.id)}">
+          <div class="mc-queue-item-top"><span class="mono">${esc(ih.startsWith("@") ? ih : "@" + ih)}</span>${it.scout_score ? `<span class="muted mono">${esc(it.scout_score)}</span>` : ""}</div>
+          <div class="mc-queue-item-snip">${esc(String(it.source_text || "").slice(0, 72))}</div>
+        </button>`;
+      }).join("")}
+    </aside>`;
     listEl.innerHTML = `${isInboxLane ? renderInboxModeBar(items.length, curIdx) : renderScoutModeBar(items.length, curIdx)}
+      <div class="mc-swipe-layout">
+      ${queueRailHtml}
       <div class="swipe-deck-stage">
         ${items.length > 1 ? `<div class="swipe-stack-ghost" aria-hidden="true"></div>` : ""}
         <article class="swipe-card" id="swipe-active-card" data-swipe-id="${esc(cur.id)}">
@@ -275,7 +288,14 @@ export function createSocialTriage(ctx) {
             </div>
           </div>
         </article>
-      </div>`;
+      </div></div>`;
+
+    listEl.querySelectorAll("[data-mc-pick]").forEach((qb) => {
+      qb.addEventListener("click", () => {
+        state.socialSelectedId = qb.getAttribute("data-mc-pick");
+        renderSocialDesk();
+      });
+    });
 
     if (isInboxLane) bindInboxModeBar(listEl);
     else bindScoutModeBar(listEl);
@@ -561,6 +581,14 @@ function renderSocial() {
 
     renderRailXPulse(xb);
     syncOverrideFromMeta(meta, xb);
+        const setKpi = (id, v) => { const n = $(id); if (n) n.textContent = String(v || 0); };
+    setKpi("mc-kpi-inbox", counts.inbox || 0);
+    setKpi("mc-kpi-scout", counts.scout || 0);
+    setKpi("mc-kpi-studio", counts.studio || 0);
+    setKpi("mc-kpi-shipped", Number(counts.shipped || 0) + Number(counts.queued || 0));
+    document.querySelectorAll("[data-kpi-tab]").forEach((k) => {
+      k.classList.toggle("is-active", k.getAttribute("data-kpi-tab") === state.socialTab);
+    });
     const xPill = $("social-x-pill");
     if (xPill) {
       const st = xb.online ? (xb.session_state || "UNCHECKED") : "OFFLINE";

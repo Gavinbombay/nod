@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="holo">
+<html lang="en" data-theme="mission">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#05080F">
+  <meta name="theme-color" content="#0D1015">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Cavalier</title>
@@ -12,21 +12,23 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=58">
-  <link rel="stylesheet" href="/styles.css?v=58">
+  <link rel="stylesheet" href="/css/tokens.css?v=60">
+  <link rel="stylesheet" href="/styles.css?v=60">
+  <link rel="stylesheet" href="/css/mission-control.css?v=60">
   <script>
-    /* v29 REQ-18: apply the saved cockpit theme + status-bar tint before first paint (zero theme flash).
-     * v40: Optical Holo is the new default preset, and the Optical Holo Stage HUD (desktop >= 1180px)
-     * is applied before first paint too, so the classic rail never flashes in. */
     (function () {
       try {
-        var t = localStorage.getItem("cavalier_theme");
-        var metas = { "holo": "#05080F", "nocturne-velvet": "#110C12", "obsidian-slate": "#0B0F15", "midnight-amber": "#120E0A" };
-        if (!Object.prototype.hasOwnProperty.call(metas, t)) t = "holo";
+        var t = localStorage.getItem("cavalier_theme_v2");
+        var metas = { "mission": "#0D1015", "holo": "#05080F", "nocturne-velvet": "#110C12", "obsidian-slate": "#0B0F15", "midnight-amber": "#120E0A" };
+        if (!Object.prototype.hasOwnProperty.call(metas, t)) t = "mission";
         document.documentElement.setAttribute("data-theme", t);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m) m.setAttribute("content", metas[t]);
-        if (window.innerWidth >= 1180) document.documentElement.setAttribute("data-hud", "holo");
+        if (localStorage.getItem("cavalier_hud_mode_v2") === "holo" && window.innerWidth >= 1180) {
+          document.documentElement.setAttribute("data-hud", "holo");
+        } else {
+          document.documentElement.removeAttribute("data-hud");
+        }
       } catch (_) {}
     })();
   </script>
@@ -41,7 +43,7 @@
           <img src="/cavalier-hero.jpg" alt="Cavalier Crest" class="hero-crest-img" width="152" height="152">
         </div>
         <h1 class="pin-title serif">Cavalier</h1>
-        <p class="pin-subtitle">Operator Flight Deck</p>
+        <p class="pin-subtitle">Social Engagement &amp; Agent Control</p>
       </div>
 
       <div class="pin-display-bay">
@@ -89,6 +91,7 @@
           </div>
           <span class="brand-name serif">Cavalier</span>
         </div>
+        <div class="mc-breadcrumb" id="mc-breadcrumb"><span class="mc-bc-root">Workspace</span><span class="mc-bc-sep">/</span><span class="mc-bc-cur" id="mc-bc-cur">Agent Chat</span></div>
         <span id="primary-state-pill" class="state-pill" title="Strict state precedence">
           <span class="state-dot"></span>
           <span id="primary-state-text">Connecting...</span>
@@ -109,6 +112,8 @@
       <div class="ann-subsystems" id="desktop-subsystems" aria-label="Subsystem Telemetry"></div>
 
       <div class="ann-controls">
+        <button type="button" id="btn-mc-search" class="mc-search-pill" title="Search / Command Palette (Cmd+K)"><span>Search / Command</span><kbd class="mc-search-kbd">K</kbd></button>
+        <button type="button" id="btn-mc-brief" class="hw-btn hw-btn-sm" title="Open Morning Command Brief">Brief</button>
         <button type="button" id="btn-deck-overview" class="hw-btn deck-pill" aria-haspopup="dialog" aria-controls="deck-overview" aria-expanded="false" title="Deck Overview (g o)">
           <span class="deck-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="deck-pill-label">Deck</span>
@@ -188,6 +193,7 @@
 
         <!-- 4 PRIMARY NAV PILLS (keys 1-4) -->
         <nav class="softkey-bezel" id="softkey-nav" aria-label="Primary navigation">
+          <div class="mc-rail-group">Social Engagement</div>
           <button type="button" class="softkey is-active" data-page="chat" aria-label="Chat (1)" title="Chat (1)">
             <span class="softkey-inner">
               <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 20.5l1-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M12 8.2v6.6M8.7 11.5h6.6"/></svg>
@@ -205,6 +211,10 @@
               <kbd class="softkey-idx mono">2</kbd>
             </span>
           </button>
+          <button type="button" class="mc-sublink" data-mc-jump="studio">Creator Studio</button>
+          <button type="button" class="mc-sublink" data-mc-jump="metrics">Quiet Metrics</button>
+          <button type="button" class="mc-sublink" data-mc-jump="playbook">Playbook &amp; Receipts</button>
+          <div class="mc-rail-group">Agent &amp; Work</div>
           <button type="button" class="softkey" id="softkey-projects" data-page="apps" data-mobile-tab="projects" aria-label="Projects (3)" title="Projects and AGY (3)">
             <span class="softkey-inner">
               <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 4v16M3.5 9.5H8M3.5 14.5H8"/><path d="M11 9h6M11 12.5h4.5M11 16h5.5"/></svg>
@@ -212,6 +222,7 @@
             </span>
             <span class="softkey-tail"><kbd class="softkey-idx mono">3</kbd></span>
           </button>
+          <div class="mc-rail-group">Operations</div>
           <button type="button" class="softkey" data-page="system" aria-label="Fleet (4)" title="Fleet (4)">
             <span class="softkey-inner">
               <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M3 12h4.2l2-4 3.4 8 2-4H21"/></svg>
@@ -248,7 +259,7 @@
             <span class="pulse-label">Spatial</span>
             <span class="spatial-pill mono" aria-hidden="true"><span class="sp-opt sp-3d">3D</span><span class="sp-opt sp-2d">2D</span></span>
           </button>
-          <button type="button" class="pulse-row spatial-row hud-row" id="rail-hud-toggle" role="switch" aria-checked="true" aria-label="HUD Mode: Optical Holo Stage" data-mode="holo" title="HUD Mode">
+          <button type="button" class="pulse-row spatial-row hud-row" id="rail-hud-toggle" role="switch" aria-checked="false" aria-label="HUD Mode: Grounded Mission Control" data-mode="classic" title="HUD Mode">
             <span class="pulse-dot spatial-dot" aria-hidden="true"></span>
             <span class="pulse-label">HUD</span>
             <span class="spatial-pill mono" aria-hidden="true"><span class="sp-opt sp-3d">Holo</span><span class="sp-opt sp-2d">Classic</span></span>
@@ -256,7 +267,8 @@
           <div class="pulse-row theme-row" id="rail-theme-row">
             <span class="pulse-label">Theme</span>
             <span class="theme-swatches" role="radiogroup" aria-label="Cockpit theme">
-              <button type="button" class="theme-swatch" role="radio" aria-checked="true" data-theme-id="holo" title="Theme: Optical Holo" aria-label="Optical Holo"></button>
+              <button type="button" class="theme-swatch" role="radio" aria-checked="true" data-theme-id="mission" title="Theme: Mission Control" aria-label="Mission Control"></button>
+              <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="holo" title="Theme: Optical Holo" aria-label="Optical Holo"></button>
               <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="nocturne-velvet" title="Theme: Nocturne Velvet" aria-label="Nocturne Velvet"></button>
               <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="obsidian-slate" title="Theme: Obsidian Slate" aria-label="Obsidian Slate"></button>
               <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="midnight-amber" title="Theme: Midnight Amber" aria-label="Midnight Amber"></button>
@@ -338,6 +350,28 @@
         <!-- TAB 2: SOCIAL DESK (SCOUT, POST STUDIO, INBOX, SHAKER, SHIPPED) -->
         <section class="mfd-page" id="page-social" data-page="social">
           <div class="hud-stage social-shell" data-platform="x">
+                        <div class="mc-kpi-strip" id="mc-social-kpis" aria-label="Social metrics overview">
+              <button type="button" class="mc-kpi-card" data-kpi-tab="inbox">
+                <span class="mc-kpi-label">Inbox Mentions</span>
+                <span class="mc-kpi-num" id="mc-kpi-inbox">0</span>
+                <span class="mc-kpi-bar is-cyan"></span>
+              </button>
+              <button type="button" class="mc-kpi-card" data-kpi-tab="scout">
+                <span class="mc-kpi-label">Scout Queue</span>
+                <span class="mc-kpi-num" id="mc-kpi-scout">0</span>
+                <span class="mc-kpi-bar is-amber"></span>
+              </button>
+              <button type="button" class="mc-kpi-card" data-kpi-tab="studio">
+                <span class="mc-kpi-label">Studio Drafts</span>
+                <span class="mc-kpi-num" id="mc-kpi-studio">0</span>
+                <span class="mc-kpi-bar is-violet"></span>
+              </button>
+              <button type="button" class="mc-kpi-card" data-kpi-tab="shipped">
+                <span class="mc-kpi-label">Shipped / Shaker</span>
+                <span class="mc-kpi-num" id="mc-kpi-shipped">0</span>
+                <span class="mc-kpi-bar is-emerald"></span>
+              </button>
+            </div>
             <!-- v53: SLIM 2-ROW SOCIAL HEADER (Row 1: Platform + Actions, Row 2: Subtabs) -->
             <div class="social-header-bar">
               <div class="hub-switch-bar" id="social-platform-switch" role="tablist" aria-label="Social platforms">
@@ -592,6 +626,8 @@
                 <span class="pill mono" id="chat-route-meta" style="font-size:10.5px">Connecting...</span>
               </div>
               <div class="ann-controls">
+        <button type="button" id="btn-mc-search" class="mc-search-pill" title="Search / Command Palette (Cmd+K)"><span>Search / Command</span><kbd class="mc-search-kbd">K</kbd></button>
+        <button type="button" id="btn-mc-brief" class="hw-btn hw-btn-sm" title="Open Morning Command Brief">Brief</button>
                 <button type="button" id="btn-chat-dock" class="hw-btn hw-btn-sm dock-only dock-toggle" aria-pressed="false" aria-controls="studio-dock" title="Dock the Studio workbench beside Chat (1280px and wider)">
                   <span class="dock-glyph" aria-hidden="true"></span>
                   <span class="dock-btn-label">Dock Studio</span>
@@ -935,6 +971,8 @@
                 <div class="hud-stage-sub" id="fleet-summary-sub">Live GPUs, cloud lanes, and jobs</div>
               </div>
               <div class="ann-controls">
+        <button type="button" id="btn-mc-search" class="mc-search-pill" title="Search / Command Palette (Cmd+K)"><span>Search / Command</span><kbd class="mc-search-kbd">K</kbd></button>
+        <button type="button" id="btn-mc-brief" class="hw-btn hw-btn-sm" title="Open Morning Command Brief">Brief</button>
                 <div class="fleet-view-seg" role="tablist" aria-label="Fleet view">
                   <button type="button" class="fleet-seg mono" data-fleet-view="3d" role="tab" aria-selected="false">3D Map</button>
                   <button type="button" class="fleet-seg mono is-active" data-fleet-view="2d" role="tab" aria-selected="true">2D Bars</button>
@@ -1193,6 +1231,6 @@
     <div id="mfd-toast" class="mfd-toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="/app.js?v=58"></script>
+  <script type="module" src="/app.js?v=60"></script>
 </body>
 </html>

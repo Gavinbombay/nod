@@ -384,8 +384,29 @@ def persona_display_name(persona: dict[str, Any] | None = None, default: str = "
 
 
 def persona_owner(kind: str, persona: dict[str, Any] | None = None) -> str:
-    key = "github_owner" if kind == "github" else "hf_owner"
-    return str((persona or {}).get(key) or "").strip()
+    return persona_github_owner(persona) if kind == "github" else persona_hf_owner(persona)
+
+
+def _validate_owner_slug(raw: Any) -> str:
+    import re
+    val = str(raw or "").strip()
+    if not val or ".." in val:
+        return ""
+    return val if re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$", val) else ""
+
+
+def persona_github_owner(persona: dict[str, Any] | None = None) -> str:
+    src = load_persona() if persona is None else persona
+    if not isinstance(src, dict):
+        return ""
+    return _validate_owner_slug(src.get("github_owner"))
+
+
+def persona_hf_owner(persona: dict[str, Any] | None = None) -> str:
+    src = load_persona() if persona is None else persona
+    if not isinstance(src, dict):
+        return ""
+    return _validate_owner_slug(src.get("hf_owner"))
 
 
 def is_private_or_loopback_url(url: str, *, resolve_dns: bool = False) -> bool:

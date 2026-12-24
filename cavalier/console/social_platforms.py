@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .apps_deck import GITHUB_OWNER, _unwrap_mcp
+from .apps_deck import _unwrap_mcp, get_github_owner
 from .integrations import _scrub_text
 from .social_engine import call_x_bridge
 
@@ -56,7 +56,7 @@ def valid_repo(name: Any) -> bool:
     return bool(REPO_RE.match(s)) and ".." not in s
 
 
-from ..core.config import banned_terms_regex, load_persona
+from ..core.config import banned_terms_regex, load_persona, persona_hf_owner
 BANNED_UI_RE = banned_terms_regex(load_persona())
 
 
@@ -72,9 +72,12 @@ def _int(v: Any) -> int:
         return 0
 
 
-def _gh_url(url: Any, fallback: str) -> str:
+def _gh_url(url: Any, fallback: str, owner: str = "") -> str:
     u = str(url or "")
-    return u[:240] if u.startswith(f"https://github.com/{GITHUB_OWNER}/") else fallback
+    resolved = owner or get_github_owner()
+    if resolved:
+        return u[:240] if u.startswith(f"https://github.com/{resolved}/") else fallback
+    return u[:240] if u.startswith("https://github.com/") else fallback
 
 
 def mcp_tool(name: str, arguments: dict[str, Any], timeout: float = 25.0) -> tuple[dict[str, Any] | None, str]:
@@ -100,16 +103,18 @@ def mcp_tool(name: str, arguments: dict[str, Any], timeout: float = 25.0) -> tup
 # ---------------------------------------------------------------------------
 # GitHub
 # ---------------------------------------------------------------------------
-def _clean_issue(raw: Any, kind: str, repo: str) -> dict[str, Any] | None:
+def _clean_issue(raw: Any, kind: str, repo: str, owner: str = "") -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
     num = _int(raw.get("number"))
     if not num:
         return None
+    resolved = owner or get_github_owner()
     author = raw.get("author")
     login = author.get("login") if isinstance(author, dict) else author
     seg = "pull" if kind == "pr" else "issues"
     labels = [_t(lb.get("name") if isinstance(lb, dict) else lb, 40) for lb in (raw.get("labels") or [])]
+    fallback_url = f"https://github.com/{resolved}/{repo}/{seg}/{num}" if resolved else ""
     return {
         "number": num,
         "kind": kind,
@@ -120,14 +125,17 @@ def _clean_issue(raw: Any, kind: str, repo: str) -> dict[str, Any] | None:
         "updated_at": _t(raw.get("updatedAt") or raw.get("createdAt"), 40),
         "labels": [x for x in labels if x][:6],
         "draft": bool(raw.get("isDraft")),
-        "url": _gh_url(raw.get("url"), f"https://github.com/{GITHUB_OWNER}/{repo}/{seg}/{num}"),
+        "url": _gh_url(raw.get("url"), fallback_url, owner=resolved),
     }
 
 
 def get_repo_overview(repo: str, refresh: bool = False) -> dict[str, Any]:
     if not valid_repo(repo):
         return {"ok": False, "error": "invalid_repo"}
-    key = f"overview:{repo}"
+    owner = get_github_owner()
+    if not owner:
+        return {"ok": False, "online": False, "repo": repo, "error": "github_owner_not_configured"}
+    key = f"overview:{owner}:{repo}"
     hit = _cached(key, refresh)
     if hit is not None:
         return dict(hit, cached=True)
@@ -147,19 +155,19 @@ def get_repo_overview(repo: str, refresh: bool = False) -> dict[str, Any]:
         "ok": True,
         "online": True,
         "repo": repo,
-        "full_name": f"{GITHUB_OWNER}/{repo}",
+        "full_name": f"{owner}/{repo}",
         "visibility": _t(payload.get("visibility") or "", 12).upper(),
         "description": _t(payload.get("description"), 300),
         "homepage": _t(payload.get("homepage"), 200) if str(payload.get("homepage") or "").startswith("https://") else "",
-        "url": _gh_url(payload.get("url"), f"https://github.com/{GITHUB_OWNER}/{repo}"),
+        "url": _gh_url(payload.get("url"), f"https://github.com/{owner}/{repo}", owner=owner),
         "default_branch": _t(payload.get("default_branch") or "main", 60),
         "stars": _int(payload.get("stars")),
         "forks": _int(payload.get("forks")),
         "topics": [_t(x, 40) for x in (payload.get("topics") or []) if x][:12],
         "latest_release": _t(payload.get("latest_release"), 60),
         "pushed_at": _t(payload.get("pushed_at"), 40),
-        "open_issues": [c for c in (_clean_issue(i, "issue", repo) for i in payload.get("open_issues") or []) if c],
-        "open_prs": [c for c in (_clean_issue(i, "pr", repo) for i in payload.get("open_prs") or []) if c],
+        "open_issues": [c for c in (_clean_issue(i, "issue", repo, owner=owner) for i in payload.get("open_issues") or []) if c],
+        "open_prs": [c for c in (_clean_issue(i, "pr", repo, owner=owner) for i in payload.get("open_prs") or []) if c],
         "recent_commits": commits[:5],
     }
     _store(key, out)
@@ -248,9 +256,12 @@ def stage_triage(clean: dict[str, Any], local_ingest) -> dict[str, Any]:
     `local_ingest(payload) -> item` is used only when the bridge is unreachable, so the
     operator's draft still lands in the same approval-gated Comms queue.
     """
+    owner = get_github_owner()
+    if not owner:
+        return {"ok": False, "via": "local", "error": "github_owner_not_configured", "target_url": ""}
     payload, err = mcp_tool("github_triage_to_comms", clean, timeout=20.0)
     seg = "pull" if clean["kind"] == "pr" else "issues"
-    target = f"https://github.com/{GITHUB_OWNER}/{clean['repo']}/{seg}/{clean['number']}"
+    target = f"https://github.com/{owner}/{clean['repo']}/{seg}/{clean['number']}"
     if payload is not None:
         resp = payload.get("response") if isinstance(payload.get("response"), dict) else {}
         item = resp.get("item") if isinstance(resp.get("item"), dict) else {}
@@ -264,8 +275,8 @@ def stage_triage(clean: dict[str, Any], local_ingest) -> dict[str, Any]:
         "source_type": "pr" if clean["kind"] == "pr" else "issue",
         "author_handle": f"@{clean['author_handle']}",
         "source_ref": target,
-        "source_title": f"{GITHUB_OWNER}/{clean['repo']} #{clean['number']}",
-        "source_body": f"[{GITHUB_OWNER}/{clean['repo']} #{clean['number']}] {clean['source_summary']}",
+        "source_title": f"{owner}/{clean['repo']} #{clean['number']}",
+        "source_body": f"[{owner}/{clean['repo']} #{clean['number']}] {clean['source_summary']}",
         "draft_text": clean["draft_text"],
         "context_type": "github_reply",
     })
@@ -341,8 +352,9 @@ def get_hf_hub(refresh: bool = False) -> dict[str, Any]:
         return dict(hit, cached=True)
     ov = _hf_call("hf_account_overview", {"refresh": bool(refresh)}, lambda m: m.hf_account_overview(refresh=refresh)) or {}
     inv = _hf_call("hf_local_inventory", {"refresh": bool(refresh)}, lambda m: m.hf_local_inventory(refresh=refresh)) or {}
-    owner = str(ov.get("owner") or "Operator")
-    owner = owner if re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$", owner) else "Operator"
+    default_owner = (os.environ.get("HF_OWNER") or "").strip() or persona_hf_owner(load_persona())
+    owner = str(ov.get("owner") or default_owner).strip()
+    owner = owner if re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$", owner) and ".." not in owner else ""
     exports = []
     for e in inv.get("exports") or []:
         if isinstance(e, dict) and EXPORT_NAME_RE.match(str(e.get("name") or "")):

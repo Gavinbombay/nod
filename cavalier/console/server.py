@@ -2421,7 +2421,9 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 is_bridge = getattr(self, "_via_bridge", False)
                 text = str(body.get("user_reply") or body.get("text") or "").strip()
                 source_url = str(body.get("source_url") or "").strip()
-                author = str(body.get("author_handle") or "@operator").strip()
+                from ..core.config import load_persona, persona_handle
+                default_h = persona_handle(load_persona())
+                author = str(body.get("author_handle") or default_h).strip()
                 source_text = str(body.get("source_text") or "Original post drafted by Operator").strip()
                 platform = str(body.get("platform") or "x").strip().lower()
                 kind = str(body.get("kind") or ("comment" if source_url else "studio")).strip()
@@ -2499,12 +2501,14 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if path == "/api/social/sync-live-posts":
                 if self._halt_blocked("SOCIAL_SYNC_BLOCKED", None, "HALT is active. Release HALT before syncing live X posts."):
                     return
-                code_x, res_x = call_x_bridge("POST", "/api/x/profile-posts", body={"handle": "Operator", "limit": 20, "manual_override": True, "override_window": bool(body.get("override_window", False))}, timeout=60.0)
+                from ..core.config import load_persona, persona_handle
+                own_h = persona_handle(load_persona())
+                code_x, res_x = call_x_bridge("POST", "/api/x/profile-posts", body={"handle": own_h.lstrip("@"), "limit": 20, "manual_override": True, "override_window": bool(body.get("override_window", False))}, timeout=60.0)
                 if code_x != 200 or not res_x.get("ok"):
                     self._send_json(code_x, res_x)
                     return
                 synced = app.db.upsert_live_posts(res_x.get("items") or [])
-                app.db.log_audit("SOCIAL_SYNC_LIVE_X", "@operator", f"Cached {synced} live post(s) for duplicate guard")
+                app.db.log_audit("SOCIAL_SYNC_LIVE_X", own_h, f"Cached {synced} live post(s) for duplicate guard")
                 self._send_json(HTTPStatus.OK, {"ok": True, "synced": synced})
                 return
 
@@ -2740,7 +2744,8 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/social/profile-posts":
-                handle = str(body.get("handle") or "Operator").strip().lstrip("@")
+                from ..core.config import load_persona, persona_handle
+                handle = str(body.get("handle") or persona_handle(load_persona())).strip().lstrip("@")
                 if self._halt_blocked("SOCIAL_PROFILE_BLOCKED", handle[:40], "HALT is active. Release HALT before reading X profile posts."):
                     return
                 code_x, res_x = call_x_bridge(

@@ -366,7 +366,7 @@ def projects_progress_report(project_limit: int = 10, report_limit: int = 10) ->
 
 def _run_cmd(cmd: list[str], cwd: Path | None = None, timeout: int = 120) -> tuple[int, str]:
     env = os.environ.copy()
-    extra_path = "<operator-home>/.local/bin:/opt/node24/bin"
+    extra_path = os.environ.get("CAVALIER_LOCAL_BIN_DIRS", "").strip() or f"{Path.home()}/.local/bin:/opt/node24/bin"
     env["PATH"] = f"{extra_path}:{env.get('PATH', '/usr/bin:/bin')}"
     proc = subprocess.run(
         cmd,
