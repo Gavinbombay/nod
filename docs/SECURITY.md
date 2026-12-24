@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| `1.0.0-cavalier` | Yes |
+| `1.0.0` | Yes |
 | Earlier forks / snapshots | No |
 
 ## Trust Boundaries and Operator Defaults
@@ -25,6 +25,6 @@ Key default protections:
 
 Please report suspected vulnerabilities privately via **GitHub Security Advisories** on this repository rather than opening a public issue:
 
-`https://github.com/Gavinbombay/nod/security/advisories/new`
+`https://github.com/Gavinbombay/Cavalier/security/advisories/new`
 
 Include a clear reproduction, affected file/endpoint, and impact assessment. Never include live credentials, session cookies, or private personal data in a report.

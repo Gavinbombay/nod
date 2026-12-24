@@ -1,6 +1,6 @@
 # Screenshot Captures
 
-Public screenshots stored under `docs/captures/` are captured from the full **5-bay Optical Holo v57** cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) against a **disposable temporary SQLite database and synthetic demo persona** (`@demo_builder`, modeled on `cavalier/config/persona.example.json`). Zero live accounts, private posts, personal names, tokens, or LAN IPs appear in any capture.
+Public screenshots stored under `docs/captures/` are captured from the full **5-bay Optical Holo v58** cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) against a **disposable temporary SQLite database and synthetic demo persona** (`@demo_builder`, modeled on `cavalier/config/persona.example.json`). Zero live accounts, private posts, personal names, tokens, or LAN IPs appear in any capture.
 
 ## Capture Set
 
@@ -14,7 +14,7 @@ Public screenshots stored under `docs/captures/` are captured from the full **5-
 
 ## Verification Summary
 
-- Side-by-side parity and security checks on `v57`: `20/20` console endpoints matched, `7/7` compact `cavalier_*` MCP facade tools (+ `52+` legacy tools with `token_split=true`), `sw.js` `cavalier-mfd-v57` (`cache-control: no-cache`), `46/46` `?v=57` ES module references (`0` skew).
+- Side-by-side parity and security checks on `v58`: `20/20` console endpoints matched, `7/7` compact `cavalier_*` MCP facade tools (+ `52+` legacy tools with `token_split=true`), `sw.js` `cavalier-mfd-v58` (`cache-control: no-cache`), `46/46` `?v=58` ES module references (`0` skew).
 - Horizontal overflow: `0px` across all 5 desktop bays (`1440x900`) and all 5 mobile bays (`390x844`).
 - Automated offline test suite backing `docs/badges/build.svg`: `211` Python unit tests + `22` Nod hardening/trust tests = `233 passing`.
 - Every PNG re-saved via Pillow with EXIF/metadata stripped.

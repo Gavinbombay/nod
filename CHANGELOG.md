@@ -4,16 +4,16 @@ All notable changes to this fork are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0-cavalier] - 2026-12-24
+## [1.0.0] - 2026-12-24
 
-Maintained by Gavinbombay (`https://github.com/Gavinbombay/nod`).
+Maintained by Gavinbombay (`https://github.com/Gavinbombay/Cavalier`), custom fork of `n8n-io/nod` (`v0.10.13`, base `47407008`).
 
 ### Added
-- **Unified `cavalier/` Python package** (Python >= 3.12, pure stdlib core with optional `playwright` extra for browser automation):
+- **Full-parity `cavalier/` Python package** (20,902 lines, Python >= 3.12, pure stdlib core with optional `playwright` extra for browser automation):
   - `cavalier/core/`: env-driven `CavalierConfig` and `load_persona()`, declarative `HttpRouter` with HTTP/1.1 body draining and strict security headers, thread-safe `LoopbackClient` with `parallel_fetch()`, fail-closed SQLite/flag `halt` manager, timezone-aware anti-periodic `shaker` scheduler, 10-check voice/claims/AI-slop `preflight` engine, and `metrics` Quiet Daily Metrics Logger with `unavailable` honesty and milestone-only alerts.
-  - `cavalier/bridge/`: lazy-loaded Playwright `chrome_driver` implementing sequential verified 1-by-1 reply-chain thread publishing (`publish_thread`), regular-file-contained GitHub/HF/Ops tools with `--body=` flag-injection protection, and compact + legacy MCP facade.
+  - `cavalier/bridge/`: lazy-loaded Playwright `chrome_driver` implementing sequential verified 1-by-1 reply-chain thread publishing (`publish_thread`), regular-file-contained GitHub/HF/Ops tools with `--body=` flag-injection protection, and 7 compact `cavalier_*` MCP facade tools plus 52+ legacy tools (`token_split=true`).
   - `cavalier/console/`: full Cavalier operator console preserving SQLite schema compatibility with idempotent migrations, dynamic `CAVALIER_PERSONA_FILE` loading, and `/api/social/metrics*` endpoints.
-- **4-Workspace Industrial Dark Workbench UI (`cavalier/ui/`)**: `Engage`, `Studio`, `Agent`, and `Operations` workspaces with 3 dark themes (`Obsidian Carbon`, `Midnight Slate`, `Warm Graphite`), PIN lock gate, top safety/HALT/Shaker bar, persistent Approvals drawer, Command Palette (`Cmd/Ctrl+K`), opt-in lazy 3D Topology view (Three.js MIT), and zero `!important` layout hacks.
+- **5-Bay Optical Holo v58 Smoked-Glass Cockpit (`cavalier/ui/`)**: `1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck` with 4 themes (`Optical Holo`, `Nocturne Velvet`, `Obsidian Slate`, `Midnight Amber`), unified `css/tokens.css`, 46/46 `?v=58` ES modules, `sw.js` (`cavalier-mfd-v58`), `touch-action: manipulation` and `16px` mobile inputs, PIN lock gate, top safety/HALT/Shaker bar, persistent Approvals drawer, Command Palette (`Cmd/Ctrl+K`), Tinder Swipe Deck, Visual Thread Rail, A/B Diff Comparator, Media Lightbox, X Article `5:2` Studio mode, 10-check Preflight Inspector, Quiet Daily Metrics tab, and 3D Spatial Fleet/Memory stages (Three.js MIT).
 - **8-Skill Public Social Engagement Suite (`skills/`)**: hardware-agnostic, PII-free skills covering voice/claims gating, AI-slop sweeping, sequential reply-chain publishing, X discovery playbooks, X Article Studio (`5:2` cover + `#` mobile headings), quiet metrics logging, OSS stewardship/repo design, and verify-before-reporting discipline.
 - **External Skill Loader (`NOD_EXTRA_SKILLS_DIRS`)** in Nod runtime so operators keep private skills and personas completely outside git.
 - **Storefront docs, custom zero-text brand assets, local SVG badges, and offline-safe CI** (`.github/workflows/ci.yml`).
@@ -28,4 +28,4 @@ Maintained by Gavinbombay (`https://github.com/Gavinbombay/nod`).
 - Hardened `src/server/schedules.ts` HALT check to remove hardcoded paths and fail closed (`return true`) whenever a configured `CAVALIER_HALT_DB_PATH` or `CAVALIER_HALT_FILE` is halted, unreadable, or corrupt.
 - Hardened `src/providers/local-workspace.ts` with `realpathSync` symlink containment, regular-file checks, strict allowlist env propagation, and configurable `NOD_WORKSPACE_EXTRA_PATH`.
 - Enforced `O_NOFOLLOW | O_NONBLOCK` regular-file containment and `--body=` CLI guards on outbound GitHub/HF bridge actions.
-- Enforced loopback-only defaults, timing-safe bearer token checks, PIN lockout rate limiting, strict CSP (`default-src 'self'`), and DOM XSS escaping in `cavalier/ui/`.
+- Remediated all 19 audit findings (`SEC-01..SEC-09` and `PARITY-SEC-01..PARITY-SEC-10`) across HTTP framing/GET-body rejection, bridge `409 item_locked` and `403 thread_membership_mismatch` guards, strict basename-only `media_path` validation, fail-closed LAYA safety checks, DOM XSS escaping, `O_NOFOLLOW` containment, and `crew-scan.py` `namegrep: 0` hygiene.

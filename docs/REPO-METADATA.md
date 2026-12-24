@@ -1,10 +1,10 @@
 # Repository Metadata
 
-Canonical GitHub settings for the public fork (`https://github.com/Gavinbombay/nod`).
+Canonical GitHub settings for the public custom fork (`https://github.com/Gavinbombay/Cavalier`, renamed in-place from fork `Gavinbombay/nod` while preserving upstream `n8n-io/nod` provenance).
 
 ## About Description
 
-Local-first AI agent runtime and human-gated social engagement workbench with 10-check preflight, sequential verified reply chains, quiet metrics logging, and modular dark UI.
+Cavalier: custom fork of Nod with a 5-bay Optical Holo smoked-glass cockpit, sequential verified reply chains, 10-check preflight, and quiet daily metrics.
 
 ## Topics
 
