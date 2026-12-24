@@ -1,6 +1,6 @@
 """X Reply Playbook Engine (v43 REQ-33).
 
-Read-only parser for the gavin-reply-playbook skill bundle (TOPICS.md, RECEIPTS.md, LOG.csv,
+Read-only parser for the reply-playbook skill bundle (TOPICS.md, RECEIPTS.md, LOG.csv,
 FINDING-TARGETS.md, VOICE.md). Results are cached in memory and only re-parsed when a source
 file's mtime or size changes. Nothing here writes to disk, posts, likes, or queues anything; the
 playbook is advisory context for the operator's own drafting and approval clicks.

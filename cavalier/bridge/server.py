@@ -667,7 +667,7 @@ MCP_TOOLS = [
                 "official_url": {"type": "string", "maxLength": 500, "description": "https:// official page, or empty when none is published."},
                 "rules_url": {"type": "string", "maxLength": 500, "description": "https:// official rules, or empty."},
                 "rules_verified": {"type": "boolean"},
-                "identity_track": {"type": "string", "enum": ["personal", "gavin_bombay"]},
+                "identity_track": {"type": "string", "enum": ["personal", "public_persona"]},
                 "status": {"type": "string", "enum": ["new", "watching"]},
                 "blocker": {"type": "string", "maxLength": 500},
                 "next_step": {"type": "string", "maxLength": 500},
@@ -1143,7 +1143,7 @@ def _post_mfd_internal(path: str, payload: dict[str, Any], timeout: float = 15.0
 
 
 _HUNT_CATEGORIES = {"challenge", "giveaway", "grant", "watch"}
-_HUNT_TRACKS = {"personal", "gavin_bombay"}
+_HUNT_TRACKS = {"personal", "public_persona"}
 _HUNT_TEXT = {
     "prize": 240,
     "deadline_nst": 160,
@@ -1237,7 +1237,7 @@ def hunts_upsert_opportunity(args: dict[str, Any]) -> dict[str, Any]:
     if str(args.get("identity_track") or "").strip():
         track = str(args.get("identity_track") or "").strip().lower()
         if track not in _HUNT_TRACKS:
-            return {"ok": False, "error": "invalid_hunt", "message": "Identity track must be personal or gavin_bombay."}
+            return {"ok": False, "error": "invalid_hunt", "message": "Identity track must be personal or public_persona."}
         payload["identity_track"] = track
     if str(args.get("status") or "").strip():
         status = str(args.get("status") or "").strip().lower()
@@ -1504,7 +1504,7 @@ class BridgeApp:
                     "serverInfo": {"name": "cavalier-x-bridge", "version": "1.2.0"},
                     "instructions": (
                         "Cavalier Social + Homelab + GitHub & Charts Bridge (Read-Only X + Studio Staging + Live Diffuser Fleet & n8n + Operator GitHub + Benchmark Charts). Use github_list_repos, github_repo_overview, github_list_issues, github_get_issue, github_audit_repo_checklist, github_triage_to_comms, and github_generate_chart for GitHub repos, issue triage, repo design audits, and 16:9 benchmark charts. Use hf_account_overview, hf_local_inventory and hf_audit_model_card for read-only Hugging Face Hub status, local distilled exports and model-card hygiene audits (read skills `github-management`, `github-repo-design`, `benchmark-chart-style`, and `Operator-brand-theme` first). NEVER post to GitHub directly; stage issue/PR replies into 1 Comms via github_triage_to_comms for owner approval.  Use hud_present, hud_focus_node, hud_show_card, hud_show_media and hud_clear to choose what the owner sees on the Cavalier MFD glass HUD (human eyes: short titles, real numbers only, presentational only, never approval).  Use homelab_fleet_status (Echo RTX 3060, Warp RTX 2070, A15 RTX 4060, NUC, Colab, Columbus), homelab_diffuser_jobs, homelab_n8n_status, and homelab_services_health when asked about the homelab, GPUs, Diffuser, or n8n. "
-                        "ALWAYS read skills `gavin-bombay-voice`, `gavin-bombay-posting`, and `gavin-bombay-x-discovery` before drafting any X post, thread, or reply. "
+                        "ALWAYS read skills `social-voice-and-claims-gate`, `x-thread-and-reply-chain`, and `x-discovery-and-reply-playbook` before drafting any X post, thread, or reply. "
                         "Check `x_status` first; if CIRCUIT_OPEN or NEEDS_LOGIN, stop immediately and alert the owner. "
                         "Never publish directly; stage all threads in Studio (`social_create_post`, `social_update_post`, `social_reorder_thread`, `social_generate_slide`) "
                         "and all candidate replies via `x_stage_social_draft`, run `social_check_already_posted` before staging originals, "

@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=57";
+import { getPersona } from "/js/persona-store.js?v=58";
 /* Cavalier MFD: Apps Command Deck (v26 REQ-15)
  * GitHub repository grid (read-only audit / issues handoff into Chat) and the n8n
  * cavalier-safe one-click trigger deck. HALT-aware; never pushes, posts or approves.
@@ -655,7 +655,7 @@ export function createAppsDeck(ctx) {
         else if (act === "inspect" && typeof openChatWithContext === "function") {
           openChatWithContext({
             badge: "Benchmark Arena",
-            promptPrefix: "Summarize current GB Benchmark Arena health, leaderboard, and recent runs using arena_status and arena_leaderboard.\n\nScott says: ",
+            promptPrefix: "Summarize current GB Benchmark Arena health, leaderboard, and recent runs using arena_status and arena_leaderboard.\n\nOperator says: ",
           });
         }
       });

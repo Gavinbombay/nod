@@ -1,6 +1,6 @@
-import { getPersona, xStatusUrl } from "/js/persona-store.js?v=57";
-import { createMetricsPanel } from "/js/metrics-panel.js?v=57";
-import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=57";
+import { getPersona, xStatusUrl } from "/js/persona-store.js?v=58";
+import { createMetricsPanel } from "/js/metrics-panel.js?v=58";
+import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=58";
 /* Cavalier MFD: Multi-Platform Social Hub (v45 REQ-35)
  *
  * Platform switcher (X | GitHub | Hugging Face | Hunts) for the Social page, plus:
@@ -829,7 +829,7 @@ export function createSocialHub(ctx) {
   const HUNT_TTL_MS = 20000;
   const HUNT_FIELDS = ["title", "category", "prize", "deadline_nst", "eligibility", "official_url", "rules_url", "identity_track", "next_step", "blocker", "niche_fit"];
   const HUNT_CAT = { challenge: "Challenge", giveaway: "Giveaway", grant: "Grant", watch: "Watch" };
-  const HUNT_TRACK = { personal: "Personal", brand: "Public Brand", public_brand: "Public Brand" };
+  const HUNT_TRACK = { personal: "Personal", brand: "Public Brand", public_persona: "Public Brand" };
   const HUNT_STATUS = [
     ["new", "New"],
     ["watching", "Watching"],
@@ -1029,7 +1029,7 @@ export function createSocialHub(ctx) {
       <label class="hunt-span">Eligibility <input class="hub-input" name="eligibility" maxlength="400" placeholder="Canada / NL eligibility"></label>
       <label>Official URL <input class="hub-input" name="official_url" maxlength="500" placeholder="https://"></label>
       <label>Rules URL <input class="hub-input" name="rules_url" maxlength="500" placeholder="https://"></label>
-      <label>Identity <select class="hunt-status" name="identity_track"><option value="personal">Personal</option><option value="public_brand">Public Brand</option></select></label>
+      <label>Identity <select class="hunt-status" name="identity_track"><option value="personal">Personal</option><option value="public_persona">Public Brand</option></select></label>
       <label>Next Step <input class="hub-input" name="next_step" maxlength="500" placeholder="Next step"></label>
       <label class="hunt-span">Blocker <input class="hub-input" name="blocker" maxlength="500" placeholder="What is in the way"></label>
       <label class="hunt-span">Niche Fit <input class="hub-input" name="niche_fit" maxlength="400" placeholder="Why this fits"></label>

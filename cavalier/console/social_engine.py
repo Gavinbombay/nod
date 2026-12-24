@@ -272,16 +272,16 @@ def proof_reply_with_cava(
     register_rule = (
         "REGISTER (Original/Thread): Proper capitalization, short punchy sentences, casual builder tone, wry hook + concrete receipts (hardware, numbers, misses next to wins). Preserve full multi-paragraph structure (up to 4000 chars)."
         if is_original
-        else "REGISTER (Reply): Short, casual, first-person (`I`/`my`, almost never `we`/`our`). Keep Gavin's natural rhythm (`tbh`, `lol`, `funny enough`, space before commas in quick replies is fine, proper caps on longer substantive replies). Fix typos only, NEVER flatten his real voice into stiff AI prose. Keep under 280-360 chars."
+        else "REGISTER (Reply): Short, casual, first-person (`I`/`my`, almost never `we`/`our`). Keep the operator's natural rhythm (`tbh`, `lol`, `funny enough`, space before commas in quick replies is fine, proper caps on longer substantive replies). Fix typos only, NEVER flatten their real voice into stiff AI prose. Keep under 280-360 chars."
     )
     system_prompt = (
         "You are Cavalier, proofreading a draft in Operator's (@operator) exact voice.\n"
         + register_rule + "\n"
-        "HARD GAVIN-BOMBAY-VOICE RULES:\n"
+        "HARD OPERATOR-VOICE RULES:\n"
         "1. Public persona is Operator ONLY. Never include real name, trade, employers, 'AI crew', 'AI team', secrets, private IPs, or local paths.\n"
         "2. ZERO em dashes and ZERO en dashes anywhere. Use ASCII hyphens, colons, or commas.\n"
         "3. ZERO 'AI-assisted' / 'Made with AI' tags, ZERO hashtags, and ZERO AI-polish words (delve, leverage, utilize, robust, seamless, game-changer, excited to announce, in today's landscape, Hope this helps!).\n"
-        "4. Always call the GPU router Diffuser (never Diffuser).\n"
+        "4. Always call the GPU router Diffuser by its public name only.\n"
         "5. Never invent facts, metrics, 'cheap' claims, or promises not in the draft. Keep product mentions last or omit them.\n"
         "6. Credit named people/@handles if referenced. Keep dry/folksy dad humor intact if present, never bolt on forced jokes.\n"
         "Return ONLY valid JSON: "
@@ -707,12 +707,48 @@ class ShakerWorker:
         )
         self.db.log_audit("SOCIAL_HELD_SAFE", item_id, f"Shaker paused automatically: {reason}")
 
-SCOTT_RECEIPTS_BRIEF = """Operator (@operator) verified hands-on homelab receipts (first person I/my, NEVER leak real name/trade):
-- Thaladex v0.3.2 (open-source Rust + SQLite local memory): #1 overall on 30B local Qwen3-30B-A3B-Instruct (63.0% avg across LoCoMo 71.0% + LongMemEval 55.0%, Cat 5 90.0%) and #1 on Thinking 30B (39.9% vs Mem0 1.7% collapse); 0 write-time LLM calls, 41.7s ingest vs Mem0 101.1m / 5.99h, 14.9-20.6 MiB RAM, hybrid FTS5 + NPU embedder + Arc 140T reranker.
-- Diffuser (open-source multi-GPU fleet router): routes across RTX 3060 12 GB, RTX 2070 8 GB, RTX 4060 Laptop, and NUC Arc 140T + NPU with live nvidia-smi VRAM telemetry, idle gamer guard, and one-card-one-service isolation. Mixed 3060 + 2070 P2P: copy +69%, latency 3x lower, tensor split +40% on Qwen3 8B but cut speed in half on 30B.
-- Intel Arc Pro B70 & NUC 15 Pro+ Arc 140T: Second B70 DOA on RMA (missing 8-pin connector pin). Arc 140T + clock driver (CUDIMM) RAM struggled to run LLMs, now shines at NPU embedding, OpenVINO rerankers, and Laya 421M ModernBERT single-pass decisions (~22 to 50 ms on iGPU).
-- Local Agents & Governance: Self-hosted Nod + n8n on Ubuntu NUC + Streamline open-source source-of-truth (slim check-in 290 B / 1.03 ms) + Thaladex local memory. Frontier models for heavy coding; local CUDA cards for inference, Blender 4.5 headless Cycles renders, and local voice/image/music gen.
-"""
+OPERATOR_RECEIPTS_BRIEF = (
+    "Operator (@operator) verified hands-on homelab receipts (first person I/my, NEVER leak real name/trade):\n"
+    "- Use only verified receipts configured in the operator persona file or retrieved from memory.\n"
+    "- Never invent benchmark numbers, latency claims, or unverified hardware details.\n"
+)
+
+
+def _load_operator_receipts_brief() -> str:
+    """Build receipts brief dynamically from CavalierConfig persona receipts."""
+    try:
+        from ..core.config import CavalierConfig
+
+        persona = CavalierConfig.from_env().persona or {}
+    except Exception:
+        return OPERATOR_RECEIPTS_BRIEF
+
+    display_name = str(persona.get("display_name") or "Operator").strip() or "Operator"
+    handle = str(persona.get("handle") or "@operator").strip() or "@operator"
+    receipts = persona.get("receipts") or []
+    lines: list[str] = []
+    if isinstance(receipts, list):
+        for rec in receipts:
+            if isinstance(rec, str):
+                text = rec.strip()
+            elif isinstance(rec, dict):
+                claim = str(rec.get("claim") or rec.get("summary") or rec.get("text") or "").strip()
+                value = str(rec.get("value") or "").strip()
+                source = str(rec.get("source") or "").strip()
+                if claim and value and value not in claim:
+                    text = f"{claim} ({value})"
+                else:
+                    text = claim or value
+                if text and source:
+                    text = f"{text} [source: {source}]"
+            else:
+                text = ""
+            if text:
+                lines.append("- " + text.replace("\u2014", "-").replace("\u2013", "-"))
+    if not lines:
+        return OPERATOR_RECEIPTS_BRIEF
+    header = f"{display_name} ({handle}) verified hands-on receipts (first person I/my, NEVER leak real name/trade):\n"
+    return header + "\n".join(lines) + "\n"
 
 _RECEIPT_KEYWORDS: list[tuple[tuple[str, ...], int, str]] = [
     (("memory", "context", "sqlite", "stateful", "rag", "cache", "retrieval", "ann"), 36, "Direct match for Thaladex local memory and .tseg ANN benchmark receipts."),
@@ -773,8 +809,8 @@ def score_and_angle_scout_items(
         "You are Cavalier, scouting X posts for Operator (@operator). "
         "Rate each post 1-100 for whether Operator has REAL hands-on homelab receipts to add (not generic fluff), "
         "and write ONE punchy sentence (max 140 chars) explaining Operator's exact concrete angle.\n"
-        "HARD RULES: ZERO em dashes, ZERO en dashes, call the router Diffuser (never Diffuser).\n"
-        + SCOTT_RECEIPTS_BRIEF
+        "HARD RULES: ZERO em dashes, ZERO en dashes, call the router Diffuser by its public name only.\n"
+        + _load_operator_receipts_brief()
         + '\nReturn ONLY JSON array: [{"i": 1, "score": 88, "angle": "..."}]'
     )
     gw = call_gateway_chat(
@@ -887,13 +923,13 @@ def draft_delta_reply_with_cava(
     scoped_receipts = _select_relevant_receipts(source_text, angle, str(item.get("niche_tag") or ""))
     sys_p = (
         "You are Cavalier, drafting a peer-to-peer X reply in Operator's (@operator) exact voice.\n"
-        "FOLLOW GAVIN-BOMBAY-VOICE STRICTLY:\n"
+        "FOLLOW OPERATOR-VOICE STRICTLY:\n"
         "1. React to THEIR specific point first. Never open with 'Great post!' and never show off unrelated stack details.\n"
         "2. First person I/my (never we/our, never 'AI crew', never real name or trade). Short, plain, conversational builder voice (1 to 2 sentences, under 265 chars). Plain words beat clever copywriting.\n"
         "3. NEVER copy receipt bullets verbatim. Paraphrase ONLY the single most relevant detail into 1 to 2 casual sentences strictly under 240 characters total. Put any project mention last, or omit it completely.\n"
         "4. Optional: one light beat of dry/folksy humor ('funny enough', 'tbh', 'lol') ONLY if natural. Never bolt on a forced catchphrase.\n"
         "5. ZERO em dashes, ZERO en dashes, ZERO hashtags, ZERO 'AI-assisted', ZERO AI-polish words (delve, leverage, utilize, robust, seamless, game-changer, Hope this helps!).\n"
-        "6. Never invent numbers or claim 'cheap'. Always call the GPU router Diffuser (never Diffuser). Credit @handles when referring to their work.\n"
+        "6. Never invent numbers or claim 'cheap'. Always call the GPU router Diffuser by its public name only. Credit @handles when referring to their work.\n"
         "Scoped Receipts for THIS thread:\n" + scoped_receipts
         + '\nReturn ONLY JSON: {"delta_reply": "...", "why": ["short reason"]}'
     )

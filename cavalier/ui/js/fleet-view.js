@@ -920,7 +920,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=57");
+      mod = await import("/spatial-fleet.js?v=58");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1703,7 +1703,7 @@ export function createFleetView(ctx) {
   }
 
   function fleetAskContext(kind, key) {
-    const tail = "\n\nScott asks: ";
+    const tail = "\n\nOperator asks: ";
     if (kind === "fleetnode") {
       const topo = telemetryStore.get("fleetTopo");
       const n = topo && topo.nodes ? topo.nodes[key] : null;

@@ -27,12 +27,12 @@ HUNT_PROMPT = (
     "Call hunts_list_opportunities first and reuse the existing slug when a prospect is already tracked. "
     "File each real prospect with hunts_upsert_opportunity. Include title, slug when you know it, category "
     "(challenge, giveaway, grant, or watch), prize, deadline_nst in America/St_Johns, eligibility, official_url, "
-    "rules_url, rules_verified, identity_track (personal or gavin_bombay), blocker, next_step, niche_fit, and "
+    "rules_url, rules_verified, identity_track (personal or public_persona), blocker, next_step, niche_fit, and "
     "source_query. Status may only be new or watching.\n\n"
     "Never submit a form. Never enter a giveaway. Never follow an account. Never post. Never mark a prospect "
     "entered or won. Read official rules before you recommend entry. Keep public social actions separate until "
     "the operator approves them. Use identity_track personal for sweepstakes and vendor challenges. Use "
-    "identity_track gavin_bombay only for public hackathons, which stay paused unless the operator restarts them."
+    "identity_track public_persona only for public hackathons, which stay paused unless the operator restarts them."
 )
 
 _CRON_RE = re.compile(r"^[0-9*,/\-]+(?:\s+[0-9*,/\-]+){4}$")

@@ -5,7 +5,7 @@
  * context banner and the shared Ask Cavalier context builder, extracted verbatim from app.js.
  * The live balloon only animates while /api/chat/live reports busy; nothing is invented.
  */
-import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=57";
+import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=58";
 
 export function createChatView(ctx) {
   const {
@@ -671,7 +671,7 @@ export function createChatView(ctx) {
 
   function askContextFor(kind, key) {
     if (kind === "fleetnode" || kind === "fjob") return fleetAskContext(kind, key);
-    const tail = "\n\nScott asks: ";
+    const tail = "\n\nOperator asks: ";
     if (kind === "gpu") {
       const cut = key.lastIndexOf("|");
       const wid = key.slice(0, cut);

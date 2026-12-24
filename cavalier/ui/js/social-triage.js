@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=57";
+import { getPersona } from "/js/persona-store.js?v=58";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -10,7 +10,7 @@ import { getPersona } from "/js/persona-store.js?v=57";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=57";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=58";
 
 export function createSocialTriage(ctx) {
   const {
@@ -1105,7 +1105,7 @@ function renderSocial() {
           item_id: cur.id,
           label: `${cur.author_handle || "Post"} (${cur.niche_tag || "Scout"})`,
           returnTab: state.socialTab,
-          promptPrefix: `[ACTIVE SCOUT POST id=${cur.id} by ${cur.author_handle} (${cur.source_url || ""})]\nOriginal post: ${cur.source_text}\nAngle: ${cur.scout_angle || ""}\nCurrent draft: ${ed.value}\nUse social_update_post(item_id="${cur.id}", text=...) to save any updated reply directly into 2 Social.\n\nScott says: `,
+          promptPrefix: `[ACTIVE SCOUT POST id=${cur.id} by ${cur.author_handle} (${cur.source_url || ""})]\nOriginal post: ${cur.source_text}\nAngle: ${cur.scout_angle || ""}\nCurrent draft: ${ed.value}\nUse social_update_post(item_id="${cur.id}", text=...) to save any updated reply directly into 2 Social.\n\n${getPersona().display_name || "Operator"} says: `,
         });
       });
     }

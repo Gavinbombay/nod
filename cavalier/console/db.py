@@ -23,7 +23,7 @@ _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _DASH_RE = re.compile("[\u2013\u2014]")
 
 OPP_CATEGORIES = ("challenge", "giveaway", "grant", "watch")
-OPP_TRACKS = ("personal", "gavin_bombay")
+OPP_TRACKS = ("personal", "public_persona")
 OPP_STATUSES = ("new", "watching", "needs_account", "ready", "entered", "won", "passed")
 OPP_BRIDGE_STATUSES = ("new", "watching")
 OPP_PROTECTED_STATUSES = ("entered", "won", "passed")
