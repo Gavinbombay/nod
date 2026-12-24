@@ -3,20 +3,20 @@
 | Field | Value |
 | --- | --- |
 | Status | `CLEAN_PASS` |
-| Audited Runtime Commit | `76dda2e6ac096245d1255bd94f29915b7cdeaa8f` (`76dda2e6`) |
+| Audited Runtime Commit | `6e89bd4ba5b4cf2feebf041a724c41ac9f50ec1f` (`6e89bd4b`) |
 | Fork Delta Base | `47407008` (upstream `n8n-io/nod`) |
 | Initial Integrated Commit | `8256f00cb83c3adf983178ff64be3134c171714b` (`8256f00c`) |
 | Remediation Commit | `fa308f9411c2fff72cb1b6207d1a2cd2d7b7cb0f` (`fa308f94`) |
 | Methodology | Two-stage Cloudflare Security Audit Skill review: local Muse Glimmer 1.5 30B 6-wave + fresh adversarial validation prepass, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) slice review, remediation sign-off, and closure verification |
-| Scope | Fork delta (`47407008..76dda2e6`): Nod TypeScript hardening, `scripts/`, `cavalier/` Python core/bridge/console, `cavalier/ui/` frontend & service worker, `skills/`, and `.github/workflows/ci.yml` |
+| Scope | Fork delta (`47407008..6e89bd4b`): Nod TypeScript hardening, `scripts/`, `cavalier/` Python core/bridge/console, `cavalier/ui/` frontend & service worker, `skills/`, and `.github/workflows/ci.yml` |
 | Open Confirmed Findings | `0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational |
 | Open Needs Validation | `0` |
-| Offline Automated Tests | `218` passing (`196` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge envelope smoke test (`19` invalid cases rejected) |
+| Offline Automated Tests | `219` passing (`197` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge envelope smoke test (`19` invalid cases rejected) |
 | Schema Validators | `validate-findings.cjs`: PASS (`0` open findings); `validate-coverage-ledger.cjs`: PASS across all slice ledgers and final closure ledger |
 
 ## Remediated Findings (`SEC-01..SEC-09`)
 
-All 9 source-verified findings identified across the initial prepass (`8256f00c`) and direct review were remediated in `fa308f94` and `76dda2e6`, covered by targeted regression tests, verified live on loopback/HTTPS, and cleared by final Codex Luna closure review.
+All 9 source-verified findings identified across the initial prepass (`8256f00c`) and direct review were remediated in `fa308f94` and `6e89bd4b`, covered by targeted regression tests, verified live on loopback/HTTPS, and cleared by final Codex Luna closure review.
 
 | ID | Severity | Component | Summary | Closure |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ All 9 source-verified findings identified across the initial prepass (`8256f00c`
 | `SEC-06` | Medium | `cavalier/bridge/server.py` | Strictly validate `item_id` (`^[A-Za-z0-9_-]{1,128}$`) and `gid` (`^[0-9]{1,18}$`) before interpolating into internal `_mfd_post` loopback URLs. | Fixed in `fa308f94`; verified clean. |
 | `SEC-07` | Medium | `cavalier/console/routes/social.py`, `cavalier/console/server.py` | Enforce explicit safe media extension allowlist (`.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.mp4`, `.mov`, `.webm`) on upload; emit `Content-Disposition: attachment` for non-image/non-video MIME types (including `image/svg+xml`). | Fixed in `fa308f94`; verified clean. |
 | `SEC-08` | Low | `cavalier/bridge/server.py` | Ignore caller-supplied `override_data` in `metrics_snapshot` unless `auth_scope == "operator"`; enforce Shaker `can_start_publish(...)` on live `POST /api/x/publish-reply`. | Fixed in `fa308f94`; verified clean. |
-| `SEC-09` | Low | `scripts/stdio-mcp-http-bridge.mjs` | Validate single and batch JSON-RPC 2.0 envelopes (`jsonrpc === "2.0"`, plain object, valid `method`, object/array `params`, reject reserved `__bridge_init__` ID) before child stdin receives bytes (`400 -32600`); suppress raw internal error messages on `500`. | Fixed in `fa308f94` & `76dda2e6`; `final-signoff-r2` `CLEAN_PASS`. |
+| `SEC-09` | Low | `scripts/stdio-mcp-http-bridge.mjs` | Validate single and batch JSON-RPC 2.0 envelopes (`jsonrpc === "2.0"`, plain object, valid `method`, object/array `params`, reject reserved `__bridge_init__` ID) before child stdin receives bytes (`400 -32600`); suppress raw internal error messages on `500`. | Fixed in `fa308f94` & `6e89bd4b`; `final-signoff-r2` `CLEAN_PASS`. |
 
 ## Verified Trust Boundaries & Coverage
 
@@ -62,6 +62,11 @@ These controls are external to application source and must be enforced by the de
 
 ## Pre-Push Verification
 
-- Runtime SHA audited: `76dda2e6ac096245d1255bd94f29915b7cdeaa8f`
+- Runtime SHA audited: `6e89bd4ba5b4cf2feebf041a724c41ac9f50ec1f`
 - This file (`AUDIT.md`) and `docs/badges/security-audit.svg` are committed as a docs-only update on top of the audited runtime SHA.
 - Hygiene scanner (`crew-scan.py`), mechanical fork-delta grep, commit authorship verification, and Streamline release preflight are executed on the final `git archive HEAD` snapshot prior to handoff.
+
+## Post-Cutover Auth & Mobile UX Patch (`6e89bd4b`)
+
+- Added legacy `salt_hex`/`hash_hex`/`pin_length` schema compatibility to `PinGate` in `cavalier/core/router.py` (preserving PBKDF2-HMAC-SHA256 `dklen=32`, constant-time compare, and lockout behavior), added `Max-Age` cookie persistence and cached `_active_model` status in `cavalier/console/routes/auth.py`, added `touch-action: manipulation` + mobile `16px` input font sizing in `cavalier/ui/css/workbench.css`, added in-flight `unlocking` guard and explicit error mapping in `cavalier/ui/js/app.js`, and bumped `cavalier/ui/sw.js` to `cavalier-workbench-v2`.
+- Focused Codex Luna (`gpt-6-luna`, `reasoning effort: high`) diff audit on `90080067..6e89bd4b`: `CLEAN_PASS` (`0` findings). Live HTTPS mobile touch check and authenticated 4-workspace Playwright E2E verified (`0` console/page/HTTP errors, `0px` overflow, `scale=1`).
