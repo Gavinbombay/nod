@@ -84,6 +84,39 @@ def next_poll_interval_secs(rng: random.Random | None = None) -> int:
     return int(gen.randint(MIN_POLL_INTERVAL_SECS, MAX_POLL_INTERVAL_SECS))
 
 
+def compute_next_ship_slot(
+    anchor_utc: datetime | None = None,
+    previous_delta: int | None = None,
+    rng: random.Random | None = None,
+) -> dict[str, Any]:
+    """Compute the next valid human-paced UTC/local ship timestamp."""
+    gen = rng if rng is not None else random.SystemRandom()
+    base_utc = anchor_utc if anchor_utc is not None else utc_now_dt()
+    delta_secs = next_post_delta_secs(previous_delta=previous_delta, rng=gen)
+    candidate_utc = base_utc + timedelta(seconds=delta_secs)
+    candidate_nl = candidate_utc.astimezone(NL_TZ)
+    wake_nl, sleep_nl = daily_window_nl(candidate_nl)
+
+    held_for_sleep = False
+    if candidate_nl < wake_nl:
+        held_for_sleep = True
+        candidate_nl = wake_nl + timedelta(seconds=gen.randint(8 * 60, 26 * 60))
+        candidate_utc = candidate_nl.astimezone(timezone.utc)
+    elif candidate_nl > sleep_nl:
+        held_for_sleep = True
+        next_wake, _ = daily_window_nl(candidate_nl + timedelta(days=1))
+        candidate_nl = next_wake + timedelta(seconds=gen.randint(8 * 60, 26 * 60))
+        candidate_utc = candidate_nl.astimezone(timezone.utc)
+
+    return {
+        "scheduled_at_utc": candidate_utc.isoformat(),
+        "scheduled_at_nl": candidate_nl.strftime("%Y-%m-%d %H:%M:%S %Z"),
+        "scheduled_clock_nl": candidate_nl.strftime("%H:%M %Z"),
+        "delta_secs": delta_secs,
+        "held_for_sleep": held_for_sleep,
+    }
+
+
 def audit_override_event(
     audit_log_path: Path | None,
     *,
@@ -118,6 +151,31 @@ def audit_override_event(
         return True
     except OSError:
         return False
+
+
+NL_TZ = _resolve_tz(DEFAULT_TIMEZONE)
+
+
+def nl_now_dt(now_utc: datetime | None = None) -> datetime:
+    base = now_utc if now_utc is not None else utc_now_dt()
+    return base.astimezone(NL_TZ)
+
+
+def daily_window_nl(day_nl: datetime) -> tuple[datetime, datetime]:
+    return ShakerScheduler(DEFAULT_TIMEZONE).daily_window(day_nl)
+
+
+def is_nl_awake(now_utc: datetime | None = None) -> dict[str, Any]:
+    win = ShakerScheduler(DEFAULT_TIMEZONE).is_awake(now_utc)
+    return {
+        **win,
+        "nl_now_iso": win["local_now_iso"],
+        "nl_clock": win["local_clock"],
+        "nl_date": win["local_date"],
+        "wake_nl": win["wake_local"],
+        "sleep_nl": win["sleep_local"],
+        "next_wake_nl": win["next_wake_local"],
+    }
 
 
 class ShakerScheduler:
@@ -377,6 +435,12 @@ class BurstGovernor:
         win = self.scheduler.is_awake(now)
         return {
             **win,
+            "nl_now_iso": win["local_now_iso"],
+            "nl_clock": win["local_clock"],
+            "nl_date": win["local_date"],
+            "wake_nl": win["wake_local"],
+            "sleep_nl": win["sleep_local"],
+            "next_wake_nl": win["next_wake_local"],
             "max_session_secs": self.max_session_secs,
             "daily_fetch_cap": self.daily_fetch_cap,
             "daily_publish_cap": self.daily_publish_cap,

@@ -1,19 +1,24 @@
 {
-  "name": "Cavalier Workbench",
+  "name": "Cavalier Flight Deck",
   "short_name": "Cavalier",
-  "description": "Human-gated social engagement workbench and operations console.",
+  "description": "Cavalier Avionics Multi-Function Display for social engagement, Thaladex memory, and Diffuser fleet telemetry.",
   "start_url": "/",
-  "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0c0e",
-  "theme_color": "#0b0c0e",
+  "background_color": "#110C12",
+  "theme_color": "#110C12",
   "orientation": "any",
   "icons": [
     {
-      "src": "./icon.svg",
+      "src": "/cavalier-hero.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ]
 }

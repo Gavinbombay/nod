@@ -33,12 +33,12 @@ class TestConfigAndPersona(unittest.TestCase):
         self.assertEqual(cfg.mfd_port, 5845)
         self.assertEqual(cfg.bridge_port, 5843)
         self.assertEqual(cfg.timezone, "America/St_Johns")
-        self.assertEqual(cfg.persona["handle"], "@example_builder")
+        self.assertEqual(cfg.persona["handle"], "@operator")
         self.assertEqual(cfg.static_dir.name, "ui")
 
     def test_load_persona_missing_file_falls_back(self) -> None:
         p = load_persona("/tmp/nonexistent-persona-file-xyz.json")
-        self.assertEqual(p["handle"], "@example_builder")
+        self.assertEqual(p["handle"], "@operator")
         self.assertEqual(p["repeat_targets"], [])
 
     def test_load_persona_merges_valid_json(self) -> None:
@@ -65,7 +65,7 @@ class TestConfigAndPersona(unittest.TestCase):
             fp = Path(td) / "bad.json"
             fp.write_text("{not-json", encoding="utf-8")
             p = load_persona(fp)
-        self.assertEqual(p["handle"], "@example_builder")
+        self.assertEqual(p["handle"], "@operator")
 
     def test_config_from_env_overrides_ports_and_urls(self) -> None:
         env = {

@@ -1,184 +1,1198 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="obsidian">
+<html lang="en" data-theme="holo">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0b0c0e">
-  <title>Cavalier Workbench</title>
-  <link rel="icon" type="image/svg+xml" href="./icon.svg">
-  <link rel="manifest" href="./manifest.json">
-  <link rel="stylesheet" href="./css/tokens.css">
-  <link rel="stylesheet" href="./css/workbench.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05080F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Cavalier</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/jpeg" href="/cavalier-hero.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css?v=56">
+  <link rel="stylesheet" href="/styles.css?v=56">
+  <script>
+    /* v29 REQ-18: apply the saved cockpit theme + status-bar tint before first paint (zero theme flash).
+     * v40: Optical Holo is the new default preset, and the Optical Holo Stage HUD (desktop >= 1180px)
+     * is applied before first paint too, so the classic rail never flashes in. */
+    (function () {
+      try {
+        var t = localStorage.getItem("cavalier_theme");
+        var metas = { "holo": "#05080F", "nocturne-velvet": "#110C12", "obsidian-slate": "#0B0F15", "midnight-amber": "#120E0A" };
+        if (!Object.prototype.hasOwnProperty.call(metas, t)) t = "holo";
+        document.documentElement.setAttribute("data-theme", t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", metas[t]);
+        if (window.innerWidth >= 1180) document.documentElement.setAttribute("data-hud", "holo");
+      } catch (_) {}
+    })();
+  </script>
 </head>
 <body>
-  <div id="halt-banner" class="halt-banner" role="alert" hidden>
-    <div class="halt-banner-inner">
-      <span class="halt-dot" aria-hidden="true"></span>
-      <span id="halt-banner-text" class="halt-banner-text">HALT active. Outbound mutations and publishing are locked.</span>
-      <button id="btn-halt-release" class="btn btn-sm btn-danger-outline" type="button">Release HALT</button>
+  <!-- ATMOSPHERIC PIN LOCK HERO GATE -->
+  <div id="pin-gate" class="pin-gate" role="dialog" aria-modal="true" aria-label="Operator PIN Gate">
+    <div class="pin-aura" aria-hidden="true"></div>
+    <div class="pin-monolith">
+      <div class="pin-hero">
+        <div class="hero-crest-halo hero-crest-lg">
+          <img src="/cavalier-hero.jpg" alt="Cavalier Crest" class="hero-crest-img" width="152" height="152">
+        </div>
+        <h1 class="pin-title serif">Cavalier</h1>
+        <p class="pin-subtitle">Operator Flight Deck</p>
+      </div>
+
+      <div class="pin-display-bay">
+        <div class="pin-slots" id="pin-slots" aria-label="PIN digits">
+          <span class="pin-slot"></span>
+          <span class="pin-slot"></span>
+          <span class="pin-slot"></span>
+          <span class="pin-slot"></span>
+          <span class="pin-slot"></span>
+          <span class="pin-slot"></span>
+        </div>
+        <div class="pin-status mono" id="pin-status">Enter 6-digit PIN</div>
+      </div>
+
+      <div class="pin-keypad" id="pin-keypad">
+        <button type="button" class="pin-key" data-key="1">1</button>
+        <button type="button" class="pin-key" data-key="2">2</button>
+        <button type="button" class="pin-key" data-key="3">3</button>
+        <button type="button" class="pin-key" data-key="4">4</button>
+        <button type="button" class="pin-key" data-key="5">5</button>
+        <button type="button" class="pin-key" data-key="6">6</button>
+        <button type="button" class="pin-key" data-key="7">7</button>
+        <button type="button" class="pin-key" data-key="8">8</button>
+        <button type="button" class="pin-key" data-key="9">9</button>
+        <button type="button" class="pin-key pin-key-util" data-key="CLR">Clear</button>
+        <button type="button" class="pin-key" data-key="0">0</button>
+        <button type="button" class="pin-key pin-key-enter" data-key="ENT">Unlock</button>
+      </div>
+
+      <div class="pin-footer mono">
+        <span>Beacon TLS</span>
+        <span>0-9 / Enter</span>
+      </div>
     </div>
   </div>
 
-  <div id="app-shell" class="app-shell" hidden>
-    <header class="topbar" role="banner">
-      <div class="topbar-left">
-        <button id="btn-rail-toggle" class="icon-btn rail-toggle-desktop" type="button" title="Toggle navigation rail (B)" aria-label="Toggle navigation rail">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-        </button>
-        <div class="brand-lockup">
-          <img src="./icon.svg" alt="" class="brand-mark" width="22" height="22">
-          <span class="brand-name">Cavalier</span>
-        </div>
-        <button id="btn-model-pill" class="model-pill" type="button" title="Active model cartridge">
-          <span class="pip pip-neutral" id="model-pip"></span>
-          <span id="model-pill-label" class="truncate">Loading</span>
-        </button>
-      </div>
-
-      <div class="topbar-center">
-        <button id="btn-pacing-pill" class="pacing-pill" type="button" title="Shaker pacing and after-hours override">
-          <span class="pip pip-neutral" id="pacing-pip"></span>
-          <span id="pacing-label">Pacing</span>
-          <span id="pacing-delta" class="mono muted"></span>
-          <span id="pacing-override" class="chip chip-warn" hidden></span>
-        </button>
-      </div>
-
-      <div class="topbar-right">
-        <button id="btn-palette" class="topbar-btn" type="button" title="Command palette (Cmd/Ctrl+K)">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
-          <span class="hide-sm">Commands</span>
-          <kbd class="kbd hide-md">K</kbd>
-        </button>
-        <button id="btn-shortcuts" class="icon-btn hide-xs" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-          <span class="mono">?</span>
-        </button>
-        <button id="btn-approvals-toggle" class="topbar-btn" type="button" title="Approvals and Timeline drawer">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-          <span class="hide-sm">Approvals</span>
-          <span id="approvals-badge" class="count-badge" hidden>0</span>
-        </button>
-        <div class="theme-menu-wrap">
-          <button id="btn-theme" class="icon-btn" type="button" title="Switch theme" aria-label="Switch theme">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          </button>
-          <div id="theme-popover" class="popover-menu" hidden>
-            <button type="button" class="popover-item" data-theme-choice="obsidian">Obsidian Carbon</button>
-            <button type="button" class="popover-item" data-theme-choice="slate">Midnight Slate</button>
-            <button type="button" class="popover-item" data-theme-choice="graphite">Warm Graphite</button>
+  <!-- MAIN NOCTURNE VELVET & CHAMPAGNE HUD CHASSIS -->
+  <div id="mfd-shell" class="mfd-shell is-locked" data-state="IDLE">
+    <!-- SLIM INSTRUMENT TOP STRIP -->
+    <header class="top-annunciator" id="top-annunciator">
+      <div class="ann-left">
+        <div class="brand-cluster mobile-brand-cluster">
+          <div class="hero-crest-halo hero-crest-xs">
+            <img src="/cavalier-hero.jpg" alt="Cavalier" class="hero-crest-img" width="32" height="32">
           </div>
+          <span class="brand-name serif">Cavalier</span>
         </div>
-        <button id="btn-lock" class="icon-btn" type="button" title="Lock workbench" aria-label="Lock workbench">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="primary-state-pill" class="state-pill" title="Strict state precedence">
+          <span class="state-dot"></span>
+          <span id="primary-state-text">Connecting...</span>
+        </span>
+        <span id="cartridge-pill" class="cartridge-pill mono" title="Active model cartridge">Connecting...</span>
+      </div>
+
+      <!-- MISSION TICKER (inline in top strip, desktop >= 900px): live dot, latest real event, Timeline drawer -->
+      <div class="mission-ticker" id="mission-ticker">
+        <button type="button" id="ticker-main" class="ticker-main" aria-controls="timeline-drawer" aria-expanded="false" title="Open Mission Timeline (g t)">
+          <span class="ticker-dot" id="ticker-dot" data-mode="off" aria-hidden="true"></span>
+          <span class="ticker-mode mono" id="ticker-mode">SYNC</span>
+          <span class="ticker-text" id="ticker-text">Loading mission events...</span>
+          <span class="ticker-age mono" id="ticker-age"></span>
         </button>
-        <button id="btn-halt" class="halt-btn" type="button" title="Emergency HALT kill-switch">
-          <span>HALT</span>
+      </div>
+
+      <div class="ann-subsystems" id="desktop-subsystems" aria-label="Subsystem Telemetry"></div>
+
+      <div class="ann-controls">
+        <button type="button" id="btn-deck-overview" class="hw-btn deck-pill" aria-haspopup="dialog" aria-controls="deck-overview" aria-expanded="false" title="Deck Overview (g o)">
+          <span class="deck-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="deck-pill-label">Deck</span>
         </button>
+        <!-- v42 phone: live fleet pulse ring + model chip, opens Deck Overview (Deck holds Timeline too) -->
+        <button type="button" id="btn-mobile-pulse" class="mg-pulse mono" aria-haspopup="dialog" aria-controls="deck-overview" aria-expanded="false" title="Live fleet pulse: open Deck Overview">
+          <span class="mg-pulse-ring" aria-hidden="true">
+            <svg viewBox="0 0 36 36"><circle class="mg-pr-track" cx="18" cy="18" r="15"/><circle class="mg-pr-arc" id="mg-pulse-arc" cx="18" cy="18" r="15" pathLength="100" stroke-dasharray="0 100"/></svg>
+            <i class="mg-pr-dot" id="mg-pulse-dot" data-tone="off"></i>
+          </span>
+          <span class="mg-pulse-model" id="mg-pulse-model">Deck</span>
+        </button>
+        <button type="button" id="btn-approval-rail" class="hw-btn rail-pill" aria-expanded="false" aria-controls="approval-rail" title="Approval Rail (g a)">
+          <span class="tray-glyph" aria-hidden="true"></span>
+          <span class="rail-pill-label">Inbox / OK</span>
+          <span id="approval-rail-badge" class="rail-pill-badge mono hidden">0</span>
+        </button>
+        <button type="button" id="btn-halt" class="hw-btn hw-btn-halt" aria-pressed="false" title="Operator kill-switch">
+          <span class="halt-dot"></span>
+          <span id="btn-halt-label">Halt</span>
+        </button>
+        <button type="button" id="btn-lock" class="hw-btn hw-btn-lock" title="Lock Cavalier">Lock</button>
       </div>
     </header>
 
-    <div class="shell-body">
-      <nav id="left-rail" class="left-rail" aria-label="Workspaces">
-        <div class="rail-nav">
-          <button type="button" class="rail-item is-active" data-ws="engage">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-            <span class="rail-label">Engage</span>
-            <span id="rail-badge-engage" class="rail-badge" hidden>0</span>
-          </button>
-          <button type="button" class="rail-item" data-ws="studio">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-            <span class="rail-label">Studio</span>
-            <span id="rail-badge-studio" class="rail-badge" hidden>0</span>
-          </button>
-          <button type="button" class="rail-item" data-ws="agent">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9.5" cy="13.5" r="1.2"/><circle cx="14.5" cy="13.5" r="1.2"/></svg>
-            <span class="rail-label">Agent</span>
-          </button>
-          <button type="button" class="rail-item" data-ws="ops">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-            <span class="rail-label">Operations</span>
-          </button>
-        </div>
 
-        <div class="rail-footer">
-          <div class="operator-chip" id="rail-operator">
-            <span class="operator-avatar" id="rail-avatar">OP</span>
-            <div class="operator-meta">
-              <div id="rail-display-name" class="truncate">Operator</div>
-              <div id="rail-handle" class="muted mono truncate"></div>
+    <!-- v53: Mobile telemetry consolidated into top 44px bar and Deck bay -->
+
+    <!-- HALT ACTIVE BANNER -->
+    <div id="halt-banner" class="halt-banner hidden">
+      <span>HALT ENGAGED: All approvals and outbound staging are blocked.</span>
+      <button type="button" id="btn-halt-release" class="hw-btn hw-btn-sm">Release Halt</button>
+    </div>
+
+    <!-- BODY: LEFT LIVING HERO INSTRUMENT RAIL + HUD STAGE -->
+    <div class="mfd-body">
+      <aside class="identity-rail" id="identity-rail" aria-label="Cavalier Identity and Modes">
+        <!-- HERO CREST CARD: crest + 4-arc link telemetry ring, title, status pill, model badge -->
+        <div class="rail-hero" id="rail-hero">
+          <div class="rail-hero-glow" aria-hidden="true"></div>
+          <button type="button" id="btn-rail-compact" class="rail-compact-btn" aria-pressed="false" aria-label="Collapse rail (b)" title="Collapse rail (b)">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+          </button>
+          <div class="hero-ring-wrap">
+            <svg class="hero-telemetry-ring" viewBox="0 0 124 124" aria-hidden="true">
+              <circle class="ring-track" cx="62" cy="62" r="56" fill="none" stroke-width="2.5"/>
+              <path id="ring-arc-nod" class="ring-arc" d="M 62 6 A 56 56 0 0 1 116 48" fill="none" stroke-width="3" stroke-linecap="round"/>
+              <path id="ring-arc-diffuser" class="ring-arc" d="M 116 76 A 56 56 0 0 1 62 118" fill="none" stroke-width="3" stroke-linecap="round"/>
+              <path id="ring-arc-thaladex" class="ring-arc" d="M 52 117 A 56 56 0 0 1 7 72" fill="none" stroke-width="3" stroke-linecap="round"/>
+              <path id="ring-arc-streamline" class="ring-arc" d="M 8 48 A 56 56 0 0 1 52 7" fill="none" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <div class="hero-crest-halo hero-crest-md" id="rail-crest-halo">
+              <img src="/cavalier-hero.jpg" alt="Cavalier Crest" class="hero-crest-img" width="96" height="96">
             </div>
           </div>
-          <div class="sse-status" id="sse-status" title="Live event stream">
-            <span class="pip pip-neutral" id="sse-pip"></span>
-            <span class="rail-label muted" id="sse-label">Connecting</span>
+          <div class="rail-hero-copy">
+            <div class="rail-hero-title serif">Cavalier</div>
+            <div class="rail-hero-meta">
+              <span class="rail-status-pill mono" id="rail-status-pill" data-tone="idle">
+                <span class="rail-status-dot" aria-hidden="true"></span>
+                <span id="rail-phase-word">Connecting</span>
+              </span>
+              <span class="rail-model-badge mono" id="rail-cartridge-note" title="Active model">Probing</span>
+            </div>
+          </div>
+          <!-- v33 REQ-22: NUC heartbeat trace (real /api/fleet/vitals CPU samples only; hidden until the first one lands) -->
+          <button type="button" class="rail-heartbeat" id="rail-heartbeat" title="NUC host heartbeat: open Fleet" hidden>
+            <svg class="rhb-svg" viewBox="0 0 132 24" preserveAspectRatio="none" aria-hidden="true">
+              <path class="rhb-grid" d="M0 6.5H132M0 12.5H132M0 18.5H132"/>
+              <path class="rhb-fill" id="rhb-fill" d=""/>
+              <path class="rhb-trace" id="rhb-trace" d=""/>
+            </svg>
+            <span class="rhb-head" id="rhb-head" aria-hidden="true"></span>
+            <span class="rhb-meta mono"><span class="rhb-label">NUC</span><span class="rhb-val" id="rhb-val">--</span></span>
+          </button>
+        </div>
+
+        <!-- 4 PRIMARY NAV PILLS (keys 1-4) -->
+        <nav class="softkey-bezel" id="softkey-nav" aria-label="Primary navigation">
+          <button type="button" class="softkey is-active" data-page="chat" aria-label="Chat (1)" title="Chat (1)">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 20.5l1-4.4A8.5 8.5 0 1 1 20.5 12z"/><path d="M12 8.2v6.6M8.7 11.5h6.6"/></svg>
+              <span class="softkey-label">Chat</span>
+            </span>
+            <span class="softkey-tail"><kbd class="softkey-idx mono">1</kbd></span>
+          </button>
+          <button type="button" class="softkey" data-page="social" aria-label="Social (2)" title="Social (2)">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2"/></svg>
+              <span class="softkey-label">Social</span>
+            </span>
+            <span class="softkey-tail">
+              <span class="softkey-badge mono hidden" id="badge-social" title="Inbox + pending GitHub / Comms">0</span>
+              <kbd class="softkey-idx mono">2</kbd>
+            </span>
+          </button>
+          <button type="button" class="softkey" id="softkey-projects" data-page="apps" data-mobile-tab="projects" aria-label="Projects (3)" title="Projects and AGY (3)">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M8 4v16M3.5 9.5H8M3.5 14.5H8"/><path d="M11 9h6M11 12.5h4.5M11 16h5.5"/></svg>
+              <span class="softkey-label">Projects</span>
+            </span>
+            <span class="softkey-tail"><kbd class="softkey-idx mono">3</kbd></span>
+          </button>
+          <button type="button" class="softkey" data-page="system" aria-label="Fleet (4)" title="Fleet (4)">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M3 12h4.2l2-4 3.4 8 2-4H21"/></svg>
+              <span class="softkey-label">Fleet</span>
+            </span>
+            <span class="softkey-tail">
+              <span class="softkey-workers mono hidden" id="badge-fleet" title="Diffuser workers online">0/0</span>
+              <kbd class="softkey-idx mono">4</kbd>
+            </span>
+          </button>
+          <button type="button" class="softkey" id="softkey-deck-bay" data-page="apps" data-mobile-tab="deck-bay" aria-label="Deck: Apps and Memory (5)" title="Deck: Apps, Runs, and Memory (5)">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>
+              <span class="softkey-label">Deck</span>
+            </span>
+            <span class="softkey-tail"><kbd class="softkey-idx mono">5</kbd></span>
+          </button>
+        </nav>
+
+        <!-- PULSE CARD: X session, live sync, palette and shortcuts -->
+        <div class="rail-pulse-card" id="rail-pulse-card">
+          <button type="button" class="pulse-row" id="rail-x-pulse" title="X session: open Social">
+            <span class="pulse-dot" id="rail-x-dot" data-tone="off" aria-hidden="true"></span>
+            <span class="pulse-label">X</span>
+            <span class="pulse-val mono" id="rail-x-text">Checking</span>
+          </button>
+          <button type="button" class="pulse-row" id="rail-sync-pulse" aria-controls="timeline-drawer" title="Open Mission Timeline (g t)">
+            <span class="pulse-dot" id="rail-sync-dot" data-tone="off" aria-hidden="true"></span>
+            <span class="pulse-label">Stream</span>
+            <span class="pulse-val mono" id="probe-age">Sync --s</span>
+          </button>
+          <button type="button" class="pulse-row spatial-row" id="rail-spatial-toggle" role="switch" aria-checked="false" aria-label="Spatial Mode" data-mode="2d" title="Spatial Mode">
+            <span class="pulse-dot spatial-dot" aria-hidden="true"></span>
+            <span class="pulse-label">Spatial</span>
+            <span class="spatial-pill mono" aria-hidden="true"><span class="sp-opt sp-3d">3D</span><span class="sp-opt sp-2d">2D</span></span>
+          </button>
+          <button type="button" class="pulse-row spatial-row hud-row" id="rail-hud-toggle" role="switch" aria-checked="true" aria-label="HUD Mode: Optical Holo Stage" data-mode="holo" title="HUD Mode">
+            <span class="pulse-dot spatial-dot" aria-hidden="true"></span>
+            <span class="pulse-label">HUD</span>
+            <span class="spatial-pill mono" aria-hidden="true"><span class="sp-opt sp-3d">Holo</span><span class="sp-opt sp-2d">Classic</span></span>
+          </button>
+          <div class="pulse-row theme-row" id="rail-theme-row">
+            <span class="pulse-label">Theme</span>
+            <span class="theme-swatches" role="radiogroup" aria-label="Cockpit theme">
+              <button type="button" class="theme-swatch" role="radio" aria-checked="true" data-theme-id="holo" title="Theme: Optical Holo" aria-label="Optical Holo"></button>
+              <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="nocturne-velvet" title="Theme: Nocturne Velvet" aria-label="Nocturne Velvet"></button>
+              <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="obsidian-slate" title="Theme: Obsidian Slate" aria-label="Obsidian Slate"></button>
+              <button type="button" class="theme-swatch" role="radio" aria-checked="false" data-theme-id="midnight-amber" title="Theme: Midnight Amber" aria-label="Midnight Amber"></button>
+            </span>
+          </div>
+          <div class="pulse-keys">
+            <button type="button" id="btn-rail-palette" class="pulse-key mono" title="Command palette" aria-haspopup="dialog">
+              <span>Palette</span><kbd class="pulse-kbd" id="rail-palette-kbd">Cmd K</kbd>
+            </button>
+            <button type="button" id="btn-shortcut-hud" class="pulse-key mono" title="Keyboard shortcuts (?)" aria-haspopup="dialog">
+              <span>Keys</span><kbd class="pulse-kbd">?</kbd>
+            </button>
           </div>
         </div>
-      </nav>
 
-      <main id="workspace-root" class="workspace-root" role="main">
-        <section id="ws-engage" class="workspace is-active" data-ws-panel="engage" aria-label="Engage workspace"></section>
-        <section id="ws-studio" class="workspace" data-ws-panel="studio" aria-label="Studio workspace" hidden></section>
-        <section id="ws-agent" class="workspace" data-ws-panel="agent" aria-label="Agent workspace" hidden></section>
-        <section id="ws-ops" class="workspace" data-ws-panel="ops" aria-label="Operations workspace" hidden></section>
+        <div class="bezel-clock mono">
+          <span class="bezel-clock-label">UTC</span>
+          <span id="clock-utc">--:--:--Z</span>
+        </div>
+      </aside>
+
+      <main class="instrument-bay" id="instrument-bay">
+        <!-- SOCIAL > GITHUB / COMMS: APPROVAL DECK + LIVE NOD VERIFICATIONS -->
+        <section class="mfd-page" id="page-comms" data-page="comms">
+          <!-- SOCIAL FAMILY BAR: Comms lives inside Social (nav stays on Social) -->
+          <div class="family-bar social-family-bar" aria-label="Social sections">
+            <h2 class="hud-title serif family-title">Social</h2>
+            <div class="filter-strip family-tabs" id="comms-family-tabs">
+              <button type="button" class="filter-tab" data-social-jump="scout">Scout</button>
+              <button type="button" class="filter-tab" data-social-jump="studio">Studio</button>
+              <button type="button" class="filter-tab" data-social-jump="inbox">Inbox</button>
+              <button type="button" class="filter-tab" data-social-jump="queue">Shaker</button>
+              <button type="button" class="filter-tab" data-social-jump="shipped">Shipped</button>
+              <button type="button" class="filter-tab fam-comms-tab is-active" data-family-page="comms" aria-current="page"><span class="fam-long">GitHub / </span>Comms <span class="mono fam-comms-mirror">0</span></button>
+            </div>
+          </div>
+          <div id="nod-verifications-bar" class="nod-verify-bar hidden"></div>
+          <div class="split-bay split-comms" id="comms-split">
+            <div class="hud-column hud-list-col" id="comms-list-pane">
+              <div class="hud-head">
+                <div class="bay-bar-left">
+                  <h2 class="hud-title serif">Comms</h2>
+                  <button type="button" id="btn-clear-samples" class="hw-btn hw-btn-sm hidden" title="Remove onboarding sample items">Clear Samples</button>
+                </div>
+                <div class="filter-strip" id="comms-filters">
+                  <button type="button" class="filter-tab is-active" data-status="PENDING">Pending <span class="mono" id="cnt-pending">0</span></button>
+                  <button type="button" class="filter-tab" data-status="STAGED">Staged <span class="mono" id="cnt-staged">0</span></button>
+                  <button type="button" class="filter-tab" data-status="HELD">Held <span class="mono" id="cnt-held">0</span></button>
+                  <button type="button" class="filter-tab" data-status="ALL">All <span class="mono" id="cnt-all">0</span></button>
+                </div>
+              </div>
+              <div class="bay-scroll" id="comms-queue-list"></div>
+            </div>
+
+            <div class="hud-stage" id="comms-inspector-pane">
+              <div class="hud-head">
+                <div class="bay-bar-left">
+                  <button type="button" id="comms-mobile-back" class="hw-btn hw-btn-sm mobile-only"><span class="chev chev-left" aria-hidden="true"></span> Queue</button>
+                  <div>
+                    <div class="hud-stage-title serif" id="comms-insp-title">Select a signal</div>
+                    <div class="hud-stage-sub mono" id="comms-insp-meta"></div>
+                  </div>
+                </div>
+                <div id="comms-stage-status"></div>
+              </div>
+              <div class="bay-scroll hud-stage-body" id="comms-inspector-body">
+                <div class="empty-state">Select a signal on the left to review and approve Cavalier drafts.</div>
+              </div>
+              <div class="action-bezel" id="comms-action-bezel">
+                <button type="button" id="act-approve" class="action-key action-key-primary">Approve &amp; Stage</button>
+                <button type="button" id="act-edit" class="action-key">Save Edit</button>
+                <button type="button" id="act-hold" class="action-key">Hold</button>
+                <button type="button" id="act-dismiss" class="action-key action-key-muted">Dismiss</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: SOCIAL DESK (SCOUT, POST STUDIO, INBOX, SHAKER, SHIPPED) -->
+        <section class="mfd-page" id="page-social" data-page="social">
+          <div class="hud-stage social-shell" data-platform="x">
+            <!-- v53: SLIM 2-ROW SOCIAL HEADER (Row 1: Platform + Actions, Row 2: Subtabs) -->
+            <div class="social-header-bar">
+              <div class="hub-switch-bar" id="social-platform-switch" role="tablist" aria-label="Social platforms">
+                <button type="button" class="hub-seg is-active" data-hub-platform="x" role="tab" aria-selected="true">X <span class="hub-seg-count mono" id="hub-cnt-x">0</span></button>
+                <button type="button" class="hub-seg" data-hub-platform="github" role="tab" aria-selected="false">GitHub <span class="hub-seg-count mono hidden" id="hub-cnt-github"></span><span class="hidden" id="badge-comms">0</span></button>
+                <button type="button" class="hub-seg" data-hub-platform="hf" role="tab" aria-selected="false">HF <span class="hub-seg-count mono hidden" id="hub-cnt-hf"></span></button>
+                <button type="button" class="hub-seg" data-hub-platform="hunts" role="tab" aria-selected="false">Hunts <span class="hub-seg-count mono hidden" id="hub-cnt-hunts"></span></button>
+                <button type="button" class="hub-seg" data-hub-platform="metrics" role="tab" aria-selected="false">Metrics</button>
+              </div>
+              <div class="social-head-right">
+                <button type="button" id="btn-social-topics" class="hw-btn hw-btn-sm mg-topics-chip mono" aria-expanded="false" aria-controls="social-scout-bar" title="Scout niches and custom topic search">Topics</button>
+                <button type="button" id="btn-social-new-post" class="hw-btn hw-btn-primary hw-btn-sm">+ New Post</button>
+                <button type="button" id="btn-social-tools-toggle" class="hw-btn hw-btn-sm" aria-expanded="false" aria-controls="social-tools-drawer">Tools</button>
+              </div>
+            </div>
+
+            <div class="filter-strip social-subtabs" id="social-subtabs">
+              <button type="button" class="filter-tab is-active" data-social-tab="scout">Scout <span class="mono" id="social-cnt-scout">0</span></button>
+              <button type="button" class="filter-tab" data-social-tab="studio">Studio <span class="mono" id="social-cnt-studio">0</span></button>
+              <button type="button" class="filter-tab" data-social-tab="inbox">Inbox <span class="mono" id="social-cnt-inbox">0</span></button>
+              <button type="button" class="filter-tab" data-social-tab="queue">Shaker <span class="mono" id="social-cnt-queue">0</span></button>
+              <button type="button" class="filter-tab" data-social-tab="shipped">Shipped <span class="mono" id="social-cnt-shipped">0</span></button>
+              <button type="button" class="filter-tab" data-social-tab="playbook" title="Verified receipts, author skip list and reply log">Playbook <span class="mono" id="social-cnt-playbook">0</span></button>
+            </div>
+
+            <!-- COLLAPSIBLE TOOLS POPOVER/DRAWER (NL clock, Shaker, Auto-Scout, After-Hours, Niches) -->
+            <div id="social-tools-drawer" class="social-tools-drawer hidden">
+              <div class="social-meta-strip" aria-label="X status">
+                <span class="soc-chip" id="social-nl-pill"><span class="led-dot"></span><span class="soc-chip-text mono">NL --:--</span></span>
+                <span class="soc-chip" id="social-x-pill"><span class="led-dot"></span><span class="soc-chip-text mono" data-auto="1">@operator</span></span>
+                <button type="button" class="soc-chip soc-chip-btn" id="btn-social-shaker-toggle" title="Toggle Shaker dispatch">
+                  <span class="led-dot" id="social-shaker-dot"></span>
+                  <span class="soc-chip-text" id="social-shaker-label">Shaker</span>
+                </button>
+                <button type="button" class="soc-chip soc-chip-btn" id="social-autoscout-pill" title="Toggle Auto-Scout (gentle 42 to 88 min NL-hours sweeps)">
+                  <span class="led-dot" id="social-autoscout-dot"></span>
+                  <span class="soc-chip-text" id="social-autoscout-label">Auto-Scout</span>
+                </button>
+                <button type="button" class="soc-chip soc-chip-btn" id="btn-social-window-override" aria-pressed="false" title="After-Hours Override: temporarily bypass NL sleeping hours window">
+                  <span class="led-dot" id="social-override-dot"></span>
+                  <span class="soc-chip-text mono" id="social-override-label">After-Hours</span>
+                </button>
+              </div>
+              <div class="social-tools-row">
+                <button type="button" id="btn-social-check-x" class="hw-btn hw-btn-sm">Check X Login</button>
+                <button type="button" id="btn-social-pull-mentions" class="hw-btn hw-btn-sm">Pull @Mentions</button>
+                <button type="button" id="btn-social-sync-live" class="hw-btn hw-btn-sm" title="Sync live X posts to block duplicates">Sync Live X</button>
+                <button type="button" id="btn-social-niche-edit" class="hw-btn hw-btn-sm">Manage Niches</button>
+                <form id="social-fetch-url-form" class="social-url-form">
+                  <input type="url" id="social-fetch-url-input" class="mfd-input mono" placeholder="Paste https://x.com/.../status/... to pull thread replies">
+                  <button type="submit" class="hw-btn hw-btn-sm" id="btn-social-fetch-url">Pull Replies</button>
+                </form>
+              </div>
+              <div id="social-niche-editor" class="hidden" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--hairline-soft)">
+                <div class="hud-section-label mono" style="margin-bottom:6px">X Scout Niches (1 gentle burst per click, NL waking hours only)</div>
+                <div id="social-niche-manage-list" class="social-niche-manage-list"></div>
+                <form id="social-niche-add-form" class="form-row-2" style="margin-top:8px">
+                  <input type="text" id="niche-add-label" class="mfd-input" placeholder="Niche name (e.g. Intel NPU)">
+                  <div style="display:flex;gap:6px">
+                    <input type="text" id="niche-add-query" class="mfd-input mono" style="flex:1" placeholder="X search query">
+                    <button type="submit" class="hw-btn hw-btn-primary hw-btn-sm">Add</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- SLIM 1-LINE NICHE BAR (ONLY VISIBLE ON SCOUT) -->
+            <div id="social-scout-bar" class="social-scout-bar hidden">
+              <div class="social-niche-chips" id="social-niche-chips"></div>
+              <form id="social-scout-custom-form" class="social-scout-form">
+                <input type="text" id="social-scout-query-input" class="mfd-input mono" placeholder="Scout custom X topic...">
+                <button type="submit" class="hw-btn hw-btn-sm" id="btn-social-scout-run">Scout</button>
+              </form>
+            </div>
+
+            <!-- MAIN SPLIT WRITING DESK (SCOUT / STUDIO / INBOX) -->
+            <div id="social-pane-desk" class="social-desk">
+              <div class="social-list-col bay-scroll" id="social-list-col"></div>
+              <div class="social-workbench-col" id="social-workbench"></div>
+            </div>
+
+            <!-- SHAKER QUEUE -->
+            <div id="social-pane-queue" class="social-queue-pane bay-scroll hidden">
+              <div class="social-queue-head">
+                <div class="mono muted" style="font-size:11.5px">Single-hop human typing. Non-uniform randomized deltas (2 to 9 min), strictly inside Newfoundland active hours.</div>
+                <button type="button" id="btn-social-reshake" class="hw-btn hw-btn-sm">Reshake Timers</button>
+              </div>
+              <div id="social-queue-list" class="social-queue-list"></div>
+            </div>
+
+            <!-- SHIPPED -->
+            <div id="social-pane-shipped" class="social-queue-pane bay-scroll hidden">
+              <div id="social-shipped-list" class="social-queue-list"></div>
+            </div>
+
+            <!-- v45: X PLAYBOOK, GITHUB, HUGGING FACE, AND HUNTS PANES (rendered by /js/social-hub.js) -->
+            <div id="social-pane-playbook" class="social-hub-pane bay-scroll hidden"></div>
+            <div id="social-pane-github" class="social-hub-pane social-hub-gh hidden"></div>
+            <div id="social-pane-hf" class="social-hub-pane bay-scroll hidden"></div>
+            <div id="social-pane-hunts" class="social-hub-pane bay-scroll hidden"></div>
+            <div id="social-pane-metrics" class="social-hub-pane bay-scroll hidden"></div>
+          </div>
+        </section>
+
+        <!-- APPS > RUNS (DISPATCH, NOD SCHEDULES, NOD TASKS) -->
+        <section class="mfd-page" id="page-dispatch" data-page="dispatch">
+          <div class="apps-family-bar" role="tablist" aria-label="Apps sections">
+            <button type="button" class="apps-seg" data-family-page="apps" role="tab" aria-selected="false">Connected</button>
+            <button type="button" class="apps-seg is-active" data-family-page="dispatch" role="tab" aria-selected="true">Runs <span class="apps-seg-badge mono hidden" id="badge-dispatch">0</span></button>
+            <button type="button" class="apps-seg" data-family-page="memory" role="tab" aria-selected="false">Memory</button>
+          </div>
+          <div class="submode-bar" id="runs-submodes">
+            <button type="button" class="submode-pill is-active" data-runs-tab="compose">Compose &amp; Stage</button>
+            <button type="button" class="submode-pill" data-runs-tab="schedules">Nod Schedules <span class="mono" id="cnt-schedules">0</span></button>
+            <button type="button" class="submode-pill" data-runs-tab="tasks">Active Tasks <span class="mono" id="cnt-tasks">0</span></button>
+          </div>
+
+          <!-- Submode A: Compose & Stage -->
+          <div class="split-bay split-dispatch runs-panel is-active" data-runs-panel="compose">
+            <div class="hud-stage">
+              <div class="hud-head">
+                <div>
+                  <h2 class="hud-title serif">Dispatch</h2>
+                  <div class="hud-stage-sub mono">8B Dry-Run Staging</div>
+                </div>
+                <span id="disp-preflight-badge" class="status-dot-pill">Ready</span>
+              </div>
+              <div class="bay-scroll hud-stage-body">
+                <div class="annunciator-lights" id="disp-preflight-lights"></div>
+                <div class="ai-assist-bar">
+                  <input type="text" id="disp-ai-prompt" class="mfd-input" placeholder="Ask Cavalier (8B) to draft a post...">
+                  <button type="button" id="btn-ai-draft" class="hw-btn hw-btn-champagne">Draft</button>
+                </div>
+                <div id="disp-ai-meta" class="inline-telemetry mono hidden"></div>
+
+                <div class="field-group">
+                  <div class="field-label-row">
+                    <div class="chip-controls">
+                      <select id="disp-platform" class="chip-select">
+                        <option value="x">X Post</option>
+                        <option value="github">GitHub</option>
+                        <option value="youtube">YouTube</option>
+                      </select>
+                      <select id="disp-context" class="chip-select">
+                        <option value="general">General</option>
+                        <option value="win">Win / Launch</option>
+                        <option value="bug">Bug / Gag</option>
+                      </select>
+                      <input type="text" id="disp-target" class="chip-input mono" value="@operator" data-auto="1" placeholder="Target">
+                    </div>
+                    <span id="disp-char-readout" class="mono muted">0 / 280</span>
+                  </div>
+                  <textarea id="disp-body" class="mfd-textarea mfd-textarea-hero" rows="5" placeholder="Compose your post or reply..."></textarea>
+                </div>
+
+                <div class="form-row-2">
+                  <input type="text" id="disp-attachments" class="mfd-input mono" placeholder="Media path (e.g. charts/diffuser-16x9.png)">
+                  <select id="disp-aspect" class="mfd-select">
+                    <option value="16:9">16:9 (X standard)</option>
+                    <option value="4:3">4:3</option>
+                    <option value="1:1">1:1</option>
+                    <option value="9:16">9:16</option>
+                  </select>
+                </div>
+
+                <details class="hud-drawer">
+                  <summary class="hud-drawer-sum mono">Preflight Details</summary>
+                  <div id="disp-preflight-list" class="preflight-grid"></div>
+                </details>
+              </div>
+              <div class="action-bezel">
+                <button type="button" id="btn-stage-dispatch" class="action-key action-key-primary">Stage Dispatch</button>
+                <button type="button" id="btn-clear-dispatch" class="action-key action-key-muted">Clear</button>
+              </div>
+            </div>
+
+            <div class="hud-column">
+              <div class="hud-head">
+                <h2 class="hud-title serif">Staged</h2>
+                <span class="bay-meta mono" id="dispatch-count-meta">0</span>
+              </div>
+              <div class="bay-scroll pad-tight" id="dispatch-queue-list"></div>
+            </div>
+          </div>
+
+          <!-- Submode B: Nod Schedules -->
+          <div class="hud-stage runs-panel" data-runs-panel="schedules">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Nod Schedules</h2>
+                <div class="hud-stage-sub mono">Recurring jobs executed by Nod on NUC</div>
+              </div>
+              <button type="button" id="btn-sched-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <form id="sched-create-form" class="hud-inline-card">
+                <div class="hud-section-label mono">New Recurring Schedule</div>
+                <div class="form-row-2">
+                  <input type="text" id="sched-title" class="mfd-input" placeholder="Title (e.g. GitHub & X Mention Sweep)" required>
+                  <div class="chip-controls">
+                    <input type="text" id="sched-cron" class="mfd-input mono" value="*/15 * * * *" placeholder="Cron expression" required>
+                  </div>
+                </div>
+                <div class="preset-row">
+                  <button type="button" class="hw-btn hw-btn-sm" data-cron="*/15 * * * *">Every 15m</button>
+                  <button type="button" class="hw-btn hw-btn-sm" data-cron="0 * * * *">Hourly</button>
+                  <button type="button" class="hw-btn hw-btn-sm" data-cron="0 9 * * *">Daily 9am</button>
+                  <button type="button" class="hw-btn hw-btn-sm" data-cron="0 18 * * 5">Fridays 6pm</button>
+                </div>
+                <div class="ai-assist-bar">
+                  <input type="text" id="sched-prompt" class="mfd-input" placeholder="What should Cavalier check or draft on each run?" required>
+                  <button type="submit" class="hw-btn hw-btn-primary">Create</button>
+                </div>
+              </form>
+              <div class="hud-section-label mono">Active Schedules</div>
+              <div class="mem-fact-grid" id="nod-schedules-list"></div>
+              <div class="hud-section-label mono">Recent Runs</div>
+              <div class="mem-fact-grid" id="nod-runs-list"></div>
+            </div>
+          </div>
+
+          <!-- Submode C: Nod Tasks -->
+          <div class="hud-stage runs-panel" data-runs-panel="tasks">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Nod Background Tasks</h2>
+                <div class="hud-stage-sub mono">Live multi-step work tracked by Nod</div>
+              </div>
+              <button type="button" id="btn-tasks-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <div class="mem-fact-grid" id="nod-tasks-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 1: FULL-CANVAS DIRECT OPERATOR CHAT + LIVE THINKING BALLOONS -->
+        <section class="mfd-page is-active" id="page-chat" data-page="chat">
+          <div class="chat-dock-split" id="chat-dock-split">
+          <div class="hud-stage chat-full-stage" id="chat-stage">
+            <div class="holo-wing-crest" id="holo-wing-crest" data-tone="idle" aria-hidden="true">
+              <div class="hwc-ring">
+                <svg class="hwc-svg" viewBox="0 0 120 120"><circle class="hwc-r1" cx="60" cy="60" r="56"/><circle class="hwc-r2" cx="60" cy="60" r="50"/><path class="hwc-arc" d="M60 4 A56 56 0 0 1 112 40"/><path class="hwc-arc2" d="M8 80 A56 56 0 0 0 40 113"/></svg>
+                <img src="/cavalier-hero.jpg" alt="" class="hwc-img" width="66" height="66">
+              </div>
+              <div class="hwc-title">Cavalier</div>
+              <div class="hwc-sub mono">Neural core · <span id="holo-crest-state">Connecting</span></div>
+            </div>
+            <div class="hud-head chat-head-bar">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                <h2 class="hud-title serif">Cavalier</h2>
+                <span class="pill mono" id="chat-route-meta" style="font-size:10.5px">Connecting...</span>
+              </div>
+              <div class="ann-controls">
+                <button type="button" id="btn-chat-dock" class="hw-btn hw-btn-sm dock-only dock-toggle" aria-pressed="false" aria-controls="studio-dock" title="Dock the Studio workbench beside Chat (1280px and wider)">
+                  <span class="dock-glyph" aria-hidden="true"></span>
+                  <span class="dock-btn-label">Dock Studio</span>
+                </button>
+                <button type="button" id="chat-gpu-ring" class="mg-gpu-ring" hidden title="Live GPU: open Fleet" aria-label="Live GPU load: open Fleet">
+                  <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="mg-gr-track" cx="22" cy="22" r="19"/><circle class="mg-gr-arc" id="mg-gr-arc" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="0 100"/></svg>
+                  <span class="mg-gr-num mono" id="mg-gr-num">--</span>
+                  <span class="mg-gr-unit mono" id="mg-gr-unit">GPU</span>
+                </button>
+                <button type="button" id="btn-holo-expand-chat" class="hw-btn hw-btn-sm holo-layout-btn" data-holo-layout-toggle="chat" aria-pressed="false" title="Expand Chat and tuck 3D Holo (Alt+1)">Expand</button>
+                <button type="button" id="btn-chat-stop" class="hw-btn hw-btn-sm chat-ctl" title="Stop active Nod turn">Stop</button>
+                <button type="button" id="btn-chat-reset" class="hw-btn hw-btn-sm chat-ctl" title="Start fresh Nod thread">New</button>
+                <details class="hud-popover-details">
+                  <summary class="hw-btn hw-btn-sm chat-ctl" title="Link and route info">Info</summary>
+                  <div class="hud-popover-panel" id="chat-telemetry-pane"></div>
+                </details>
+              </div>
+            </div>
+            <!-- v33 REQ-22: reasoning progress bar, lit only while a real Nod turn is in flight (chatBusy) -->
+            <div class="chat-reason-bar" id="chat-reason-bar" aria-hidden="true"><span class="crb-fill" id="crb-fill"></span></div>
+            <div id="chat-debrief" class="debrief-strip hidden" role="region" aria-label="Daily Debrief">
+              <div class="debrief-head">
+                <span class="led-dot is-brass" aria-hidden="true"></span>
+                <span class="debrief-title serif">Daily Debrief</span>
+                <span class="debrief-date mono" id="debrief-date"></span>
+              </div>
+              <div class="debrief-stats">
+                <div class="debrief-stat"><span class="debrief-k mono">24h Shipped</span><span class="debrief-v mono" id="debrief-shipped">--</span></div>
+                <div class="debrief-stat"><span class="debrief-k mono">Waiting for OK</span><span class="debrief-v mono" id="debrief-waiting">--</span><span class="debrief-note mono" id="debrief-waiting-note"></span></div>
+                <div class="debrief-stat"><span class="debrief-k mono">Fleet Pulse</span><span class="debrief-v mono" id="debrief-fleet">--</span><span class="debrief-note mono" id="debrief-fleet-note"></span></div>
+              </div>
+              <div class="debrief-actions">
+                <button type="button" id="btn-debrief-brief" class="hw-btn hw-btn-sm hw-btn-champagne">Brief Me</button>
+                <button type="button" id="btn-debrief-dismiss" class="hw-btn hw-btn-sm">Dismiss</button>
+              </div>
+            </div>
+            <div class="chat-log-wrap">
+              <div class="bay-scroll chat-log" id="chat-log"></div>
+              <button type="button" id="btn-chat-latest" class="chat-latest-btn mono hidden" title="Jump to the latest message">Jump to latest <span class="chev chev-down" aria-hidden="true"></span></button>
+            </div>
+            <button type="button" id="mg-live-card" class="mg-live-card" data-live="0" title="NUC host load: open Fleet" hidden>
+              <span class="mg-live-trace" id="mg-live-trace" aria-hidden="true"></span>
+              <span class="mg-live-meta mono" id="mg-live-meta"></span>
+            </button>
+            <div id="chat-wait-row" class="chat-wait-row hidden"></div>
+            <div id="chat-context-banner" class="chat-context-banner hidden">
+              <div class="chat-ctx-info mono">
+                <span class="led-dot is-brass"></span>
+                <span id="chat-ctx-label">Discussing thread</span>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <button type="button" id="btn-chat-back-social" class="hw-btn hw-btn-sm">View in Social</button>
+                <button type="button" id="btn-chat-ctx-clear" class="hw-btn hw-btn-sm" title="Clear attached thread context">Clear</button>
+              </div>
+            </div>
+            <div id="chat-starters-row" class="chat-starters chat-starters-compact hidden" aria-label="Quick asks"></div>
+            <form id="chat-form" class="chat-composer">
+              <button type="button" id="btn-chat-asks" class="mg-asks-chip mono" aria-expanded="false" aria-controls="chat-starters-row" title="Quick asks">Asks</button>
+              <textarea id="chat-input" class="mfd-textarea chat-input" rows="1" placeholder="Message Cavalier..."></textarea>
+              <button type="submit" id="btn-chat-send" class="hw-btn hw-btn-primary">Send</button>
+            </form>
+          </div>
+          <!-- DOCKED STUDIO WORKBENCH (>= 1280px, Save and Proof only) -->
+          <aside class="hud-stage studio-dock" id="studio-dock" aria-label="Docked Studio draft"></aside>
+          </div>
+        </section>
+
+        <!-- APPS > MEMORY (THALADEX + NOD SKILLS) -->
+        <section class="mfd-page" id="page-memory" data-page="memory">
+          <div class="apps-family-bar" role="tablist" aria-label="Apps sections">
+            <button type="button" class="apps-seg" data-family-page="apps" role="tab" aria-selected="false">Connected</button>
+            <button type="button" class="apps-seg" data-family-page="dispatch" role="tab" aria-selected="false">Runs <span class="apps-seg-badge mono hidden fam-dispatch-mirror">0</span></button>
+            <button type="button" class="apps-seg is-active" data-family-page="memory" role="tab" aria-selected="true">Memory</button>
+          </div>
+          <div class="hud-stage memory-hud-stage">
+            <div class="hud-head memory-head">
+              <div>
+                <h2 class="hud-title serif">Memory</h2>
+                <div class="hud-stage-sub mono" id="mem-blocks-meta">Thaladex · cavalier</div>
+              </div>
+              <div class="fleet-view-seg mem-view-seg" role="tablist" aria-label="Memory view">
+                <button type="button" class="fleet-seg mono" data-mem-view="3d" role="tab" aria-selected="false">3D Constellation</button>
+                <button type="button" class="fleet-seg mono is-active" data-mem-view="2d" role="tab" aria-selected="true">2D Cards</button>
+              </div>
+              <form id="memory-search-form" class="memory-search-form">
+                <input type="text" id="memory-search-input" class="mfd-input" placeholder="Recall from Cavalier memory...">
+                <button type="submit" class="hw-btn hw-btn-champagne">Recall</button>
+                <button type="button" id="memory-search-clear" class="hw-btn">Clear</button>
+              </form>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <!-- Live Teach Cavalier Bar -->
+              <form id="memory-teach-form" class="ai-assist-bar">
+                <input type="text" id="memory-teach-input" class="mfd-input" placeholder="Teach Cavalier a new fact, preference, or standing rule (saved live to Thaladex)...">
+                <button type="submit" id="btn-memory-teach" class="hw-btn hw-btn-primary">Teach</button>
+              </form>
+
+              <!-- v23 REQ-12: B3 3D Thaladex memory constellation + bi-temporal explorer -->
+              <div class="mem-3d-stage" id="mem-3d-stage" hidden>
+                <div class="mem-3d-view" id="mem-3d-wrap">
+                  <div class="mem-3d-labels" id="mem-3d-labels"></div>
+                  <div class="fleet-topo-hud">
+                    <div class="fleet-topo-legend mono" role="group" aria-label="Spotlight memory by category">
+                      <button type="button" class="lg-pill" data-mem-cat="block" aria-pressed="false" title="Spotlight memory blocks"><i class="lg lg-block"></i>Block</button>
+                      <button type="button" class="lg-pill" data-mem-cat="episode" aria-pressed="false" title="Spotlight episodes"><i class="lg lg-episode"></i>Episode</button>
+                      <button type="button" class="lg-pill" data-mem-cat="fact" aria-pressed="false" title="Spotlight facts still active at the scrubbed time"><i class="lg lg-idle"></i>Active fact</button>
+                      <button type="button" class="lg-pill" data-mem-cat="superseded" aria-pressed="false" title="Spotlight facts superseded at the scrubbed time"><i class="lg lg-superseded"></i>Superseded</button>
+                    </div>
+                    <span class="mem-spot-badge" id="mem-spot-badge" role="status" aria-live="polite" hidden></span>
+                    <span class="mem-3d-count mono" id="mem-3d-count"></span>
+                  </div>
+                  <div class="mem-3d-loading mono" id="mem-3d-loading">Charting Cavalier memory...</div>
+                  <div class="mem-3d-empty hidden" id="mem-3d-empty"></div>
+                  <div class="mem-3d-tools" role="group" aria-label="Memory camera">
+                    <div class="fleet-cam-presets mem-orbit-capsule">
+                      <button type="button" class="fleet-cam-pill fleet-tour-pill mem-orbit-pill mono" id="btn-mem-autoorbit" aria-pressed="false" title="Slow cinematic orbit of the memory constellation. Drag, zoom, a node click or Reset View hands the camera back."><span class="tour-led" aria-hidden="true"></span>Auto-Orbit</button>
+                    </div>
+                    <button type="button" class="hw-btn hw-btn-sm mem-3d-reset" id="btn-mem-reset-view">Reset View</button>
+                  </div>
+                  <div class="mem-timeline" id="mem-timeline">
+                    <button type="button" class="mem-live-chip mono is-active" id="btn-mem-live" aria-pressed="true">Live (All)</button>
+                    <input type="range" class="mem-scrub" id="mem-scrub" min="0" max="1000" step="1" value="1000" aria-label="Memory timeline: show facts valid as of this moment">
+                    <span class="mem-scrub-readout mono" id="mem-scrub-readout">Live</span>
+                  </div>
+                </div>
+                <aside class="mem-inspector" id="mem-inspector" aria-live="polite"></aside>
+              </div>
+
+              <div id="mem-2d-block">
+                <div class="hud-section-label">Core Directives</div>
+                <div class="mem-card-grid" id="mem-blocks-list"></div>
+
+                <div class="hud-section-row">
+                  <span class="hud-section-label mono" id="mem-right-title">Active Knowledge</span>
+                  <span class="bay-meta mono" id="mem-right-meta">0 records</span>
+                </div>
+                <div class="mem-fact-grid" id="mem-right-list"></div>
+              </div>
+
+              <div class="hud-section-row">
+                <span class="hud-section-label mono">Nod Learned Skills &amp; Notes</span>
+                <span class="bay-meta mono" id="nod-mem-meta">0 skills</span>
+              </div>
+              <div class="mem-fact-grid" id="nod-mem-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: NATIVE NOD APPS, MCP SERVERS, ENCRYPTED VAULT & TRUST -->
+        <section class="mfd-page" id="page-apps" data-page="apps">
+          <div class="apps-family-bar" role="tablist" aria-label="Apps sections">
+            <button type="button" class="apps-seg is-active" data-family-page="apps" role="tab" aria-selected="true">Connected</button>
+            <button type="button" class="apps-seg" data-family-page="dispatch" role="tab" aria-selected="false">Runs <span class="apps-seg-badge mono hidden fam-dispatch-mirror">0</span></button>
+            <button type="button" class="apps-seg" data-family-page="memory" role="tab" aria-selected="false">Memory</button>
+          </div>
+          <div class="submode-bar" id="apps-submodes">
+            <button type="button" class="submode-pill is-active" data-apps-tab="integrations">Apps &amp; MCP</button>
+            <button type="button" class="submode-pill" data-apps-tab="projects">Projects</button>
+            <button type="button" class="submode-pill" data-apps-tab="updates">Updates</button>
+            <button type="button" class="submode-pill" data-apps-tab="vault">Encrypted Vault <span class="mono" id="cnt-vault">0</span></button>
+            <button type="button" class="submode-pill" data-apps-tab="trust">Trust &amp; Guardrails</button>
+          </div>
+
+          <!-- Apps & MCP Panel -->
+          <div class="hud-stage apps-panel is-active" data-apps-panel="integrations">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Apps &amp; MCP Connections</h2>
+                <div class="hud-stage-sub mono" id="apps-sub-meta">Nod integrations, MCP tools &amp; channels</div>
+              </div>
+              <button type="button" id="btn-apps-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <section class="fabric-strip" id="core-fabric-strip" aria-label="Core fabric live health">
+                <div class="fabric-strip-head">
+                  <span class="hud-section-label">Core Fabric</span>
+                  <span class="fabric-strip-meta mono" id="core-fabric-meta">Waiting for live status...</span>
+                </div>
+                <div class="fabric-grid" id="core-fabric-grid"></div>
+              </section>
+              <div class="deck-section" id="gh-deck">
+                <div class="deck-head">
+                  <div class="hud-section-label">GitHub <span class="deck-owner mono">Account</span></div>
+                  <div class="deck-controls">
+                    <button type="button" id="btn-gh-manage-social" class="hub-btn">Manage in Social</button>
+                    <div class="deck-filter" role="group" aria-label="Repository visibility filter">
+                      <button type="button" class="submode-pill is-active" data-gh-filter="all">All</button>
+                      <button type="button" class="submode-pill" data-gh-filter="PUBLIC">Public</button>
+                      <button type="button" class="submode-pill" data-gh-filter="PRIVATE">Private</button>
+                    </div>
+                    <button type="button" id="btn-gh-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+                  </div>
+                </div>
+                <div class="deck-meta mono" id="gh-deck-meta">Loading repositories...</div>
+                <div class="deck-grid" id="gh-repo-grid"></div>
+              </div>
+
+              <div class="deck-section" id="n8n-deck">
+                <div class="deck-head">
+                  <div class="hud-section-label">n8n Workflows <span class="deck-chip mono" id="n8n-chip">--</span></div>
+                  <div class="deck-controls">
+                    <button type="button" id="btn-n8n-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+                    <button type="button" id="btn-n8n-open" class="hw-btn hw-btn-sm hw-btn-champagne">Open n8n</button>
+                  </div>
+                </div>
+                <div class="deck-meta mono" id="n8n-deck-meta">Loading workflows...</div>
+                <div class="deck-grid" id="n8n-wf-grid"></div>
+              </div>
+
+              <div class="hud-section-label mono">Connected MCP Servers</div>
+              <div class="link-matrix-grid" id="nod-mcp-list"></div>
+
+              <form id="mcp-add-form" class="hud-inline-card">
+                <div class="hud-section-label mono">Register New MCP Server in Nod</div>
+                <div class="form-row-3-compact">
+                  <input type="text" id="mcp-name" class="mfd-input" placeholder="Name (e.g. GitHub MCP)" required>
+                  <input type="text" id="mcp-url" class="mfd-input mono" placeholder="https://... or http://localhost:.../mcp" required>
+                  <select id="mcp-auth" class="mfd-select">
+                    <option value="bearer">Bearer Token</option>
+                    <option value="oauth">OAuth</option>
+                    <option value="x-api-key">API Key</option>
+                  </select>
+                  <button type="submit" class="hw-btn hw-btn-champagne">Add MCP</button>
+                </div>
+              </form>
+
+              <div class="hud-section-label mono">Messaging Channels</div>
+              <div class="cloud-lanes-row" id="nod-channels-list"></div>
+
+              <div class="hud-section-label mono">Nod App Catalog</div>
+              <div class="mem-fact-grid" id="nod-apps-grid"></div>
+            </div>
+          </div>
+
+          <!-- Projects: Streamline priority board -->
+          <div class="hud-stage apps-panel" data-apps-panel="projects">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Projects &amp; AGY</h2>
+                <div class="hud-stage-sub mono" id="projects-meta">Streamline lanes and today's focus</div>
+              </div>
+              <button type="button" id="btn-projects-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            </div>
+            <div class="bay-scroll hud-stage-body" id="projects-board-wrap">
+              <div id="arena-quick-card" class="arena-quick-card"></div>
+              <div id="projects-board">
+                <div class="mono muted">Loading the priority board...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Updates: Tier 1 CLIs, Tier 2 check-only, hygiene -->
+          <div class="hud-stage apps-panel" data-apps-panel="updates">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Updates</h2>
+                <div class="hud-stage-sub mono" id="updates-meta">Safe CLI upgrades and check-only services</div>
+              </div>
+              <button type="button" id="btn-updates-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            </div>
+            <div class="bay-scroll hud-stage-body" id="updates-board">
+              <div class="mono muted">Loading the update watch...</div>
+            </div>
+          </div>
+
+          <!-- Encrypted Vault Panel -->
+          <div class="hud-stage apps-panel" data-apps-panel="vault">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Nod Encrypted Vault</h2>
+                <div class="hud-stage-sub mono">Secrets are encrypted inside Nod and never echoed back to the UI</div>
+              </div>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <form id="vault-add-form" class="hud-inline-card">
+                <div class="hud-section-label mono">Store Encrypted Login</div>
+                <div class="form-row-2">
+                  <input type="text" id="vault-label" class="mfd-input" placeholder="Label (e.g. GitHub Account)" required>
+                  <input type="text" id="vault-origin" class="mfd-input mono" placeholder="Origin (e.g. https://github.com)" required>
+                </div>
+                <div class="form-row-2">
+                  <input type="text" id="vault-user" class="mfd-input" placeholder="Username / Email" required>
+                  <input type="password" id="vault-pass" class="mfd-input" placeholder="Password / Secret" required>
+                </div>
+                <div>
+                  <button type="submit" class="hw-btn hw-btn-primary">Save to Encrypted Vault</button>
+                </div>
+              </form>
+
+              <div class="hud-section-label mono">Stored Entries (Metadata Only)</div>
+              <div class="mem-fact-grid" id="nod-vault-list"></div>
+            </div>
+          </div>
+
+          <!-- Trust & Guardrails Panel -->
+          <div class="hud-stage apps-panel" data-apps-panel="trust">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Trust &amp; Guardrails</h2>
+                <div class="hud-stage-sub mono">Nod autonomy controls, quiet hours &amp; spend ledger</div>
+              </div>
+            </div>
+            <div class="bay-scroll hud-stage-body">
+              <div class="mcp-diet-pill mono" id="mcp-diet-pill">MCP Context Diet: checking</div>
+              <div class="link-matrix-grid" id="nod-trust-dials"></div>
+
+              <form id="prefs-form" class="hud-inline-card">
+                <div class="hud-section-label mono">Autonomy &amp; Quiet Hours</div>
+                <div class="toggle-grid">
+                  <label class="hud-toggle">
+                    <input type="checkbox" id="pref-proactive-paused">
+                    <span>Pause Proactive Background Actions</span>
+                  </label>
+                  <label class="hud-toggle">
+                    <input type="checkbox" id="pref-quiet-hours">
+                    <span>Quiet Hours Active</span>
+                  </label>
+                </div>
+                <div class="form-row-2">
+                  <input type="text" id="pref-quiet-start" class="mfd-input mono" placeholder="Quiet start (22:00)">
+                  <input type="text" id="pref-quiet-end" class="mfd-input mono" placeholder="Quiet end (08:00)">
+                </div>
+                <div class="field-group">
+                  <label class="field-label" for="pref-rules">Standing Nod Operator Rules</label>
+                  <textarea id="pref-rules" class="mfd-textarea" rows="3" placeholder="Standing instructions enforced across all Nod turns..."></textarea>
+                </div>
+                <div>
+                  <button type="submit" class="hw-btn hw-btn-primary">Save Preferences</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: TRUE FLIGHT-DECK FLEET INSTRUMENTS -->
+        <section class="mfd-page" id="page-system" data-page="system">
+          <div class="hud-stage fleet-hud-stage">
+            <div class="hud-head">
+              <div>
+                <h2 class="hud-title serif">Fleet</h2>
+                <div class="hud-stage-sub" id="fleet-summary-sub">Live GPUs, cloud lanes, and jobs</div>
+              </div>
+              <div class="ann-controls">
+                <div class="fleet-view-seg" role="tablist" aria-label="Fleet view">
+                  <button type="button" class="fleet-seg mono" data-fleet-view="3d" role="tab" aria-selected="false">3D Map</button>
+                  <button type="button" class="fleet-seg mono is-active" data-fleet-view="2d" role="tab" aria-selected="true">2D Bars</button>
+                </div>
+                <span class="pill mono" title="Docker is not installed on NUC; core Nod + MCP + Diffuser run natively">Native NUC Mode</span>
+                <button type="button" id="btn-sys-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+                <button type="button" id="btn-fleet-snapshot" class="hw-btn hw-btn-sm fleet-snapshot-btn" title="Copy a sanitized plain-text Fleet snapshot to the clipboard" aria-live="polite">Copy Snapshot</button>
+              </div>
+            </div>
+            <div class="bay-scroll hud-stage-body" id="fleet-instruments-root">
+              <div id="sys-workers-list"></div>
+              <div id="sys-right-pane"></div>
+            </div>
+          </div>
+        </section>
       </main>
-
-      <aside id="approvals-drawer" class="approvals-drawer" aria-label="Approvals and Timeline" hidden></aside>
     </div>
 
-    <nav class="mobile-dock" aria-label="Mobile navigation">
-      <button type="button" class="dock-item is-active" data-ws="engage">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-        <span>Engage</span>
-      </button>
-      <button type="button" class="dock-item" data-ws="studio">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-        <span>Studio</span>
-      </button>
-      <button type="button" class="dock-item" data-ws="agent">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9.5" cy="13.5" r="1.2"/><circle cx="14.5" cy="13.5" r="1.2"/></svg>
-        <span>Agent</span>
-      </button>
-      <button type="button" class="dock-item" data-ws="ops">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-        <span>Ops</span>
-      </button>
-    </nav>
-  </div>
 
-  <div id="pin-gate" class="pin-gate" role="dialog" aria-modal="true" aria-labelledby="pin-title">
-    <div class="pin-monolith">
-      <div class="pin-brand">
-        <img src="./icon.svg" alt="" width="36" height="36">
-        <div>
-          <h1 id="pin-title" class="pin-title">Cavalier Workbench</h1>
-          <p class="pin-subtitle">Enter operator PIN to unlock</p>
+    <!-- v40 OPTICAL HOLO STAGE (desktop >= 1180px, HUD Mode "holo"): void + glass table + context wing + dock -->
+    <div class="holo-void" aria-hidden="true"></div>
+    <div class="holo-stage" id="holo-stage" aria-label="Optical holographic fleet table">
+      <div class="holo-reticle" id="holo-reticle" aria-hidden="true"></div>
+      <div class="holo-canvas-host" id="holo-canvas-host" aria-hidden="true"></div>
+      <div class="holo-labels" id="holo-labels"></div>
+    </div>
+    <aside class="holo-context-wing" id="holo-context-wing" aria-label="Context wing">
+      <div class="hcw-glass">
+        <div class="hcw-head">
+          <div class="hcw-titles">
+            <div class="hcw-title" id="holo-wing-title">Telemetry</div>
+          </div>
+          <div class="hcw-head-actions">
+            <button type="button" class="hcw-expand mono" id="holo-wing-expand-split" data-holo-layout-toggle="right" aria-pressed="false" title="Expand Right Frame while keeping Chat live on left (Alt+2)">Split</button>
+            <button type="button" class="hcw-expand mono" id="holo-wing-expand" title="Open the full workspace for this wing">Full</button>
+          </div>
+        </div>
+        <div class="hcw-tabs" id="holo-wing-tabs" role="tablist" aria-label="Context wing sections"></div>
+        <div class="hcw-body" id="holo-wing-body"></div>
+        <div class="hcw-mini" id="holo-wing-mini" hidden></div>
+      </div>
+    </aside>
+    <nav class="holo-dock" id="holo-dock" aria-label="Command dock">
+      <div class="hd-bar">
+        <div class="hd-zone hd-zone-left">
+          <form class="hd-quick hd-command" id="holo-quick-form" autocomplete="off">
+            <span class="hd-prompt mono" aria-hidden="true">/</span>
+            <input type="text" id="holo-quick-input" class="hd-quick-input" placeholder="Command (/)..." aria-label="Command. Slash or click opens the palette. Enter submits typed text." spellcheck="false">
+            <kbd class="hd-kbd mono" aria-hidden="true">/</kbd>
+          </form>
+        </div>
+        <div class="hd-zone hd-zone-center">
+          <button type="button" class="hd-btn" data-holo-nav="chat" title="Chat (1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 0 1-12.3 7.6L3.5 20.5l1-4.4A8.5 8.5 0 1 1 20.5 12z"/></svg><span class="hd-label">Chat</span></button>
+          <button type="button" class="hd-btn" data-holo-nav="social" title="Social (2)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 19.1a10 10 0 0 0 0-14.2"/></svg><span class="hd-label">Social</span><span class="hd-badge mono" id="holo-dock-social-badge" hidden>0</span></button>
+          <button type="button" class="hd-btn" data-holo-dock="projects" title="Projects Board and AGY Progress (3)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/><circle cx="19" cy="12" r="2"/></svg><span class="hd-label">Projects</span></button>
+          <button type="button" class="hd-btn" data-holo-nav="system" title="Fleet (4)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M3 12h4.2l2-4 3.4 8 2-4H21"/></svg><span class="hd-label">Fleet</span></button>
+          <button type="button" class="hd-btn" data-holo-nav="apps" title="Deck: Apps, Runs, and Memory (5)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg><span class="hd-label">Deck</span></button>
+        </div>
+        <div class="hd-zone hd-zone-right">
+          <div class="hd-layout-seg" role="group" aria-label="Workspace split mode">
+            <button type="button" class="hd-seg-btn is-active" id="hd-lay-chat" data-holo-layout="chat" aria-pressed="true" title="Expand Chat (Alt+1)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="13" height="16" rx="2"/><rect x="18" y="4" width="3" height="16" rx="1"/></svg></button>
+            <button type="button" class="hd-seg-btn" id="hd-lay-stage" data-holo-layout="stage" aria-pressed="false" title="Show 3D Fleet Centerpiece (Alt+H)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.5"/><path d="M3 5v14M21 5v14"/></svg></button>
+            <button type="button" class="hd-seg-btn" id="hd-lay-right" data-holo-layout="right" aria-pressed="false" title="Expand Context Wing alongside Chat (Alt+2)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="6" height="16" rx="1.5"/><rect x="11" y="4" width="10" height="16" rx="2"/></svg></button>
+          </div>
+          <button type="button" class="hd-btn" data-holo-dock="brief" title="Morning Command Brief"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 5.5v2.2M12 16.3v2.2M5.5 12h2.2M16.3 12h2.2"/><path d="M14.6 9.4l-1.5 3.7-3.7 1.5 1.5-3.7z"/></svg><span class="hd-label">Brief</span></button>
+          <button type="button" class="hd-btn" id="holo-dock-theme" data-holo-dock="theme" title="Theme"><span class="hd-theme-dot" aria-hidden="true"></span><span class="hd-label">Theme</span></button>
         </div>
       </div>
-      <div id="pin-dots" class="pin-dots" aria-live="polite"></div>
-      <div id="pin-error" class="pin-error" role="alert" hidden></div>
-      <div class="pin-keypad" role="group" aria-label="PIN keypad">
-        <button type="button" class="pin-key" data-pin-key="1">1</button>
-        <button type="button" class="pin-key" data-pin-key="2">2</button>
-        <button type="button" class="pin-key" data-pin-key="3">3</button>
-        <button type="button" class="pin-key" data-pin-key="4">4</button>
-        <button type="button" class="pin-key" data-pin-key="5">5</button>
-        <button type="button" class="pin-key" data-pin-key="6">6</button>
-        <button type="button" class="pin-key" data-pin-key="7">7</button>
-        <button type="button" class="pin-key" data-pin-key="8">8</button>
-        <button type="button" class="pin-key" data-pin-key="9">9</button>
-        <button type="button" class="pin-key pin-key-aux" data-pin-action="clear">Clear</button>
-        <button type="button" class="pin-key" data-pin-key="0">0</button>
-        <button type="button" class="pin-key pin-key-aux" data-pin-action="back" aria-label="Backspace">Del</button>
+      <div class="holo-whisper mono" id="holo-whisper" aria-live="off"></div>
+    </nav>
+
+    <!-- COMMAND PALETTE (Cmd/Ctrl+K or /) -->
+    <div id="cmd-palette" class="cmd-palette hidden" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="cmd-panel">
+        <div class="cmd-input-row">
+          <span class="cmd-glyph" aria-hidden="true"></span>
+          <input type="text" id="cmd-input" class="mfd-input cmd-input" placeholder="Type a command, or ask Cavalier..." autocomplete="off" spellcheck="false" role="combobox" aria-controls="cmd-results" aria-expanded="true">
+          <kbd class="kbd mono">Esc</kbd>
+        </div>
+        <ul id="cmd-results" class="cmd-results" role="listbox" aria-label="Commands"></ul>
+        <div class="cmd-foot mono">
+          <span><kbd class="kbd">Up</kbd> <kbd class="kbd">Down</kbd> move</span>
+          <span><kbd class="kbd">Enter</kbd> run</span>
+          <span><kbd class="kbd">?</kbd> all shortcuts</span>
+        </div>
       </div>
-      <button type="button" class="btn btn-primary pin-submit-btn" id="btn-pin-submit" data-pin-action="submit">Unlock</button>
-      <div id="pin-lockout" class="pin-lockout mono muted" hidden></div>
     </div>
+
+    <!-- KEYBOARD SHORTCUT HUD (?) -->
+    <div id="shortcut-hud" class="shortcut-hud hidden" role="dialog" aria-modal="true" aria-label="Flight Manual: keyboard shortcuts">
+      <div class="shortcut-panel fm-panel">
+        <div class="shortcut-head fm-head">
+          <div class="fm-title-wrap">
+            <div class="fm-eyebrow mono">Cavalier MFD · Flight Manual</div>
+            <div class="serif shortcut-title">Keys &amp; controls</div>
+          </div>
+          <button type="button" id="btn-shortcut-close" class="hw-btn hw-btn-sm">Close <kbd class="kbd fm-kbd">Esc</kbd></button>
+        </div>
+        <div id="shortcut-hud-body" class="shortcut-grid fm-grid"></div>
+        <div class="fm-foot mono">Rows marked <span class="fm-foot-run">Run</span> close the manual and open that view. HALT, Lock and posting are never triggered from here.</div>
+      </div>
+    </div>
+
+    <!-- v33 REQ-22: DECK OVERVIEW (g o). Frosted bento of all 4 bays from live F0 telemetry only. -->
+    <div id="deck-overview" class="deck-overview hidden" role="dialog" aria-modal="true" aria-labelledby="deck-ov-title">
+      <div class="deck-ov-panel">
+        <div class="deck-ov-head">
+          <div class="deck-ov-titles">
+            <span class="deck-ov-eyebrow">Status</span>
+            <h2 class="deck-ov-title serif" id="deck-ov-title">Deck Overview</h2>
+          </div>
+          <div class="deck-ov-headr">
+            <span class="deck-ov-sync mono" id="deck-ov-sync">Sync --</span>
+            <button type="button" id="btn-deck-close" class="hw-btn hw-btn-sm">Close <kbd class="kbd">Esc</kbd></button>
+          </div>
+        </div>
+        <div class="deck-ov-grid" id="deck-ov-grid"></div>
+      </div>
+    </div>
+
+    <!-- APPROVAL RAIL (right-edge glass tray; never approves, queues or ships) -->
+    <aside id="approval-rail" class="approval-rail" aria-label="Approval Rail" aria-hidden="true" inert>
+      <div class="approval-rail-head">
+        <div class="approval-rail-titles">
+          <div class="serif approval-rail-title">Waiting on you</div>
+          <div class="mono approval-rail-sub" id="approval-rail-sub">Syncing live sources...</div>
+        </div>
+        <div class="approval-rail-tools">
+          <button type="button" id="btn-rail-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+          <button type="button" id="btn-rail-close" class="hw-btn hw-btn-sm rail-close" aria-label="Close Approval Rail"><span class="x-mark" aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <div class="approval-rail-body" id="approval-rail-body"></div>
+      <div class="approval-rail-foot mono">Swipe left to dismiss. Open jumps to the item. Approve, queue and ship stay in their bays.</div>
+    </aside>
+
+    <!-- MISSION TIMELINE DRAWER (read-only; rows jump to the owning bay) -->
+    <aside id="timeline-drawer" class="approval-rail timeline-drawer" aria-label="Mission Timeline" aria-hidden="true" inert>
+      <div class="approval-rail-head">
+        <div class="approval-rail-titles">
+          <div class="serif approval-rail-title">Mission Timeline</div>
+          <div class="mono approval-rail-sub" id="timeline-sub">Loading real events...</div>
+        </div>
+        <div class="approval-rail-tools">
+          <button type="button" id="btn-alerts-toggle" class="hw-btn hw-btn-sm alerts-toggle mono" aria-pressed="false" title="Browser alerts for mentions, ships, Comms approvals and HALT (quiet hours respected)">Alerts: OFF</button>
+          <button type="button" id="btn-timeline-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+          <button type="button" id="btn-timeline-close" class="hw-btn hw-btn-sm rail-close" aria-label="Close Mission Timeline"><span class="x-mark" aria-hidden="true"></span></button>
+        </div>
+      </div>
+      <div class="timeline-chips" id="timeline-chips" role="tablist" aria-label="Timeline filter">
+        <button type="button" class="timeline-chip mono is-active" data-tl-filter="all" role="tab" aria-selected="true">All</button>
+        <button type="button" class="timeline-chip mono" data-tl-filter="social" role="tab" aria-selected="false">Social</button>
+        <button type="button" class="timeline-chip mono" data-tl-filter="approval" role="tab" aria-selected="false">Approvals</button>
+        <button type="button" class="timeline-chip mono" data-tl-filter="system" role="tab" aria-selected="false">System</button>
+      </div>
+      <div class="approval-rail-body timeline-body" id="timeline-body"></div>
+      <div class="approval-rail-foot mono">Read-only feed from the audit log, Social and Nod. Click a row to open its bay.</div>
+    </aside>
+
+    <!-- APPLY TO DRAFT: WORD DIFF PREVIEW -->
+    <div id="apply-diff-modal" class="cmd-palette apply-diff-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="apply-diff-title">
+      <div class="cmd-panel apply-diff-panel">
+        <div class="apply-diff-head">
+          <div>
+            <div class="serif shortcut-title" id="apply-diff-title">Apply to draft</div>
+            <div class="mono apply-diff-sub" id="apply-diff-sub"></div>
+          </div>
+          <span class="pill pill-brass mono" id="apply-diff-stats"></span>
+        </div>
+        <div class="apply-diff-grid">
+          <section class="apply-diff-col">
+            <div class="hud-section-label mono">Current</div>
+            <div class="apply-diff-text" id="apply-diff-current"></div>
+          </section>
+          <section class="apply-diff-col">
+            <div class="hud-section-label mono">Proposed</div>
+            <div class="apply-diff-text" id="apply-diff-proposed"></div>
+          </section>
+        </div>
+        <div class="apply-diff-foot">
+          <span class="mono apply-diff-note">Writes into the docked editor only. Not saved, not posted. Preflight reruns.</span>
+          <div class="apply-diff-actions">
+            <button type="button" id="btn-apply-cancel" class="hw-btn hw-btn-sm">Cancel</button>
+            <button type="button" id="btn-apply-confirm" class="hw-btn hw-btn-sm hw-btn-primary">Apply to Editor</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- v25 STUDIO: 16:9 MEDIA & CHART GALLERY -->
+    <div id="studio-gallery" class="cmd-palette gal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="gal-title">
+      <div class="cmd-panel gal-panel">
+        <div class="gal-head">
+          <div>
+            <div class="serif shortcut-title" id="gal-title">Media &amp; Chart Gallery</div>
+            <div class="mono gal-sub" id="gal-target"></div>
+          </div>
+          <div class="gal-head-tools">
+            <input type="search" id="gal-search" class="mfd-input mono gal-search" placeholder="Filter filenames" aria-label="Filter filenames" autocomplete="off">
+            <span class="pill mono" id="gal-count"></span>
+            <button type="button" id="btn-gal-refresh" class="hw-btn hw-btn-sm">Refresh</button>
+            <button type="button" id="btn-gal-close" class="hw-btn hw-btn-sm" aria-label="Close gallery">Close</button>
+          </div>
+        </div>
+        <div class="gal-grid" id="gal-grid"></div>
+        <div class="gal-foot mono">1 single 16:9 image per X post. Attach saves the draft only. Nothing is queued or posted.</div>
+      </div>
+    </div>
+
+    <!-- v25 STUDIO: SPLIT A/B DRAFT COMPARATOR -->
+    <div id="ab-compare" class="cmd-palette ab-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="ab-title">
+      <div class="cmd-panel ab-panel">
+        <div class="apply-diff-head">
+          <div>
+            <div class="serif shortcut-title" id="ab-title">Split A/B Draft Comparator</div>
+            <div class="mono apply-diff-sub" id="ab-sub"></div>
+          </div>
+          <span class="pill pill-brass mono" id="ab-stats"></span>
+        </div>
+        <div class="ab-body">
+          <div class="ab-grid">
+            <section class="ab-col">
+              <label class="hud-section-label mono" for="ab-text-a">Variant A · Current Draft</label>
+              <textarea id="ab-text-a" class="wb-textarea ab-text" spellcheck="true"></textarea>
+              <div class="ab-meta"><span id="ab-chars-a"></span><span class="ab-pf" id="ab-pf-a"></span></div>
+              <div class="hud-section-label mono">Removed vs B</div>
+              <div class="apply-diff-text ab-diff" id="ab-diff-a"></div>
+            </section>
+            <section class="ab-col">
+              <label class="hud-section-label mono" for="ab-text-b">Variant B · Proofed / Alternative</label>
+              <textarea id="ab-text-b" class="wb-textarea ab-text" spellcheck="true"></textarea>
+              <div class="ab-meta"><span id="ab-chars-b"></span><span class="ab-pf" id="ab-pf-b"></span></div>
+              <div class="hud-section-label mono">Added vs A</div>
+              <div class="apply-diff-text ab-diff" id="ab-diff-b"></div>
+            </section>
+          </div>
+          <section class="ab-merge">
+            <label class="hud-section-label mono" for="ab-text-m">Merged (follows B until you edit it)</label>
+            <textarea id="ab-text-m" class="wb-textarea ab-text ab-text-m" spellcheck="true"></textarea>
+            <div class="ab-meta"><span id="ab-chars-m"></span></div>
+          </section>
+        </div>
+        <div class="apply-diff-foot">
+          <span class="mono apply-diff-note">Draft only. Keep writes into the Studio editor; Save Merged also saves the draft. Never queues or posts.</span>
+          <div class="apply-diff-actions">
+            <button type="button" id="btn-ab-cancel" class="hw-btn hw-btn-sm">Cancel</button>
+            <button type="button" id="btn-ab-keep-a" class="hw-btn hw-btn-sm">Keep A</button>
+            <button type="button" id="btn-ab-keep-b" class="hw-btn hw-btn-sm">Keep B</button>
+            <button type="button" id="btn-ab-save" class="hw-btn hw-btn-sm hw-btn-primary">Save Merged</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST FEEDBACK BAR -->
+    <div id="mfd-toast" class="mfd-toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <div id="modal-root" class="modal-root" hidden></div>
-  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
-
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="/app.js?v=56"></script>
 </body>
 </html>

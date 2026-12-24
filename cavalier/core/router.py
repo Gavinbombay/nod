@@ -130,50 +130,26 @@ def build_security_headers(*, is_https: bool = False) -> list[tuple[str, str]]:
 
 
 class PinGate:
-    """Salted PBKDF2 PIN gate with per-client lockout and in-memory session tokens."""
+    """Salted PBKDF2 PIN gate supporting both legacy (salt_hex/hash_hex/session_secret) and v1 (salt/hash) formats."""
 
     def __init__(
         self,
         pin_file: Path,
         *,
+        pin_ref_file: Path | None = None,
         max_attempts: int = 5,
         lockout_secs: int = 300,
         session_ttl_secs: int = 86400,
     ) -> None:
         self.pin_file = Path(pin_file)
+        self.pin_ref_file = Path(pin_ref_file) if pin_ref_file else None
         self.max_attempts = max(1, int(max_attempts))
         self.lockout_secs = max(30, int(lockout_secs))
         self.session_ttl_secs = max(300, int(session_ttl_secs))
         self._lock = threading.Lock()
         self._sessions: dict[str, float] = {}
+        self._revoked: set[str] = set()
         self._failures: dict[str, tuple[int, float]] = {}
-
-    @staticmethod
-    def _pin_fields(rec: dict[str, Any]) -> tuple[str, str, int]:
-        salt_hex = str(rec.get("salt") or rec.get("salt_hex") or "")
-        expected_hex = str(rec.get("hash") or rec.get("hash_hex") or "")
-        try:
-            iterations = int(rec.get("iterations") or 200_000)
-        except (TypeError, ValueError):
-            iterations = 200_000
-        return salt_hex, expected_hex, max(1, iterations)
-
-    def pin_length(self) -> int:
-        rec = self._load_record()
-        try:
-            raw = int(rec.get("pin_length") or 6)
-        except (TypeError, ValueError):
-            raw = 6
-        return max(4, min(8, raw))
-
-    def is_configured(self) -> bool:
-        try:
-            if not self.pin_file.is_file():
-                return False
-            salt_hex, expected_hex, _ = self._pin_fields(self._load_record())
-            return bool(salt_hex and expected_hex)
-        except Exception:
-            return False
 
     def _load_record(self) -> dict[str, Any]:
         if not self.pin_file.is_file():
@@ -184,17 +160,42 @@ class PinGate:
         except (OSError, json.JSONDecodeError):
             return {}
 
+    def _salt_and_hash(self, rec: dict[str, Any]) -> tuple[str, str, int]:
+        salt_hex = str(rec.get("salt_hex") or rec.get("salt") or "")
+        expected_hex = str(rec.get("hash_hex") or rec.get("hash") or "")
+        iterations = int(rec.get("iterations") or 200_000)
+        return salt_hex, expected_hex, iterations
+
+    @property
+    def pin_length(self) -> int:
+        rec = self._load_record()
+        try:
+            return int(rec.get("pin_length") or 6)
+        except (TypeError, ValueError):
+            return 6
+
+    def is_configured(self) -> bool:
+        try:
+            salt_hex, expected_hex, _ = self._salt_and_hash(self._load_record())
+            return bool(salt_hex and expected_hex)
+        except Exception:
+            return False
+
     def set_pin(self, pin: str, *, iterations: int = 200_000) -> None:
         if not pin or len(pin) < 4:
             raise ValueError("PIN must be at least 4 characters")
         salt = secrets.token_hex(16)
-        dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), bytes.fromhex(salt), iterations)
+        dk = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), bytes.fromhex(salt), iterations, dklen=32)
         rec = {
+            "algorithm": "pbkdf2_hmac_sha256",
             "algo": "pbkdf2_sha256",
             "iterations": iterations,
+            "salt_hex": salt,
+            "hash_hex": dk.hex(),
             "salt": salt,
             "hash": dk.hex(),
             "pin_length": len(pin),
+            "session_secret": secrets.token_hex(32),
         }
         self.pin_file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.pin_file.with_suffix(".tmp")
@@ -202,6 +203,21 @@ class PinGate:
         tmp.chmod(0o600)
         tmp.replace(self.pin_file)
         self.pin_file.chmod(0o600)
+
+    def create_session_token(self) -> str:
+        rec = self._load_record()
+        sec = str(rec.get("session_secret") or "")
+        if sec:
+            exp = int(time.time()) + self.session_ttl_secs
+            nonce = secrets.token_hex(12)
+            payload = f"{exp}.{nonce}"
+            sig = hmac.new(sec.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+            tok = f"{payload}.{sig}"
+        else:
+            tok = secrets.token_urlsafe(32)
+        with self._lock:
+            self._sessions[tok] = time.monotonic() + self.session_ttl_secs
+        return tok
 
     def lockout_remaining(self, client_key: str) -> int:
         with self._lock:
@@ -223,14 +239,14 @@ class PinGate:
             return False, "locked_out", rem
 
         rec = self._load_record()
-        salt_hex, expected_hex, iterations = self._pin_fields(rec)
+        salt_hex, expected_hex, iterations = self._salt_and_hash(rec)
         if not salt_hex or not expected_hex:
             return False, "pin_not_configured", 0
 
         try:
             dk = hashlib.pbkdf2_hmac(
                 "sha256",
-                (pin or "").encode("utf-8"),
+                (pin or "").strip().encode("utf-8"),
                 bytes.fromhex(salt_hex),
                 iterations,
                 dklen=32,
@@ -239,13 +255,13 @@ class PinGate:
         except ValueError:
             matched = False
 
-        with self._lock:
-            if matched:
+        if matched:
+            with self._lock:
                 self._failures.pop(client_key, None)
-                token = secrets.token_urlsafe(32)
-                self._sessions[token] = time.monotonic() + self.session_ttl_secs
-                return True, token, 0
+            tok = self.create_session_token()
+            return True, tok, 0
 
+        with self._lock:
             prev_count, _ = self._failures.get(client_key, (0, 0.0))
             new_count = prev_count + 1
             until = time.monotonic() + self.lockout_secs if new_count >= self.max_attempts else 0.0
@@ -255,21 +271,37 @@ class PinGate:
     def verify_session_token(self, token: str | None) -> bool:
         if not token:
             return False
-        now = time.monotonic()
         with self._lock:
-            exp = self._sessions.get(token)
-            if exp is None:
+            if token in self._revoked:
                 return False
-            if now >= exp:
-                self._sessions.pop(token, None)
-                return False
-            return True
+            exp_mono = self._sessions.get(token)
+            if exp_mono is not None:
+                if time.monotonic() >= exp_mono:
+                    self._sessions.pop(token, None)
+                    return False
+                return True
+        # Fall back to stateless HMAC verification for persistent legacy cookies across restarts.
+        if token.count(".") == 2:
+            rec = self._load_record()
+            sec = str(rec.get("session_secret") or "")
+            if sec:
+                exp_s, nonce, sig = token.split(".", 2)
+                try:
+                    if int(exp_s) < int(time.time()):
+                        return False
+                except ValueError:
+                    return False
+                payload = f"{exp_s}.{nonce}"
+                expected = hmac.new(sec.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+                return hmac.compare_digest(sig, expected)
+        return False
 
     def revoke_session(self, token: str | None) -> None:
         if not token:
             return
         with self._lock:
             self._sessions.pop(token, None)
+            self._revoked.add(token)
 
 
 class BodyTooLargeError(ValueError):

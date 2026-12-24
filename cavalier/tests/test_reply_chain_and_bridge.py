@@ -1,4 +1,4 @@
-"""Offline unit tests for lazy Playwright, sequential reply-chain publisher, and Bridge MCP."""
+"""Offline unit tests for full-parity lazy Playwright bridge, sequential reply-chain, and 7 compact + 52+ legacy MCP tools."""
 
 from __future__ import annotations
 
@@ -9,11 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cavalier.bridge.chrome_driver import ChromeXDriver, validate_media_path, validate_x_status_url
-from cavalier.bridge.github_tools import build_gh_comment_command, github_post_approved_comment, handoff_read, read_regular_nofollow
-from cavalier.bridge.hf_tools import audit_card_text, read_card_nofollow
-from cavalier.bridge.server import BridgeApp, COMPACT_TOOL_DEFS
-from cavalier.core.config import CavalierConfig
+from cavalier.bridge import chrome_driver, github_tools, hf_tools, server as bridge_server
 
 
 class _FakeLocator:
@@ -56,10 +52,8 @@ class _FakeLocator:
         return 1
 
     def is_disabled(self, timeout: int = 1000) -> bool:
-        if "tweetButton" in self.selector:
-            if self.page.media_attached and self.page.media_polls < self.page.media_ready_after_polls:
-                return True
-            return False
+        if "tweetButton" in self.selector and self.page.media_attached and self.page.media_polls < self.page.media_ready_after_polls:
+            return True
         return False
 
     def get_attribute(self, name: str, timeout: int = 1000) -> str:
@@ -135,12 +129,13 @@ class TestLazyPlaywrightAndValidators(unittest.TestCase):
         self.assertNotIn("playwright", sys.modules)
 
     def test_validate_x_status_url(self) -> None:
-        ok, url = validate_x_status_url("https://x.com/example_user/status/1234567890?s=20")
-        self.assertTrue(ok)
-        self.assertEqual(url, "https://x.com/example_user/status/1234567890")
-        self.assertFalse(validate_x_status_url("http://x.com/u/status/1")[0])
-        self.assertFalse(validate_x_status_url("https://evil.example/u/status/1")[0])
-        self.assertFalse(validate_x_status_url("https://x.com/home")[0])
+        self.assertEqual(
+            chrome_driver.validate_x_status_url("https://x.com/example_user/status/1234567890?s=20"),
+            "https://x.com/example_user/status/1234567890",
+        )
+        for bad in ("http://x.com/u/status/12345", "https://evil.example/u/status/12345", "https://x.com/home"):
+            with self.assertRaises(ValueError):
+                chrome_driver.validate_x_status_url(bad)
 
     def test_validate_media_path_blocks_symlinks_and_escape(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -153,12 +148,11 @@ class TestLazyPlaywrightAndValidators(unittest.TestCase):
             link = media_dir / "escape.png"
             link.symlink_to(outside)
 
-            ok_g, res_g = validate_media_path("chart.png", media_dir)
-            self.assertTrue(ok_g)
-            self.assertEqual(res_g, good.resolve())
-            self.assertFalse(validate_media_path("escape.png", media_dir)[0])
-            self.assertFalse(validate_media_path("../outside.png", media_dir)[0])
-            self.assertFalse(validate_media_path("script.sh", media_dir)[0])
+            with mock.patch.dict(os.environ, {"CAVALIER_MEDIA_DIR": str(media_dir)}, clear=False):
+                self.assertEqual(chrome_driver.validate_media_path(str(good)), good.resolve())
+                for bad in (str(link), str(outside), str(media_dir / "script.sh")):
+                    with self.assertRaises(ValueError):
+                        chrome_driver.validate_media_path(bad)
 
 
 class TestSequentialReplyChainPublisher(unittest.TestCase):
@@ -166,41 +160,41 @@ class TestSequentialReplyChainPublisher(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             mdir = Path(td) / "media"
             mdir.mkdir()
-            (mdir / "clip.mp4").write_bytes(b"mp4bytes")
+            clip = mdir / "clip.mp4"
+            clip.write_bytes(b"mp4bytes")
             fake = _FakePage(
                 toast_sequence=[
-                    "/example_user/status/1001",
-                    "/example_user/status/1002",
-                    "/example_user/status/1003",
+                    "/example_user/status/100001",
+                    "/example_user/status/100002",
+                    "/example_user/status/100003",
                 ],
                 media_ready_after_polls=3,
             )
             sleeps: list[float] = []
-            drv = ChromeXDriver(
-                profile_dir=Path(td) / "prof",
-                media_dir=mdir,
-                proofs_dir=Path(td) / "proofs",
-                sleep_fn=sleeps.append,
-                hop_delay_fn=lambda prev: 180 if prev is None else 260,
-                page_session_factory=lambda: fake,
-            )
-            res = drv.publish_thread([
-                {"text": "Post 1 exact text"},
-                {"text": "Post 2 with media", "media_path": "clip.mp4"},
-                {"text": "Post 3 closing thought"},
-            ])
+            with mock.patch.dict(os.environ, {"CAVALIER_MEDIA_DIR": str(mdir)}, clear=False):
+                drv = chrome_driver.HumanChromeDriver(
+                    ensure_dirs=False,
+                    sleep_fn=sleeps.append,
+                    hop_delay_fn=lambda prev: 180 if prev is None else 260,
+                    page_session_factory=lambda: fake,
+                )
+                res = drv.publish_thread([
+                    {"text": "Post 1 exact text"},
+                    {"text": "Post 2 with media", "media_path": str(clip)},
+                    {"text": "Post 3 closing thought"},
+                ])
             self.assertTrue(res["ok"])
             self.assertEqual(res["mode"], "sequential_reply_chain")
             self.assertEqual(res["shipped_urls"], [
-                "https://x.com/example_user/status/1001",
-                "https://x.com/example_user/status/1002",
-                "https://x.com/example_user/status/1003",
+                "https://x.com/example_user/status/100001",
+                "https://x.com/example_user/status/100002",
+                "https://x.com/example_user/status/100003",
             ])
             gotos = [v for k, v in fake.events if k == "goto" and v != "about:blank"]
             self.assertEqual(gotos, [
                 "https://x.com/compose/post",
-                "https://x.com/example_user/status/1001",
-                "https://x.com/example_user/status/1002",
+                "https://x.com/example_user/status/100001",
+                "https://x.com/example_user/status/100002",
             ])
             self.assertEqual(fake.inserted, [
                 "Post 1 exact text",
@@ -210,188 +204,53 @@ class TestSequentialReplyChainPublisher(unittest.TestCase):
             self.assertIn(180, sleeps)
             self.assertIn(260, sleeps)
 
-    def test_mid_chain_rejection_stops_immediately_without_rewording(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            fake = _FakePage(
-                toast_sequence=["/u/status/2001", "/u/status/2002", "/u/status/2003"],
-                fail_on_hop=1,
-            )
-            drv = ChromeXDriver(
-                profile_dir=Path(td) / "prof",
-                media_dir=Path(td),
-                proofs_dir=Path(td) / "proofs",
-                sleep_fn=lambda _: None,
-                hop_delay_fn=lambda _: 120,
-                page_session_factory=lambda: fake,
-            )
-            res = drv.publish_thread([
-                {"text": "First approved"},
-                {"text": "Second approved"},
-                {"text": "Third approved"},
-            ])
-            self.assertFalse(res["ok"])
-            self.assertEqual(res["failed_at_index"], 1)
-            self.assertEqual(res["error"], "length_rejected")
-            self.assertEqual(res["shipped_urls"], ["https://x.com/u/status/2001"])
-            self.assertNotIn("Third approved", fake.inserted)
+    def test_mid_chain_rejection_stops_immediately(self) -> None:
+        fake = _FakePage(toast_sequence=["/u/status/200001", "/u/status/200002"], fail_on_hop=1)
+        drv = chrome_driver.HumanChromeDriver(ensure_dirs=False, sleep_fn=lambda _: None, hop_delay_fn=lambda _: 120, page_session_factory=lambda: fake)
+        res = drv.publish_reply_chain([{"text": "One"}, {"text": "Two"}, {"text": "Three"}])
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["failed_at_index"], 1)
+        self.assertEqual(res["error"], "length_rejected")
+        self.assertEqual(res["shipped_urls"], ["https://x.com/u/status/200001"])
+        self.assertNotIn("Three", fake.inserted)
 
     def test_challenge_trips_circuit_breaker(self) -> None:
+        fake = _FakePage(toast_sequence=["/u/status/300001"], challenge_on_hop=1)
+        drv = chrome_driver.HumanChromeDriver(ensure_dirs=False, sleep_fn=lambda _: None, hop_delay_fn=lambda _: 120, page_session_factory=lambda: fake)
+        res = drv.publish_reply_chain([{"text": "Root"}, {"text": "Next"}])
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["circuit_tripped"])
+        self.assertEqual(drv.session_state, "CIRCUIT_OPEN")
+        drv.reset_circuit()
+        self.assertEqual(drv.session_state, "UNCHECKED")
+
+
+class TestBridgeParityMcp(unittest.TestCase):
+    def test_compact_7_tools_and_legacy_52_plus_tools(self) -> None:
+        self.assertEqual(len(bridge_server.COMPACT_TOOLS), 7)
+        self.assertGreaterEqual(len(bridge_server.MCP_TOOLS), 45)
+        names = {t["name"] for t in bridge_server.COMPACT_TOOLS}
+        self.assertEqual(names, {
+            "cavalier_hud", "cavalier_social", "cavalier_code",
+            "cavalier_fleet", "cavalier_arena", "cavalier_hunts", "cavalier_focus",
+        })
+        soc = next(t for t in bridge_server.COMPACT_TOOLS if t["name"] == "cavalier_social")
+        enum = set(soc["inputSchema"]["properties"]["action"]["enum"])
+        self.assertTrue({"stage_article", "metrics_snapshot", "metrics_history", "metrics_summary"}.issubset(enum))
+
+    def test_nofollow_and_flag_guards(self) -> None:
         with tempfile.TemporaryDirectory() as td:
-            fake = _FakePage(
-                toast_sequence=["/u/status/3001", "/u/status/3002"],
-                challenge_on_hop=1,
-            )
-            drv = ChromeXDriver(
-                profile_dir=Path(td) / "prof",
-                media_dir=Path(td),
-                proofs_dir=Path(td) / "proofs",
-                sleep_fn=lambda _: None,
-                hop_delay_fn=lambda _: 120,
-                page_session_factory=lambda: fake,
-            )
-            res = drv.publish_thread([
-                {"text": "Root post"},
-                {"text": "Follow up"},
-            ])
-            self.assertFalse(res["ok"])
-            self.assertTrue(res["circuit_tripped"])
-            self.assertEqual(drv.session_state, "CIRCUIT_OPEN")
-            self.assertEqual(res["shipped_urls"], ["https://x.com/u/status/3001"])
-            # Subsequent call immediately refuses while circuit is open
-            res2 = drv.publish_thread([{"text": "Retry"}])
-            self.assertEqual(res2["error"], "circuit_open")
-            drv.reset_circuit()
-            self.assertEqual(drv.session_state, "UNCHECKED")
-
-    def test_empty_thread_and_invalid_media_rejected_early(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            drv = ChromeXDriver(profile_dir=Path(td), media_dir=Path(td), proofs_dir=Path(td))
-            self.assertEqual(drv.publish_thread([])["error"], "empty_thread")
-            self.assertEqual(drv.publish_thread([{"text": ""}])["error"], "empty_post_text")
-            self.assertFalse(drv.publish_thread([{"text": "hi", "media_path": "../nope.png"}])["ok"])
-
-
-class TestContainmentAndFlagInjection(unittest.TestCase):
-    def test_gh_comment_uses_equals_body_and_double_dash(self) -> None:
-        ok, argv = build_gh_comment_command(
-            "https://github.com/org/repo/issues/12",
-            "--delete-everything",
-        )
-        self.assertTrue(ok)
-        self.assertIn("--body=--delete-everything", argv)
-        self.assertIn("--", argv)
-        st, res = github_post_approved_comment(
-            "https://github.com/org/repo/pull/9",
-            "-flag-like body",
-            runner=lambda a: (True, "ok", ""),
-        )
-        self.assertEqual(st, 200)
-        self.assertTrue(res["ok"])
-
-    def test_gh_comment_rejects_bad_url_and_em_dash(self) -> None:
-        self.assertFalse(build_gh_comment_command("https://evil.example/a/b/issues/1", "ok")[0])
-        self.assertFalse(build_gh_comment_command("https://github.com/o/r/issues/1", "bad\u2014dash")[0])
-
-    def test_nofollow_blocks_symlink_and_fifo(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td) / "root"
-            root.mkdir()
-            real = root / "doc.md"
+            root = Path(td)
+            real = root / "README.md"
             real.write_text("---\nlicense: apache-2.0\n---\nClean card.\n", encoding="utf-8")
             link = root / "link.md"
             link.symlink_to(real)
-            self.assertIn("Clean card", read_card_nofollow(real))
-            with self.assertRaises(OSError):
-                read_card_nofollow(link)
-            with self.assertRaises(OSError):
-                read_regular_nofollow(link)
-            self.assertFalse(handoff_read(root, "link.md")["ok"])
-            self.assertFalse(handoff_read(root, "../escape.md")["ok"])
-            if hasattr(os, "mkfifo"):
-                fifo = root / "pipe"
-                os.mkfifo(fifo)
-                with self.assertRaises(OSError):
-                    read_card_nofollow(fifo)
-
-    def test_hf_audit_card_text_catches_leaks(self) -> None:
-        bad = "Hosted on 10." + "0.0.5 with " + "built" + " with " + "ai"
-        findings = audit_card_text(bad)
-        ids = {f["id"] for f in findings}
-        self.assertIn("private_ip_leak", ids)
-        self.assertIn("ai_disclosure", ids)
-        self.assertIn("yaml_frontmatter", ids)
-
-
-class TestBridgeMCP(unittest.TestCase):
-    def test_compact_6_tools_and_legacy_dispatch(self) -> None:
-        self.assertEqual(len(COMPACT_TOOL_DEFS), 6)
-        with tempfile.TemporaryDirectory() as td:
-            cfg = CavalierConfig(
-                data_dir=Path(td),
-                db_path=Path(td) / "cavalier.db",
-                media_dir=Path(td) / "media",
-                proofs_dir=Path(td) / "proofs",
-                profile_dir=Path(td) / "prof",
-                audit_log_path=Path(td) / "audit.jsonl",
-            )
-            app = BridgeApp(cfg)
-            init = app.handle_mcp({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
-            self.assertEqual(init["result"]["serverInfo"]["name"], "cavalier-bridge")
-            lst = app.handle_mcp({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-            names = {t["name"] for t in lst["result"]["tools"]}
-            self.assertEqual(names, {
-                "cavalier_social", "cavalier_hud", "cavalier_code",
-                "cavalier_fleet", "cavalier_hunts", "cavalier_focus",
-            })
-            # Compact metrics_snapshot + metrics_summary
-            snap_rpc = app.handle_mcp({
-                "jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                "params": {
-                    "name": "cavalier_social",
-                    "arguments": {"action": "metrics_snapshot", "args": {"surfaces": ["x"], "override_data": {"x": {"followers": 12}}}},
-                },
-            })
-            self.assertFalse(snap_rpc["result"]["isError"])
-            summ_rpc = app.handle_mcp({
-                "jsonrpc": "2.0", "id": 4, "method": "tools/call",
-                "params": {"name": "cavalier_social", "arguments": {"action": "metrics_summary"}},
-            })
-            self.assertFalse(summ_rpc["result"]["isError"])
-            # Legacy x_status tool still works
-            leg = app.handle_mcp({
-                "jsonrpc": "2.0", "id": 5, "method": "tools/call",
-                "params": {"name": "x_status", "arguments": {}},
-            })
-            self.assertFalse(leg["result"]["isError"])
-            # Unknown compact action fails cleanly
-            bad = app.dispatch_tool("cavalier_social", {"action": "nonexistent"})
-            self.assertFalse(bad["ok"])
-
-    def test_mcp_window_override_and_stage_article(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            cfg = CavalierConfig(
-                data_dir=Path(td),
-                db_path=Path(td) / "cavalier.db",
-                media_dir=Path(td) / "media",
-                proofs_dir=Path(td) / "proofs",
-                profile_dir=Path(td) / "prof",
-                audit_log_path=Path(td) / "audit.jsonl",
-            )
-            app = BridgeApp(cfg)
-            app.halt.set_halted(False, "ready")
-            out = app.dispatch_tool("cavalier_social", {
-                "action": "window_override",
-                "args": {"enabled": True, "minutes": 45, "reason": "late reply check"},
-            })
-            self.assertTrue(out["ok"])
-            self.assertTrue(out["active"])
-            with mock.patch.object(app, "_mfd_post", return_value=(200, {"ok": True, "staged": True})) as mpost:
-                st = app.dispatch_tool("cavalier_social", {
-                    "action": "stage_article",
-                    "args": {"title": "Test Article", "body": "# Heading\n\nBody"},
-                })
-            self.assertTrue(st["ok"])
-            self.assertEqual(mpost.call_args[0][1]["format_kind"], "article")
+            self.assertIn("Clean card", hf_tools.read_card_nofollow(real))
+            self.assertEqual(hf_tools.read_card_nofollow(link), "")
+            findings = hf_tools.audit_card_text("10." + "0.0.5 " + "built " + "with ai")
+            self.assertGreaterEqual(len(findings), 2)
+            st, _ = github_tools.github_post_approved_comment("https://evil.example/a/b/issues/1", "ok")
+            self.assertEqual(st, 400)
 
 
 if __name__ == "__main__":

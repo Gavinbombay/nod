@@ -18,6 +18,14 @@ PLATFORM_LIMITS = {
     "youtube": 10000,
 }
 
+SOFT_LIMITS = {
+    "x": 280,
+    "x_long": 2500,
+    "article": 20000,
+    "github": 4000,
+    "youtube": 1500,
+}
+
 # Build sensitive detection tokens dynamically so public source code avoids literal triggers.
 _INTERNAL_ROUTER_TOKEN = "uai" + "-diffuser"
 _AI_DISCLOSURE_TERMS = (
@@ -63,7 +71,37 @@ AI_SLOP_PATTERNS = [
     ("delve", re.compile(r"\bdelv(?:e|ed|ing)\b", re.IGNORECASE), "Use a plain verb like check, read, or inspect."),
     ("game_changer", re.compile(r"\bgame[-\s]?changer\b", re.IGNORECASE), "State the measured effect instead of hype."),
     ("fast_paced", re.compile(r"\bin\s+today['’]?s\s+fast[-\s]?paced\b", re.IGNORECASE), "Cut generic framing opener."),
-    ("buzzwords", re.compile(r"\b(?:leverage|utilize|synergy|unlock\s+the\s+power|seamless(?:ly)?|excited\s+to\s+announce|hope\s+this\s+helps)\b", re.IGNORECASE), "Rewrite with plain concrete verbs."),
+    ("in_todays_landscape", re.compile(r"\bin\s+today['’]?s\s+landscape\b", re.IGNORECASE), "Cut generic framing opener."),
+    ("leverage", re.compile(r"\bleverag(?:e|ed|ing)\b", re.IGNORECASE), "Use plain verb: use or run."),
+    ("utilize", re.compile(r"\butiliz(?:e|ed|ing)\b", re.IGNORECASE), "Use plain verb: use."),
+    ("synergy", re.compile(r"\bsynerg(?:y|ies|istic)\b", re.IGNORECASE), "Cut corporate buzzword."),
+    ("unlock_power", re.compile(r"\bunlock\s+the\s+(?:full\s+)?power\b", re.IGNORECASE), "Say what actually got faster or simpler."),
+    ("seamless", re.compile(r"\bseamless(?:ly)?\b", re.IGNORECASE), "State how it connects instead of claiming seamless."),
+    ("excited_to_announce", re.compile(r"\bexcited\s+to\s+announce\b", re.IGNORECASE), "Lead straight with what shipped."),
+    ("hope_this_helps", re.compile(r"\bhope\s+this\s+helps\b", re.IGNORECASE), "Cut sign-off filler."),
+    ("robust", re.compile(r"\brobust\b", re.IGNORECASE), "Describe the exact check or guardrail."),
+    ("tapestry", re.compile(r"\btapestry\b", re.IGNORECASE), "Cut literary cliché."),
+    ("testament", re.compile(r"\btestament\s+to\b", re.IGNORECASE), "State the evidence directly."),
+    ("pivotal", re.compile(r"\bpivotal\b", re.IGNORECASE), "Cut filler adjective."),
+    ("crucial", re.compile(r"\bcrucial\s+to\s+note\b", re.IGNORECASE), "State the note directly."),
+    ("multifaceted", re.compile(r"\bmultifaceted\b", re.IGNORECASE), "List the actual parts."),
+    ("groundbreaking", re.compile(r"\bgroundbreaking\b", re.IGNORECASE), "State the delta instead of hype."),
+    ("transformative", re.compile(r"\btransformative\b", re.IGNORECASE), "State what changed."),
+    ("paradigm_shift", re.compile(r"\bparadigm\s+shift\b", re.IGNORECASE), "Name the concrete change."),
+    ("cutting_edge", re.compile(r"\bcutting[-\s]?edge\b", re.IGNORECASE), "Name the technique or version."),
+    ("state_of_the_art", re.compile(r"\bstate[-\s]of[-\s]the[-\s]art\b", re.IGNORECASE), "Cite the benchmark it beat."),
+    ("deep_dive", re.compile(r"\bdeep\s+dive\b", re.IGNORECASE), "Say breakdown, trace, or write-up."),
+    ("unpack", re.compile(r"\blet['’]?s\s+unpack\b", re.IGNORECASE), "Cut opener."),
+    ("at_the_end_of_the_day", re.compile(r"\bat\s+the\s+end\s+of\s+the\s+day\b", re.IGNORECASE), "Cut throat-clearing phrase."),
+    ("needless_to_say", re.compile(r"\bneedless\s+to\s+say\b", re.IGNORECASE), "If needless, cut it."),
+    ("worth_noting", re.compile(r"\bit['’]?s\s+worth\s+noting\b", re.IGNORECASE), "State the fact directly."),
+    ("holistic", re.compile(r"\bholistic\b", re.IGNORECASE), "Be specific about scope."),
+    ("empower", re.compile(r"\bempower(?:s|ed|ing)?\b", re.IGNORECASE), "Say lets you or enables."),
+    ("elevate", re.compile(r"\belevat(?:e|es|ed|ing)\b", re.IGNORECASE), "State the concrete improvement."),
+    ("navigate_complex", re.compile(r"\bnavigate\s+the\s+complexit(?:y|ies)\b", re.IGNORECASE), "Say handle or debug."),
+    ("ever_evolving", re.compile(r"\bever[-\s]evolving\b", re.IGNORECASE), "Cut filler modifier."),
+    ("fast_forward", re.compile(r"\bfast\s+forward\s+to\s+today\b", re.IGNORECASE), "Give the date or commit."),
+    ("heres_the_kicker", re.compile(r"\bhere['’]?s\s+the\s+kicker\b", re.IGNORECASE), "Drop clickbait transition."),
 ]
 
 DECORATIVE_HASHTAG_RE = re.compile(r"(?:^|\s)#[A-Za-z][A-Za-z0-9_]{1,30}")
@@ -132,6 +170,10 @@ def inspect_image_dimensions(path_or_bytes: Path | str | bytes) -> tuple[int, in
                     return (w, h) if w > 0 and h > 0 else None
             i += seg_len
     return None
+
+
+def normalize_attachments(attachments: Any) -> list[dict[str, Any]]:
+    return _normalize_attachments(attachments)
 
 
 def _normalize_attachments(attachments: Any) -> list[dict[str, Any]]:
@@ -208,6 +250,8 @@ def run_preflight(
     if plat not in PLATFORM_LIMITS:
         plat = "x"
     kind = (item_kind or "post").strip().lower()
+    if kind == "x_article":
+        kind = "article"
     ctx = (context_type or "general").strip().lower()
     atts = _normalize_attachments(attachments)
     rules = (persona or {}).get("brand_rules") if isinstance(persona, dict) else {}
@@ -562,8 +606,10 @@ def run_preflight(
 
     fail_count = sum(1 for c in checks if c["status"] == "FAIL")
     warn_count = sum(1 for c in checks if c["status"] == "WARN")
+    ok_flag = fail_count == 0
     return {
-        "ok": fail_count == 0,
+        "ok": ok_flag,
+        "passed": ok_flag,
         "overall": "FAIL" if fail_count else ("WARN" if warn_count else "PASS"),
         "fail_count": fail_count,
         "warn_count": warn_count,
@@ -579,4 +625,10 @@ def run_preflight(
         "claims_unbacked": unbacked,
         "slop_hits": slop_hits,
         "checks": checks,
+        "leds": checks,
+        "summary": {
+            "pass": len(checks) - fail_count - warn_count,
+            "warn": warn_count,
+            "fail": fail_count,
+        },
     }
