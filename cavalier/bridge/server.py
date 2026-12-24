@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -36,6 +37,10 @@ from .ops_tools import (
     homelab_services_health,
     projects_progress_report,
 )
+
+_SAFE_ITEM_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_SAFE_GOAL_ID_RE = re.compile(r"^[0-9]{1,18}$")
+
 
 COMPACT_TOOL_DEFS: list[dict[str, Any]] = [
     {
@@ -333,7 +338,11 @@ class BridgeApp:
             return self.metrics.summary(limit=int(args.get("limit", 30) or 30))
         if tname == "metrics_snapshot":
             surfaces = args.get("surfaces") if isinstance(args.get("surfaces"), list) else None
-            override_data = args.get("override_data") if isinstance(args.get("override_data"), dict) else None
+            override_data = (
+                args.get("override_data")
+                if (auth_scope == "operator" and isinstance(args.get("override_data"), dict))
+                else None
+            )
             return self.metrics.take_snapshot(
                 surfaces=surfaces,
                 override_data=override_data,
@@ -349,7 +358,9 @@ class BridgeApp:
             _, res = self._mfd_post("/api/social/new", dict(args))
             return res if isinstance(res, dict) else {"ok": False}
         if tname == "social_update_post":
-            item_id = str(args.get("id") or "")
+            item_id = str(args.get("id") or "").strip()
+            if not _SAFE_ITEM_ID_RE.match(item_id):
+                return {"ok": False, "error": "invalid_id"}
             _, res = self._mfd_post(f"/api/social/{item_id}/save-reply", dict(args))
             return res if isinstance(res, dict) else {"ok": False}
         if tname == "social_reorder_thread":
@@ -386,6 +397,8 @@ class BridgeApp:
         if tname == "handoff_read":
             return handoff_read(self.config.handoff_dir, str(args.get("rel_path") or ""), int(args.get("max_chars", 32000) or 32000))
         if tname == "handoff_import_media":
+            if auth_scope != "operator":
+                return {"ok": False, "error": "operator_required"}
             return handoff_import_media(self.config.handoff_dir, self.config.media_dir, str(args.get("rel_path") or ""), str(args.get("target_name") or ""))
 
         # Fleet & ops tools
@@ -428,7 +441,9 @@ class BridgeApp:
             _, res = self._mfd_post("/api/focus/goals", dict(args))
             return res if isinstance(res, dict) else {"ok": False}
         if tname == "focus_complete_goal":
-            gid = str(args.get("id") or "")
+            gid = str(args.get("id") or "").strip()
+            if not _SAFE_GOAL_ID_RE.match(gid):
+                return {"ok": False, "error": "invalid_id"}
             _, res = self._mfd_post(f"/api/focus/goals/{gid}/done", {})
             return res if isinstance(res, dict) else {"ok": False}
 
@@ -530,6 +545,10 @@ class BridgeApp:
         @r.route("POST", r"/api/x/publish-reply", auth="operator", halt_guarded=True)
         def _pub_reply(ctx: RequestContext) -> tuple[int, Any]:
             dry_run = bool(ctx.body.get("dry_run", True))
+            if not dry_run:
+                ok_g, why = self.governor.can_start_publish(override_window=bool(ctx.body.get("override_window", False)))
+                if not ok_g:
+                    return 429, {"ok": False, "error": "shaker_hold", "reason": why}
             res = self.driver.publish_reply(
                 str(ctx.body.get("parent_url") or ""),
                 str(ctx.body.get("text") or ""),

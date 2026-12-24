@@ -83,11 +83,24 @@ def _session_cookie_token(headers: Any) -> str | None:
     return morsel.value if morsel else None
 
 
-def _send_file_with_range(handler: BaseHTTPRequestHandler, target: Path, is_https: bool) -> None:
+def _send_file_with_range(
+    handler: BaseHTTPRequestHandler,
+    target: Path,
+    is_https: bool,
+    *,
+    is_media_download_check: bool = False,
+) -> None:
     mime, _ = mimetypes.guess_type(str(target))
     ctype = mime or "application/octet-stream"
     fsize = target.stat().st_size
     sec_hdrs = build_security_headers(is_https=is_https)
+    if is_media_download_check:
+        is_safe_inline = (
+            (ctype.startswith("image/") and ctype != "image/svg+xml")
+            or ctype.startswith("video/")
+        )
+        if not is_safe_inline:
+            sec_hdrs.append(("Content-Disposition", "attachment"))
     range_hdr = (handler.headers.get("Range") or "").strip()
 
     if range_hdr.startswith("bytes="):
@@ -181,7 +194,7 @@ def create_server(app: ConsoleApp) -> ThreadingHTTPServer:
             if not target.is_relative_to(mdir) or not target.is_file():
                 self._send_json(404, {"ok": False, "error": "not_found"}, False)
                 return
-            _send_file_with_range(self, target, self._is_https())
+            _send_file_with_range(self, target, self._is_https(), is_media_download_check=True)
 
         def _serve_static(self, rel_path: str) -> None:
             if rel_path in ("", "/"):
@@ -192,7 +205,7 @@ def create_server(app: ConsoleApp) -> ThreadingHTTPServer:
             if not target.is_relative_to(root) or not target.is_file():
                 self._send_json(404, {"ok": False, "error": "not_found"}, False)
                 return
-            _send_file_with_range(self, target, self._is_https())
+            _send_file_with_range(self, target, self._is_https(), is_media_download_check=False)
 
         def _send_json(self, status: int, payload: Any, close_conn: bool) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")

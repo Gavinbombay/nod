@@ -16,7 +16,7 @@ All public screenshots stored under `docs/captures/` are captured using a **disp
 
 - Horizontal overflow: `0px` on all 4 desktop workspaces (`1440x900`) and mobile Engage (`390x844`).
 - Lazy 3D check: `three.module.js`, `spatial-fleet.js`, and `spatial-memory.js` were NOT loaded on initial page load or 2D Operations view.
-- Automated offline test suite backing `docs/badges/build.svg`: 185 Python unit tests + 22 Nod hardening/trust tests = `207 passing`.
+- Automated offline test suite backing `docs/badges/build.svg`: 196 Python unit tests + 22 Nod hardening/trust tests = `218 passing`.
 
 ## Reproduction Notes
 

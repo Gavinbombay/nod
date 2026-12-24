@@ -1142,7 +1142,7 @@ body.is-halted .app-shell { padding-top: 36px; }
   }
   .brand-name { display: none; }
   .model-pill { max-width: 110px; padding: 0 7px; font-size: 11px; }
-  .pacing-pill { max-width: 132px; padding: 0 7px; font-size: 11px; overflow: hidden; }
+  .pacing-pill { max-width: 148px; padding: 0 8px; font-size: 11px; flex-shrink: 0; }
   .topbar-btn { padding: 0 8px; }
   .halt-btn { padding: 0 8px; }
 
@@ -1197,4 +1197,13 @@ body.is-halted .app-shell { padding-top: 36px; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.pacing-text-short { display: none; }
+
+@media (max-width: 480px) {
+  .pacing-text-full { display: none; }
+  .pacing-text-short { display: inline; }
+  .model-pill { max-width: 96px; }
+  .pacing-pill { max-width: none; gap: 5px; }
 }

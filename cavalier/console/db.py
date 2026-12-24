@@ -184,6 +184,29 @@ def _safe_json(val: Any, fallback: Any) -> Any:
         return fallback
 
 
+SAFE_NON_PIN_SOCIAL_STATUSES = frozenset({"INBOX", "SCOUT", "DRAFTING", "SAVED", "WAITING_OPERATOR"})
+PRIVILEGED_SOCIAL_STATUSES = frozenset({"QUEUED", "SCHEDULED", "SHAKER_QUEUED", "SHIPPED", "APPROVED"})
+SENSITIVE_SOCIAL_FIELDS = (
+    "proof_preflight", "proof_preflight_json",
+    "laya_verdict", "laya_verdict_json",
+    "approval_receipt", "approval_receipt_json",
+    "final_text", "shipped_at_utc", "live_url",
+)
+
+
+def _sanitize_social_payload(payload: dict[str, Any], *, allow_privileged: bool = False) -> dict[str, Any]:
+    clean = dict(payload)
+    kind = str(clean.get("kind") or "studio").strip().lower()
+    raw_status = str(clean.get("status") or ("SCOUT" if kind == "scout" else ("INBOX" if kind in ("comment", "mention", "reply") else "SAVED"))).strip().upper()
+    if not allow_privileged:
+        for k in SENSITIVE_SOCIAL_FIELDS:
+            clean.pop(k, None)
+        if raw_status not in SAFE_NON_PIN_SOCIAL_STATUSES:
+            raw_status = "SCOUT" if kind == "scout" else ("INBOX" if kind in ("comment", "mention", "reply") else "SAVED")
+    clean["status"] = raw_status
+    return clean
+
+
 class CavalierDB:
     """Thread-safe SQLite repository with idempotent additive migrations."""
 
@@ -309,11 +332,12 @@ class CavalierDB:
         finally:
             conn.close()
 
-    def create_social_item(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def create_social_item(self, payload: dict[str, Any], *, allow_privileged: bool = False) -> dict[str, Any]:
+        clean = _sanitize_social_payload(payload, allow_privileged=allow_privileged)
         now = utc_now_iso()
-        item_id = str(payload.get("id") or f"soc-{uuid.uuid4().hex[:12]}")
-        ext_id = payload.get("external_id") or None
-        fmt = str(payload.get("format_kind") or "post").strip().lower()
+        item_id = str(clean.get("id") or f"soc-{uuid.uuid4().hex[:12]}")
+        ext_id = clean.get("external_id") or None
+        fmt = str(clean.get("format_kind") or "post").strip().lower()
         if fmt not in ("post", "thread", "article", "video", "reply"):
             fmt = "post"
         conn = self._connect()
@@ -332,32 +356,32 @@ class CavalierDB:
                 """,
                 (
                     item_id,
-                    str(payload.get("platform") or "x"),
-                    str(payload.get("kind") or "studio"),
+                    str(clean.get("platform") or "x"),
+                    str(clean.get("kind") or "studio"),
                     ext_id,
-                    str(payload.get("author_handle") or ""),
-                    str(payload.get("author_name") or ""),
-                    str(payload.get("source_text") or ""),
-                    str(payload.get("source_url") or ""),
-                    str(payload.get("parent_url") or ""),
-                    str(payload.get("source_created_at") or ""),
-                    str(payload.get("user_reply") or payload.get("text") or ""),
-                    str(payload.get("proofed_reply") or ""),
-                    json.dumps(payload.get("proof_notes") or []),
-                    json.dumps(payload.get("proof_preflight") or {}),
-                    json.dumps(payload.get("laya_verdict") or {}),
-                    str(payload.get("final_text") or ""),
-                    str(payload.get("media_path") or ""),
-                    str(payload.get("status") or "SAVED"),
-                    str(payload.get("scheduled_at_utc") or ""),
-                    int(payload.get("scheduled_delta_secs") or 0),
-                    str(payload.get("niche_tag") or ""),
-                    int(payload.get("scout_score") or 0),
-                    str(payload.get("scout_angle") or ""),
-                    json.dumps(payload.get("metrics") or {}),
+                    str(clean.get("author_handle") or ""),
+                    str(clean.get("author_name") or ""),
+                    str(clean.get("source_text") or ""),
+                    str(clean.get("source_url") or ""),
+                    str(clean.get("parent_url") or ""),
+                    str(clean.get("source_created_at") or ""),
+                    str(clean.get("user_reply") or clean.get("text") or ""),
+                    str(clean.get("proofed_reply") or ""),
+                    json.dumps(clean.get("proof_notes") or []),
+                    json.dumps(clean.get("proof_preflight") or {}),
+                    json.dumps(clean.get("laya_verdict") or {}),
+                    str(clean.get("final_text") or ""),
+                    str(clean.get("media_path") or ""),
+                    str(clean.get("status") or "SAVED"),
+                    str(clean.get("scheduled_at_utc") or ""),
+                    int(clean.get("scheduled_delta_secs") or 0),
+                    str(clean.get("niche_tag") or ""),
+                    int(clean.get("scout_score") or 0),
+                    str(clean.get("scout_angle") or ""),
+                    json.dumps(clean.get("metrics") or {}),
                     fmt,
-                    str(payload.get("article_title") or ""),
-                    str(payload.get("cover_path") or ""),
+                    str(clean.get("article_title") or ""),
+                    str(clean.get("cover_path") or ""),
                     now,
                     now,
                 ),
@@ -367,7 +391,7 @@ class CavalierDB:
             conn.close()
         return self.get_social_item(item_id) or {"id": item_id}
 
-    def ingest_social_items(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+    def ingest_social_items(self, items: list[dict[str, Any]], *, allow_privileged: bool = False) -> dict[str, Any]:
         inserted = 0
         skipped = 0
         for raw in items:
@@ -383,7 +407,7 @@ class CavalierDB:
                 if exists:
                     skipped += 1
                     continue
-            self.create_social_item(raw)
+            self.create_social_item(raw, allow_privileged=allow_privileged)
             inserted += 1
         return {"inserted": inserted, "skipped": skipped}
 
@@ -416,6 +440,8 @@ class CavalierDB:
         return self.get_social_item(item_id)
 
     def bulk_archive_social(self, item_ids: list[str], status: str = "ARCHIVED") -> int:
+        if status != "ARCHIVED":
+            raise ValueError("bulk_archive_social only permits status='ARCHIVED'")
         ids = [str(i).strip() for i in item_ids if str(i).strip()]
         if not ids:
             return 0
@@ -424,7 +450,23 @@ class CavalierDB:
         try:
             cur = conn.execute(
                 f"UPDATE social_items SET status = ?, updated_at = ? WHERE id IN ({placeholders})",
-                (status, utc_now_iso(), *ids),
+                ("ARCHIVED", utc_now_iso(), *ids),
+            )
+            conn.commit()
+            return int(cur.rowcount)
+        finally:
+            conn.close()
+
+    def pass_scout_items(self, item_ids: list[str]) -> int:
+        ids = [str(i).strip() for i in item_ids if str(i).strip()]
+        if not ids:
+            return 0
+        placeholders = ",".join("?" for _ in ids)
+        conn = self._connect()
+        try:
+            cur = conn.execute(
+                f"UPDATE social_items SET status = 'PASSED', updated_at = ? WHERE kind = 'scout' AND id IN ({placeholders})",
+                (utc_now_iso(), *ids),
             )
             conn.commit()
             return int(cur.rowcount)
@@ -502,43 +544,92 @@ class CavalierDB:
         finally:
             conn.close()
 
-    def upsert_comms(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def upsert_comms(self, payload: dict[str, Any], *, restrict_ingest: bool = False) -> dict[str, Any]:
         now = utc_now_iso()
         cid = str(payload.get("id") or f"cm-{uuid.uuid4().hex[:10]}")
+        req_status = str(payload.get("status") or "PENDING").strip().upper()
+        receipt = payload.get("approval_receipt")
+        if restrict_ingest:
+            if req_status not in ("PENDING", "WAITING_OPERATOR"):
+                req_status = "PENDING"
+            receipt = None
         conn = self._connect()
         try:
-            conn.execute(
-                """
-                INSERT INTO comms_items (
-                    id, is_sample, platform, source_type, author_handle,
-                    source_ref, source_title, source_body, draft_text,
-                    attachments_json, context_type, status, provenance_tags_json,
-                    approval_receipt_json, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET
-                    draft_text=excluded.draft_text,
-                    status=excluded.status,
-                    updated_at=excluded.updated_at
-                """,
-                (
-                    cid,
-                    int(bool(payload.get("is_sample", False))),
-                    str(payload.get("platform") or "github"),
-                    str(payload.get("source_type") or "issue"),
-                    str(payload.get("author_handle") or ""),
-                    str(payload.get("source_ref") or ""),
-                    str(payload.get("source_title") or ""),
-                    str(payload.get("source_body") or ""),
-                    str(payload.get("draft_text") or ""),
-                    json.dumps(payload.get("attachments") or []),
-                    str(payload.get("context_type") or "general"),
-                    str(payload.get("status") or "PENDING"),
-                    json.dumps(payload.get("provenance_tags") or []),
-                    json.dumps(payload.get("approval_receipt")) if payload.get("approval_receipt") else None,
-                    now,
-                    now,
-                ),
-            )
+            if restrict_ingest:
+                conn.execute(
+                    """
+                    INSERT INTO comms_items (
+                        id, is_sample, platform, source_type, author_handle,
+                        source_ref, source_title, source_body, draft_text,
+                        attachments_json, context_type, status, provenance_tags_json,
+                        approval_receipt_json, created_at, updated_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        draft_text=CASE
+                            WHEN comms_items.status IN ('APPROVED','DISMISSED','ARCHIVED') THEN comms_items.draft_text
+                            ELSE excluded.draft_text
+                        END,
+                        status=CASE
+                            WHEN comms_items.status IN ('APPROVED','DISMISSED','ARCHIVED') THEN comms_items.status
+                            ELSE excluded.status
+                        END,
+                        updated_at=CASE
+                            WHEN comms_items.status IN ('APPROVED','DISMISSED','ARCHIVED') THEN comms_items.updated_at
+                            ELSE excluded.updated_at
+                        END
+                    """,
+                    (
+                        cid,
+                        int(bool(payload.get("is_sample", False))),
+                        str(payload.get("platform") or "github"),
+                        str(payload.get("source_type") or "issue"),
+                        str(payload.get("author_handle") or ""),
+                        str(payload.get("source_ref") or ""),
+                        str(payload.get("source_title") or ""),
+                        str(payload.get("source_body") or ""),
+                        str(payload.get("draft_text") or ""),
+                        json.dumps(payload.get("attachments") or []),
+                        str(payload.get("context_type") or "general"),
+                        req_status,
+                        json.dumps(payload.get("provenance_tags") or []),
+                        None,
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO comms_items (
+                        id, is_sample, platform, source_type, author_handle,
+                        source_ref, source_title, source_body, draft_text,
+                        attachments_json, context_type, status, provenance_tags_json,
+                        approval_receipt_json, created_at, updated_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(id) DO UPDATE SET
+                        draft_text=excluded.draft_text,
+                        status=excluded.status,
+                        updated_at=excluded.updated_at
+                    """,
+                    (
+                        cid,
+                        int(bool(payload.get("is_sample", False))),
+                        str(payload.get("platform") or "github"),
+                        str(payload.get("source_type") or "issue"),
+                        str(payload.get("author_handle") or ""),
+                        str(payload.get("source_ref") or ""),
+                        str(payload.get("source_title") or ""),
+                        str(payload.get("source_body") or ""),
+                        str(payload.get("draft_text") or ""),
+                        json.dumps(payload.get("attachments") or []),
+                        str(payload.get("context_type") or "general"),
+                        req_status,
+                        json.dumps(payload.get("provenance_tags") or []),
+                        json.dumps(receipt) if receipt else None,
+                        now,
+                        now,
+                    ),
+                )
             conn.commit()
             row = conn.execute("SELECT * FROM comms_items WHERE id = ?", (cid,)).fetchone()
             return dict(row) if row else {"id": cid}

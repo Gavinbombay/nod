@@ -16,6 +16,7 @@ from ..social_engine import evaluate_draft
 from ..social_platforms import get_github_repos, get_hf_local, get_hf_overview
 
 SAFE_MEDIA_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ALLOWED_UPLOAD_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".webm"})
 
 
 def register(app: Any) -> None:
@@ -144,10 +145,29 @@ def register(app: Any) -> None:
             cover_path=cover,
         )
         payload = dict(b)
-        payload["proof_preflight"] = pf
+        is_pin = ctx.auth_mode == "pin"
+        if is_pin:
+            req_status = str(payload.get("status") or "SAVED").strip().upper()
+            if req_status in ("QUEUED", "SCHEDULED", "SHAKER_QUEUED") and not pf["ok"]:
+                return 409, {"ok": False, "error": "preflight_failed", "preflight": pf}
         payload["format_kind"] = fmt
-        item = app.db.create_social_item(payload)
-        app.db.audit("social_create", item.get("id"), f"kind={item.get('kind')} fmt={fmt}")
+        if is_pin:
+            payload["proof_preflight"] = pf
+        else:
+            # Non-PIN callers cannot supply preflight verdicts or privileged statuses.
+            payload.pop("proof_preflight", None)
+            payload.pop("proof_preflight_json", None)
+            payload.pop("laya_verdict", None)
+            payload.pop("laya_verdict_json", None)
+            payload.pop("approval_receipt", None)
+            payload.pop("approval_receipt_json", None)
+            payload.pop("final_text", None)
+            payload.pop("shipped_at_utc", None)
+            payload.pop("live_url", None)
+        item = app.db.create_social_item(payload, allow_privileged=is_pin)
+        if not is_pin:
+            item = app.db.update_social_item(str(item.get("id")), {"proof_preflight_json": json.dumps(pf)}) or item
+        app.db.audit("social_create", item.get("id"), f"kind={item.get('kind')} fmt={fmt} auth={ctx.auth_mode}")
         return 200, {"ok": True, "item": item, "preflight": pf}
 
     @r.route("POST", r"/api/social/ingest", auth="pin_or_bridge", halt_guarded=True, max_bytes=524288)
@@ -155,7 +175,7 @@ def register(app: Any) -> None:
         items = ctx.body.get("items") or []
         if not isinstance(items, list):
             return 400, {"ok": False, "error": "items_list_required"}
-        res = app.db.ingest_social_items(items)
+        res = app.db.ingest_social_items(items, allow_privileged=False)
         return 200, {"ok": True, **res}
 
     @r.route("POST", r"/api/social/check-duplicate", auth="pin_or_bridge", halt_guarded=False, max_bytes=32768)
@@ -167,7 +187,10 @@ def register(app: Any) -> None:
         ids = ctx.body.get("ids") or []
         if not isinstance(ids, list):
             return 400, {"ok": False, "error": "ids_list_required"}
-        count = app.db.bulk_archive_social(ids, status=str(ctx.body.get("status") or "ARCHIVED"))
+        req_status = str(ctx.body.get("status") or "ARCHIVED").strip().upper()
+        if req_status != "ARCHIVED":
+            return 400, {"ok": False, "error": "invalid_archive_status"}
+        count = app.db.bulk_archive_social(ids, status="ARCHIVED")
         return 200, {"ok": True, "updated": count}
 
     @r.route("POST", r"/api/social/thread/reorder", auth="pin_or_bridge", halt_guarded=True, max_bytes=65536)
@@ -309,7 +332,7 @@ def register(app: Any) -> None:
     def _scout_pass_stale(_ctx: RequestContext) -> tuple[int, Any]:
         scout_items = app.db.list_social_items(bucket="scout", limit=500)
         passed_ids = [str(it["id"]) for it in scout_items if str(it.get("status") or "") in ("INBOX", "SCOUT")]
-        count = app.db.bulk_archive_social(passed_ids, status="PASSED") if passed_ids else 0
+        count = app.db.pass_scout_items(passed_ids) if passed_ids else 0
         app.db.audit("scout_pass_stale", "scout", f"passed={count}")
         return 200, {"ok": True, "passed": count}
 
@@ -362,9 +385,11 @@ def register(app: Any) -> None:
 
     @r.route("POST", r"/api/social/media/upload", auth="pin", halt_guarded=True, max_bytes=16 * 1024 * 1024)
     def _upload_media(ctx: RequestContext) -> tuple[int, Any]:
-        fname = str(ctx.headers.get("x-filename") or "upload.bin").strip()
-        if not SAFE_MEDIA_NAME_RE.match(fname) or ".." in fname:
+        fname = str(ctx.headers.get("x-filename") or "").strip()
+        if not fname or not SAFE_MEDIA_NAME_RE.match(fname) or ".." in fname:
             return 400, {"ok": False, "error": "invalid_filename"}
+        if Path(fname).suffix.lower() not in ALLOWED_UPLOAD_EXTS:
+            return 400, {"ok": False, "error": "unsupported_media_extension"}
         if not ctx.raw_body:
             return 400, {"ok": False, "error": "empty_upload"}
         app.config.media_dir.mkdir(parents=True, exist_ok=True)

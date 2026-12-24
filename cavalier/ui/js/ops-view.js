@@ -108,6 +108,7 @@ export function initOpsView(root) {
     const jobs = (jRes.ok && Array.isArray(jRes.data?.jobs)) ? jRes.data.jobs : (Array.isArray(jRes.data) ? jRes.data : []);
     const gpus = Array.isArray(vitals.gpus) ? vitals.gpus : [];
     const workers = Array.isArray(vitals.workers) ? vitals.workers : [];
+    const fmtPct = (v) => (v === null || v === undefined || v === "" || String(v).toLowerCase() === "n/a") ? "n/a" : `${v}%`;
     const colab = vitals.colab || {};
     const runpod = vitals.columbus || vitals.runpod || {};
 
@@ -129,8 +130,8 @@ export function initOpsView(root) {
         <div class="grid-3">
           <div class="host-plate">
             <div class="row-between"><strong>Controller (CPU / iGPU / NPU)</strong><span class="chip chip-ok">2D Live</span></div>
-            <div class="host-stat-row"><span class="muted">CPU Load</span><span class="mono">${esc(vitals.cpu_pct ?? vitals.nuc?.cpu_pct ?? "n/a")}%</span></div>
-            <div class="host-stat-row"><span class="muted">Memory</span><span class="mono">${esc(vitals.ram_pct ?? vitals.nuc?.ram_pct ?? "n/a")}%</span></div>
+            <div class="host-stat-row"><span class="muted">CPU Load</span><span class="mono">${esc(fmtPct(vitals.cpu_pct ?? vitals.nuc?.cpu_pct))}</span></div>
+            <div class="host-stat-row"><span class="muted">Memory</span><span class="mono">${esc(fmtPct(vitals.ram_pct ?? vitals.nuc?.ram_pct))}</span></div>
             <div class="host-stat-row"><span class="muted">GPUs Reported</span><span class="mono">${gpus.length}</span></div>
           </div>
 
@@ -160,7 +161,7 @@ export function initOpsView(root) {
                   <strong>${esc(name)}</strong>
                   <span class="chip ${/busy|run/i.test(state) ? "chip-info" : /drain|off|err/i.test(state) ? "chip-warn" : "chip-ok"}">${esc(state)}</span>
                 </div>
-                <div class="host-stat-row"><span class="muted">Utilization</span><span class="mono">${esc(g.util_pct ?? g.gpu_util_pct ?? 0)}%</span></div>
+                <div class="host-stat-row"><span class="muted">Utilization</span><span class="mono">${esc(fmtPct(g.util_pct ?? g.gpu_util_pct ?? 0))}</span></div>
                 <div class="meter"><div class="meter-fill ${pct > 85 ? "is-warn" : "is-ok"}" style="width:${pct}%"></div></div>
                 <div class="host-stat-row">
                   <span class="muted">VRAM</span>

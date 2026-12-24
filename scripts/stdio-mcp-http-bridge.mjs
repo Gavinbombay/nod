@@ -63,6 +63,25 @@ function sendJson(res, statusCode, payload, extraHeaders = {}) {
   res.end(JSON.stringify(payload));
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isValidJsonRpcRequest(value) {
+  if (!isPlainObject(value)) return false;
+  if (typeof value.method !== 'string' || !value.method.trim()) return false;
+  if (
+    Object.hasOwn(value, 'id') &&
+    value.id !== null &&
+    value.id !== undefined &&
+    typeof value.id !== 'string' &&
+    typeof value.id !== 'number'
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function childEnv() {
   const env = { ...process.env };
   delete env.MCP_BRIDGE_TOKEN_FILE;
@@ -122,7 +141,7 @@ function ensureChild() {
     } catch {
       return;
     }
-    if (msg && Object.hasOwn(msg, 'id') && pending.has(String(msg.id))) {
+    if (isPlainObject(msg) && Object.hasOwn(msg, 'id') && pending.has(String(msg.id))) {
       const entry = pending.get(String(msg.id));
       clearTimeout(entry.timer);
       pending.delete(String(msg.id));
@@ -135,6 +154,9 @@ function ensureChild() {
 }
 
 function sendJsonRpc(payload, timeoutMs = REQUEST_TIMEOUT_MS) {
+  if (!isValidJsonRpcRequest(payload)) {
+    return Promise.reject(new TypeError('Invalid JSON-RPC request'));
+  }
   const task = queue.then(async () => {
     const proc = ensureChild();
     const isNotification = payload.id === undefined || payload.id === null;
@@ -245,6 +267,14 @@ const server = createServer(async (req, res) => {
     const parsed = JSON.parse(bodyText);
 
     if (Array.isArray(parsed)) {
+      if (!parsed.length || !parsed.every(isValidJsonRpcRequest)) {
+        sendJson(res, 400, {
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32600, message: 'Invalid Request' },
+        });
+        return;
+      }
       const results = [];
       for (const item of parsed) {
         const out = await sendJsonRpc(item);
@@ -262,6 +292,15 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (!isValidJsonRpcRequest(parsed)) {
+      sendJson(res, 400, {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32600, message: 'Invalid Request' },
+      });
+      return;
+    }
+
     const out = await sendJsonRpc(parsed);
     if (out === null) {
       res.writeHead(202, {
@@ -273,17 +312,18 @@ const server = createServer(async (req, res) => {
     }
     sendJson(res, 200, out);
   } catch (err) {
-    const message =
-      err instanceof SyntaxError
-        ? 'Invalid JSON payload'
-        : err instanceof Error
-          ? err.message
-          : 'Bridge error';
-    const status = err instanceof SyntaxError ? 400 : 500;
-    sendJson(res, status, {
+    if (err instanceof SyntaxError) {
+      sendJson(res, 400, {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Invalid JSON payload' },
+      });
+      return;
+    }
+    sendJson(res, 500, {
       jsonrpc: '2.0',
       id: null,
-      error: { code: status === 400 ? -32700 : -32603, message },
+      error: { code: -32603, message: 'Bridge error' },
     });
   }
 });

@@ -113,7 +113,9 @@ function paintPacing() {
   const awake = Boolean(st.nl?.awake ?? st.window_active ?? true);
   const armed = Boolean(st.shaker_armed);
   pip.className = `pip ${store.halted ? "pip-danger" : (armed && (awake || ov.active) ? "pip-ok" : "pip-warn")}`;
-  label.textContent = store.halted ? "Halted" : (awake ? "Shaker Active" : "Sleeping");
+  const fullTxt = store.halted ? "Halted" : (awake ? "Shaker Active" : "Sleeping");
+  const shortTxt = store.halted ? "Halted" : (awake ? "Active" : "Sleep");
+  label.innerHTML = `<span class="pacing-text-full">${fullTxt}</span><span class="pacing-text-short">${shortTxt}</span>`;
   delta.textContent = st.next_delta_secs ? fmtCountdown(st.next_delta_secs) : "";
 
   clearInterval(overrideTimer);

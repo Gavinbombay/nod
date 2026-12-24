@@ -55,18 +55,51 @@ def extract_client_ip(headers: Any, remote_addr: str) -> str:
     return remote or "127.0.0.1"
 
 
+def _header_values(headers: Any, name: str) -> list[str]:
+    """Return all values for a header name case-insensitively."""
+    target = name.lower()
+    if hasattr(headers, "get_all"):
+        vals = headers.get_all(name)
+        if vals:
+            return [str(v) for v in vals]
+    if hasattr(headers, "items"):
+        return [str(v) for k, v in headers.items() if str(k).lower() == target]
+    v = headers.get(name)
+    return [str(v)] if v is not None else []
+
+
+def _parse_content_length(headers: Any) -> tuple[bool, int]:
+    """Validate framing headers strictly against TE/CL smuggling.
+
+    Returns (ok, length). Rejects non-empty Transfer-Encoding, duplicate/multiple
+    Content-Length headers, comma-separated Content-Length, negative, or non-integer.
+    """
+    te_vals = [v.strip() for v in _header_values(headers, "Transfer-Encoding") if v.strip()]
+    if te_vals:
+        return False, -1
+    cl_vals = _header_values(headers, "Content-Length")
+    if not cl_vals:
+        return True, 0
+    if len(cl_vals) > 1:
+        return False, -1
+    raw = cl_vals[0].strip()
+    if not raw:
+        return True, 0
+    if "," in raw or not raw.isdigit():
+        return False, -1
+    length = int(raw)
+    if length < 0:
+        return False, -1
+    return True, length
+
+
 def drain_request_body(rfile: Any, headers: Any, max_drain: int = MAX_DRAIN_BYTES) -> bool:
     """Drain remaining Content-Length bytes to prevent HTTP/1.1 keep-alive desync.
 
     Returns True when the stream is cleanly drained, False if the caller must close.
     """
-    raw_len = headers.get("Content-Length")
-    if raw_len is None or str(raw_len).strip() == "":
-        te = (headers.get("Transfer-Encoding") or "").strip().lower()
-        return te == ""
-    try:
-        remaining = int(raw_len)
-    except ValueError:
+    ok, remaining = _parse_content_length(headers)
+    if not ok:
         return False
     if remaining <= 0:
         return True
@@ -329,6 +362,17 @@ class HttpRouter:
         spec, params = self.match(method, path)
         sec_hdrs = build_security_headers(is_https=is_https)
 
+        framing_ok, framing_len = _parse_content_length(headers)
+        if not framing_ok:
+            return (
+                RouteResponse(
+                    status=int(HTTPStatus.BAD_REQUEST),
+                    payload={"ok": False, "error": "ambiguous_framing"},
+                    headers=sec_hdrs,
+                ),
+                True,
+            )
+
         if spec is None:
             drained = drain_request_body(rfile, headers)
             return (
@@ -396,28 +440,7 @@ class HttpRouter:
         raw_body = b""
         should_close = False
         if method.upper() in ("POST", "PUT", "PATCH", "DELETE"):
-            raw_len = headers.get("Content-Length")
-            try:
-                length = int(raw_len or "0")
-            except ValueError:
-                drained = drain_request_body(rfile, headers)
-                return (
-                    RouteResponse(
-                        status=int(HTTPStatus.BAD_REQUEST),
-                        payload={"ok": False, "error": "invalid_content_length"},
-                        headers=sec_hdrs,
-                    ),
-                    not drained,
-                )
-            if length < 0:
-                return (
-                    RouteResponse(
-                        status=int(HTTPStatus.BAD_REQUEST),
-                        payload={"ok": False, "error": "invalid_content_length"},
-                        headers=sec_hdrs,
-                    ),
-                    True,
-                )
+            length = framing_len
             if length > spec.max_bytes:
                 drained = drain_request_body(rfile, headers)
                 return (
@@ -430,8 +453,21 @@ class HttpRouter:
                 )
             if length > 0:
                 raw_body = rfile.read(length)
+                if len(raw_body) != length:
+                    return (
+                        RouteResponse(
+                            status=int(HTTPStatus.BAD_REQUEST),
+                            payload={"ok": False, "error": "incomplete_body"},
+                            headers=sec_hdrs,
+                        ),
+                        True,
+                    )
                 ctype = (headers.get("Content-Type") or "").lower()
-                if "multipart/" not in ctype and "application/octet-stream" not in ctype:
+                skip_json = any(
+                    tok in ctype
+                    for tok in ("multipart/", "application/octet-stream", "image/", "video/")
+                )
+                if not skip_json:
                     try:
                         parsed = json.loads(raw_body.decode("utf-8"))
                         if not isinstance(parsed, dict):

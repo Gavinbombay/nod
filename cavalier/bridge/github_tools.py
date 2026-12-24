@@ -269,6 +269,8 @@ def handoff_import_media(
     name = (target_name or res.name).strip()
     if not SAFE_NAME_RE.match(name) or ".." in name:
         return {"ok": False, "error": "invalid_target_name"}
+    if Path(name).suffix.lower() not in ALLOWED_IMAGE_EXTS:
+        return {"ok": False, "error": "unsupported_target_extension"}
     try:
         raw = read_regular_nofollow(res, max_bytes=32 * 1024 * 1024)
         media_dir.mkdir(parents=True, exist_ok=True)
@@ -276,10 +278,8 @@ def handoff_import_media(
         if not dst.is_relative_to(media_dir.resolve()):
             return {"ok": False, "error": "target_outside_media_dir"}
         fd = os.open(str(dst), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | (os.O_NOFOLLOW if hasattr(os, "O_NOFOLLOW") else 0), 0o644)
-        try:
-            os.write(fd, raw)
-        finally:
-            os.close(fd)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(raw)
         return {"ok": True, "filename": name, "bytes": len(raw)}
     except OSError as exc:
         return {"ok": False, "error": str(exc)[:120]}
