@@ -1,13 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="166" height="26" role="img" aria-label="security audit: PENDING">
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="26" role="img" aria-label="security audit: CLEAN_PASS">
   <linearGradient id="b3" x2="0" y2="100%"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-opacity=".16"/></linearGradient>
-  <mask id="m3"><rect width="166" height="26" rx="5" fill="#fff"/></mask>
+  <mask id="m3"><rect width="184" height="26" rx="5" fill="#fff"/></mask>
   <g mask="url(#m3)">
     <path fill="#1b2029" d="M0 0h94v26H0z"/>
-    <path fill="#8c672e" d="M94 0h72v26H94z"/>
-    <path fill="url(#b3)" d="M0 0h166v26H0z"/>
+    <path fill="#2f6f4e" d="M94 0h90v26H94z"/>
+    <path fill="url(#b3)" d="M0 0h184v26H0z"/>
   </g>
   <g fill="#f3f5f7" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
     <text x="47" y="17">security audit</text>
-    <text x="130" y="17" font-weight="600">PENDING</text>
+    <text x="139" y="17" font-weight="600">CLEAN_PASS</text>
   </g>
 </svg>
