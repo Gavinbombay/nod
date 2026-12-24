@@ -1,0 +1,19 @@
+{
+  "name": "Cavalier Workbench",
+  "short_name": "Cavalier",
+  "description": "Human-gated social engagement workbench and operations console.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0c0e",
+  "theme_color": "#0b0c0e",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

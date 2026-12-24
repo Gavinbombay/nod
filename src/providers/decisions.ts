@@ -21,11 +21,24 @@ const services = {
     rate: 0.042,
   },
   typesafe: {
-    url: 'https://api.typesafe.ai/v1/systemone',
+    url: process.env.TYPESAFE_BASE_URL?.trim() || 'https://api.typesafe.ai/v1/systemone',
     model: 'jev-1.13.0',
     rate: 0.042,
   },
 };
+const LOCAL_TYPESAFE_TIMEOUT_MS = 2_000;
+const LOCAL_TYPESAFE_COOLDOWN_MS = 60_000;
+const localTypesafeDownUntil = new Map<string, number>();
+
+function isLoopbackUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 const usageSchema = z.object({
   input_tokens: z.number().int().nonnegative(),
   output_tokens: z.number().int().nonnegative().default(0),
@@ -181,6 +194,10 @@ export function createDecisionModel(options: {
         connection.provider === 'openai'
           ? `${openAIBaseUrl(connection.region)}/decisions`
           : service.url;
+      const localTypesafe = connection.provider === 'typesafe' && isLoopbackUrl(url);
+      if (localTypesafe && Date.now() < (localTypesafeDownUntil.get(url) ?? 0)) {
+        return undefined;
+      }
       const {
         instructions,
         input,
@@ -261,7 +278,7 @@ export function createDecisionModel(options: {
       let httpStatus: number | undefined;
       try {
         const requestSignal = AbortSignal.any([
-          AbortSignal.timeout(45_000),
+          AbortSignal.timeout(localTypesafe ? LOCAL_TYPESAFE_TIMEOUT_MS : 45_000),
           ...(signal ? [signal] : []),
         ]);
         requestSignal.throwIfAborted();
@@ -329,6 +346,7 @@ export function createDecisionModel(options: {
         )
           throw new Error();
         signal?.throwIfAborted();
+        if (localTypesafe) localTypesafeDownUntil.delete(url);
         status = 'succeeded';
         return {
           ...selected[0],
@@ -353,6 +371,10 @@ export function createDecisionModel(options: {
       } catch (error) {
         status = signal?.aborted ? 'cancelled' : 'failed';
         signal?.throwIfAborted();
+        if (localTypesafe) {
+          localTypesafeDownUntil.set(url, Date.now() + LOCAL_TYPESAFE_COOLDOWN_MS);
+          return undefined;
+        }
         if (error instanceof ModelServiceError) {
           Object.assign(error, { code: failure });
           throw error;

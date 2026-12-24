@@ -1,14 +1,24 @@
-Nod
-Copyright 2026 n8n GmbH
+Cavalier Workbench on Nod
+Copyright 2026 Gavinbombay (https://github.com/Gavinbombay/nod)
 
-This product includes software developed at n8n GmbH (https://n8n.io/).
+This repository is a derivative fork of Nod, licensed under the Apache License, Version 2.0.
 
-The local phoneme processor includes Spellophone and eSpeak NG under
-GPL-3.0-or-later. Its source file src/providers/local-speech/phonemizer-worker.ts
-is distributed under GPL-3.0-or-later. See desktop/licenses/speech.md for component
-attribution and corresponding source. Desktop builds include the license and
-verified source archives under engine/licenses/speech.
+Upstream Project: Nod
+Copyright 2026 n8n GmbH (https://n8n.io/)
+Source: https://github.com/n8n-io/nod
+Licensed under the Apache License, Version 2.0.
 
-Agent Plugins 1.0.0 JSON Schemas
-Source: https://github.com/agentplugins/agent-plugins-spec
-Schemas in src/server/agent-plugins/ are distributed under Apache-2.0.
+Third-Party Components and Attributions
+
+1. Local Phoneme Processor (from upstream Nod)
+   Includes Spellophone and eSpeak NG under GPL-3.0-or-later.
+   Source file: src/providers/local-speech/phonemizer-worker.ts
+   See desktop/licenses/speech.md for component attribution and corresponding source.
+
+2. Agent Plugins 1.0.0 JSON Schemas (from upstream Nod)
+   Source: https://github.com/agentplugins/agent-plugins-spec
+   Schemas in src/server/agent-plugins/ are distributed under Apache-2.0.
+
+3. Three.js (opt-in 3D Topology view in cavalier/ui/vendor/)
+   Copyright 2010-2025 three.js authors
+   Licensed under the MIT License. See cavalier/ui/vendor/THREE-LICENSE.txt.

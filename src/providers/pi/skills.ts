@@ -1,11 +1,25 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { basename, resolve, sep } from 'node:path';
+import { basename, isAbsolute, resolve, sep } from 'node:path';
 import { loadSkills, parseFrontmatter } from '@earendil-works/pi-coding-agent';
 import type { SkillLibrary } from '../../ports/agent.ts';
+
+export interface SkillLibraryOptions {
+  extraDirs?: readonly string[];
+  allowOverride?: boolean;
+}
+
+export function parseExtraSkillsDirs(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .split(':')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0 && !entry.includes('\0') && isAbsolute(entry));
+}
 
 export function createSkillLibrary(
   directory: string | readonly string[],
   excluded: readonly string[] = [],
+  options: SkillLibraryOptions = {},
 ): SkillLibrary {
   const roots = (typeof directory === 'string' ? [directory] : directory).map((path) =>
     realpathSync(path),
@@ -49,7 +63,56 @@ export function createSkillLibrary(
         )
         .join('')}.`,
     );
-  const enabled = skills.filter((skill) => !skill.disableModelInvocation);
+  const allowedRoots = [...roots];
+  const builtInNames = new Set([...excluded, ...skills.map((skill) => skill.name)]);
+  const merged = new Map(skills.map((skill) => [skill.name, skill]));
+  const allowOverride = options.allowOverride === true;
+  for (const rawExtra of options.extraDirs ?? []) {
+    if (!rawExtra || rawExtra.includes('\0') || !isAbsolute(rawExtra)) continue;
+    let realExtra: string;
+    try {
+      realExtra = realpathSync(rawExtra);
+      if (!statSync(realExtra).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+    if (!allowedRoots.includes(realExtra)) {
+      allowedRoots.push(realExtra);
+    }
+    let entries;
+    try {
+      entries = readdirSync(realExtra, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      let entryDir: string;
+      let skillFile: string;
+      try {
+        entryDir = realpathSync(resolve(realExtra, entry.name));
+        if (!entryDir.startsWith(realExtra + sep) || !statSync(entryDir).isDirectory()) continue;
+        skillFile = checkedPath(entryDir, 'SKILL.md');
+      } catch {
+        continue;
+      }
+      const extraLoaded = loadSkills({
+        cwd: realExtra,
+        agentDir: realExtra,
+        skillPaths: [skillFile],
+        includeDefaults: false,
+      });
+      if (extraLoaded.diagnostics.length || extraLoaded.skills.length !== 1) continue;
+      const skill = extraLoaded.skills[0]!;
+      if (skill.name !== basename(skill.baseDir)) continue;
+      if (excluded.includes(skill.name)) continue;
+      if (builtInNames.has(skill.name) && !allowOverride) continue;
+      if (!allowOverride && merged.has(skill.name)) continue;
+      merged.set(skill.name, skill);
+    }
+  }
+  const enabled = [...merged.values()].filter((skill) => !skill.disableModelInvocation);
   const byName = new Map(enabled.map((skill) => [skill.name, skill.baseDir]));
   const toolsOf = (path: string) =>
     [parseFrontmatter(readFileSync(path, 'utf8')).frontmatter.tools]
@@ -71,7 +134,7 @@ export function createSkillLibrary(
     read(name: string, file = 'SKILL.md') {
       const base =
         byName.get(name) ?? (excluded.includes(name) ? resolve(roots[0], name) : undefined);
-      if (!base || !roots.some((root) => base.startsWith(root + sep)))
+      if (!base || !allowedRoots.some((root) => base.startsWith(root + sep)))
         throw new Error('Select a skill from the skill library.');
       return { name, file, content: readFileSync(checkedPath(base, file), 'utf8').trim() };
     },

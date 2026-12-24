@@ -522,14 +522,14 @@ export function createPiAgent(options: {
           chain.findIndex((item) => modelKey(item) === turnModels.get(input.turnId)),
         );
       let start = shared();
-      if (input.automatic && access) {
+      if (access && (input.automatic || chain.length > 1)) {
         let failure: unknown;
         for (; start < chain.length; start++) {
           const item = chain[start]!;
           try {
             await item.prepareRequest?.(
               item.textModel?.definition.choice.id ?? item.definition.choice.id,
-              true,
+              Boolean(input.automatic),
             );
             break;
           } catch (error) {

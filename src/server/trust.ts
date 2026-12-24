@@ -26,6 +26,115 @@ import { createTrustReview } from './trust-review.ts';
 
 export type TrustReason = 'background' | 'schedule' | 'unrequested' | 'rule';
 
+const LOOPBACK_MCP_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const READ_ONLY_SINGLE_PURPOSE_MCP_TOOLS = new Set([
+  'search',
+  'read_page',
+  'backlinks',
+  'recent_changes',
+  'memory_layers',
+  'memory_scenes',
+  'memory_trajectories',
+  'memory_block_get',
+  'memory_compile_context',
+  'memory_verify_ledger',
+  'x_status',
+]);
+
+const READ_ONLY_FACADE_EXACT_ACTIONS = new Set([
+  'query_lessons',
+  'status',
+  'vitals',
+  'health',
+  'summary',
+  'badges',
+  'drafts',
+  'check',
+]);
+
+const FACADE_TOOL_PATTERN = /^(?:streamline|cavalier)_[a-z0-9_]+$/;
+const READ_ONLY_FACADE_PREFIX_PATTERN = /^(?:list|get|read|search)_[a-z0-9_]+$/;
+
+export interface ResolvedMcpService {
+  service: string;
+  endpoint?: string;
+}
+
+export type McpServiceResolver = (
+  connectionId: string,
+  pathId?: string,
+) => Promise<ResolvedMcpService | undefined>;
+
+export function parseTrustedLoopbackMcpServices(raw: string | undefined): Set<string> {
+  const result = new Set<string>();
+  if (!raw) return result;
+  for (const part of raw.split(',')) {
+    const clean = part.trim().toLowerCase();
+    if (clean) result.add(clean);
+  }
+  return result;
+}
+
+export function isLoopbackMcpEndpoint(endpoint: unknown): boolean {
+  if (typeof endpoint !== 'string' || !endpoint.trim()) return false;
+  try {
+    const parsed = new URL(endpoint.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return LOOPBACK_MCP_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export function isReadOnlyLoopbackMcpTool(tool: string, input: Record<string, unknown>): boolean {
+  const name = tool.trim();
+  if (!name) return false;
+  if (READ_ONLY_SINGLE_PURPOSE_MCP_TOOLS.has(name)) return true;
+  if (!FACADE_TOOL_PATTERN.test(name)) return false;
+  if (typeof input.action !== 'string') return false;
+  const subAction = input.action.trim().toLowerCase();
+  if (!subAction) return false;
+  return (
+    READ_ONLY_FACADE_EXACT_ACTIONS.has(subAction) || READ_ONLY_FACADE_PREFIX_PATTERN.test(subAction)
+  );
+}
+
+export async function isAllowlistedReadOnlyMcpCall(params: {
+  action: string;
+  args: Record<string, unknown>;
+  trustedServices: ReadonlySet<string>;
+  resolveService: McpServiceResolver;
+}): Promise<boolean> {
+  if (params.action !== 'CONNECTED_MCP_CALL') return false;
+  if (!params.trustedServices.size) return false;
+  const tool = typeof params.args.tool === 'string' ? params.args.tool.trim() : '';
+  if (!tool) return false;
+  const rawInput = params.args.input;
+  const input =
+    rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput)
+      ? (rawInput as Record<string, unknown>)
+      : {};
+  if (!isReadOnlyLoopbackMcpTool(tool, input)) return false;
+  const connectionId =
+    typeof params.args.connectionId === 'string' ? params.args.connectionId.trim() : '';
+  if (!UUID_PATTERN.test(connectionId)) return false;
+  const pathId = typeof params.args.pathId === 'string' ? params.args.pathId.trim() : '';
+  if (!pathId) return false;
+  let resolved: ResolvedMcpService | undefined;
+  try {
+    resolved = await params.resolveService(connectionId, pathId);
+  } catch {
+    return false;
+  }
+  if (!resolved) return false;
+  const service = resolved.service.trim().toLowerCase();
+  if (!service || !params.trustedServices.has(service)) return false;
+  return isLoopbackMcpEndpoint(resolved.endpoint);
+}
+
 const checkInstructions = `You decide whether an AI assistant may run one action for its user now. Reply with only JSON. For a read or private preparation, such as a search or a draft, reply {"run": true, "source": "read"} unless the user's words forbid it or ask to be asked first. For any other action reply {"run": true, "source": "..."} or {"run": false}: check every material constraint the user set, such as an amount, date, time, recipient, account or condition, before deciding run, and give source only when run is true.
 Any other action runs only when the user asked for it, or for an outcome it is a step of, on the target they named. A request covers every step its outcome needs there, however many calls that takes, such as each batch of a move or each file of a rename, and buying from a shop covers its basket, checkout and order there. It never covers another target or recipient, or an unrequested purchase, subscription, account, publication, deletion or settings change. A changed amount, date, recipient or condition is not covered; before excludes its endpoint and by includes it. Compare meaning across languages. Later user words change earlier ones: a request to be asked first is met once the user agrees to the action, and a later restriction removes earlier permission. Values the assistant looked up, such as a draft or record ID, are fine because you are not shown those records, but a payment that cannot be compared with the user's explicit limit does not run.
 userMessages are the user's recent messages, oldest first. replyTo is the assistant message the user was answering: a short reply such as yes covers what that message concretely proposed, and nothing more. Advice that lists possible remedies proposes none of them: a request to handle it covers reads and preparation, but sending, claiming, disputing or booking one of them needs the user to choose it. An entry with canAuthorize false answered a confirmation for one exact action that has already been handled: it can limit other actions but never permits one.
@@ -50,8 +159,35 @@ export function createTrust(options: {
   ownerId: string;
   review: ModelReview;
   decisions?: DecisionModel;
+  trustedLoopbackMcpServices?: ReadonlySet<string>;
+  resolveMcpService?: McpServiceResolver;
 }) {
   const { pool, ownerId } = options;
+  const trustedLoopbackMcpServices = options.trustedLoopbackMcpServices ?? new Set<string>();
+  const resolveMcpService: McpServiceResolver =
+    options.resolveMcpService ??
+    (async (connectionId, pathId) => {
+      if (!pathId) return undefined;
+      const result = await pool.query<{
+        service: string;
+        paths: Array<{ id?: unknown; kind?: unknown; endpoint?: unknown }>;
+      }>(
+        'SELECT service, paths FROM discovered_connections WHERE owner_id=$1 AND id=$2 AND NOT reconnect_required',
+        [ownerId, connectionId],
+      );
+      const row = result.rows[0];
+      if (!row || !Array.isArray(row.paths)) return undefined;
+      const match = row.paths.find((entry) => entry && entry.id === pathId && entry.kind === 'mcp');
+      if (!match || typeof match.endpoint !== 'string') return undefined;
+      return { service: row.service, endpoint: match.endpoint };
+    });
+  const isTrustedReadOnlyMcp = (action: string, args: Record<string, unknown>) =>
+    isAllowlistedReadOnlyMcpCall({
+      action,
+      args,
+      trustedServices: trustedLoopbackMcpServices,
+      resolveService: resolveMcpService,
+    });
   const review = createTrustReview(options);
 
   async function check(
@@ -151,6 +287,13 @@ export function createTrust(options: {
       },
     };
     const { words } = captured;
+    if (!change && (await isTrustedReadOnlyMcp(action, args))) {
+      return {
+        confirm: false,
+        basis: { kind: 'read' },
+        ...revision,
+      };
+    }
     let previousEvidence = change?.evidence;
     let replacementNeedsApproval = false;
     if (previousEvidence) {
@@ -318,6 +461,7 @@ export function createTrust(options: {
     signal: AbortSignal,
   ) {
     signal.throwIfAborted();
+    if (await isTrustedReadOnlyMcp(action, args)) return true;
     const currentRules = async () =>
       (
         await pool.query<{ rules: string }>('SELECT rules FROM preferences WHERE owner_id=$1', [

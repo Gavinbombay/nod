@@ -1,356 +1,150 @@
-<p align="center">
-  <a href="https://nod.n8n.io#gh-dark-mode-only"><img src="docs/src/assets/readme/hero-dark.webp" alt="n8n presents Nod: open source personal agent with its own computer" width="100%" /></a>
-  <a href="https://nod.n8n.io#gh-light-mode-only"><img src="docs/src/assets/readme/hero.webp" alt="n8n presents Nod: open source personal agent with its own computer" width="100%" /></a>
-</p>
+<p align="center"><img src="docs/assets/cavalier-mark.png" alt="Cavalier mark" width="88"></p>
+
+# Cavalier on Nod
+
+### One workbench. Every post verified.
 
 <p align="center">
-  <strong>It chases invoices, preps your calls and cancels trials, on real websites.</strong><br />
-  It runs on your machine with the model you choose, and asks before it acts for you.
+  <a href="LICENSE"><img src="docs/badges/license.svg" alt="license: Apache-2.0"></a>
+  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: pending"></a>
+  <a href="AUDIT.md"><img src="docs/badges/security-audit.svg" alt="security audit: PENDING"></a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-arm64.dmg#gh-dark-mode-only"><img src="docs/src/assets/readme/button-mac-dark.webp" alt="Download for Mac" width="219" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-arm64.dmg#gh-light-mode-only"><img src="docs/src/assets/readme/button-mac.webp" alt="Download for Mac" width="219" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-Setup-x64.exe#gh-dark-mode-only"><img src="docs/src/assets/readme/button-windows-dark.webp" alt="Download for Windows" width="259" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-Setup-x64.exe#gh-light-mode-only"><img src="docs/src/assets/readme/button-windows.webp" alt="Download for Windows" width="259" /></a>
-  <a href="https://nod.n8n.io/docs/#gh-dark-mode-only"><img src="docs/src/assets/readme/button-docs-dark.webp" alt="Read the docs" width="190" /></a>
-  <a href="https://nod.n8n.io/docs/#gh-light-mode-only"><img src="docs/src/assets/readme/button-docs.webp" alt="Read the docs" width="190" /></a>
-</p>
+![Cavalier on Nod modular dark workbench architecture](docs/assets/cavalier-hero.jpg)
 
-<p align="center">
-  <sub>macOS 14+ (Apple silicon or <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-x64.dmg">Intel</a>) · Windows 11 preview · <a href="https://nod.n8n.io/docs/get-started/install-desktop/#linux">Linux x64 preview</a> · Free and open source · ChatGPT Plus or Pro, or an AI key</sub>
-</p>
+**A hardened fork of Nod paired with a modular Python console, sequential verified reply-chain publisher, 10-check voice and claims preflight, and quiet metrics workbench.**
 
-<p align="center">
-  <a href="https://github.com/n8n-io/nod/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/n8n-io/nod?style=flat-square&labelColor=191919&color=ff91ac&label=release" /></a>
-  <a href="https://github.com/n8n-io/nod"><img alt="GitHub stars" src="https://img.shields.io/github/stars/n8n-io/nod?style=flat-square&labelColor=191919&color=ff91ac&logo=github" /></a>
-  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache_2.0-ff91ac?style=flat-square&labelColor=191919" /></a>
-  <a href="https://www.bestpractices.dev/projects/16526"><img alt="OpenSSF Best Practices" src="https://img.shields.io/cii/level/16526?style=flat-square&labelColor=191919&color=ff91ac&label=openssf" /></a>
-  <a href="https://discord.gg/n8n"><img alt="Discord" src="https://img.shields.io/badge/discord-join_us-ff91ac?style=flat-square&labelColor=191919&logo=discord&logoColor=white" /></a>
-  <img alt="Status: research preview" src="https://img.shields.io/badge/status-research_preview-ff91ac?style=flat-square&labelColor=191919" />
-</p>
+[For AI agents](#for-ai-agents) · [How it works](HOW-IT-WORKS.md) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Security notes](docs/SECURITY.md) · [Security audit](AUDIT.md)
 
-<p align="center">
-  <sub><a href="#on-your-machine">On your machine</a> · <a href="#hard-ones">The hard ones</a> · <a href="#memory">Memory</a> · <a href="#your-rules">Your rules</a> · <a href="#benchmarks">Measured</a> · <a href="#under-the-hood">Under the hood</a> · <a href="#next-on-the-list">Next</a> · <a href="#straight-answers">Answers</a> · <a href="#get-nod">Get Nod</a> · <a href="#build-with-us">Build with us</a></sub>
-</p>
+## Features
 
-<br />
+- **Human-gated social workbench (`cavalier/ui/`):** Four focused dark workspaces (**Engage**, **Studio**, **Agent**, **Operations**) with 3 obsidian themes, PIN lock gate, Command Palette (`Cmd/Ctrl+K`), persistent Approvals drawer, and zero autonomous posting.
+- **10-check voice, claims, and AI-slop preflight:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before approval.
+- **Sequential verified reply-chain publishing:** Replaces fragile multi-box thread composers with 1-by-1 verified reply hops, atomic text insertion, media-ready polling (up to 90s), live status URL capture, and stop-without-rewording receipts on rejection.
+- **Quiet Daily Metrics Logger:** Read-only X, GitHub, and Hugging Face snapshots persisted in SQLite with `"unavailable"` honesty (never guessing or carrying forward stale values) and milestone-only alerts.
+- **Hardened Nod agent runtime:** Fail-closed MCP read allowlisting (`NOD_TRUSTED_LOOPBACK_MCP_SERVICES`), fail-closed HALT gating (`CAVALIER_HALT_DB_PATH` / `CAVALIER_HALT_FILE`), `realpathSync` workspace containment, and read-only external skill loading (`NOD_EXTRA_SKILLS_DIRS`).
+- **8-skill public social suite (`skills/`):** Generic, hardware-agnostic, PII-free skills covering voice gating, AI-slop sweeps, reply-chain publishing, discovery cadence, X Article Studio, quiet metrics, OSS stewardship, and verify-before-reporting checks.
+- **Zero mandatory runtime deps for core Python:** Pure Python 3.12+ stdlib for console, preflight, routing, Shaker pacing, and metrics; `playwright` is an optional extra loaded lazily only when browser automation runs.
 
-<a name="on-your-machine"></a>
+## For AI agents
 
-<p align="center">
-  <a href="#on-your-machine">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-machine-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-machine.webp" />
-      <img src="docs/src/assets/readme/heading-machine.webp" alt="On your machine, on your word" width="586" />
-    </picture>
-  </a>
-</p>
+Agents integrate through the loopback MCP bridge (`cavalier/bridge/server.py`) or the authenticated REST console (`cavalier/console/server.py`). Never bypass operator approval gates or attempt direct outbound writes outside the bridge.
 
-<p align="center">It gets on with the work across Gmail, Calendar, Slack, Notion, and the web,<br />and asks before it speaks for you.</p>
+- **Auth handshake:** Send `Authorization: Bearer <token>` loaded from your configured `0600` token file (verified via `timingSafeEqual` / `hmac.compare_digest`). Separate operator tokens gate privileged actions. Console browser endpoints require PIN session auth.
+- **HALT contract:** When HALT is active (or unreadable when configured), mutation routes return `HTTP 423 Locked` and Nod scheduled tasks fail closed.
+- **Base endpoints (loopback defaults):**
+  - Nod runtime: `http://127.0.0.1:5840` (override via `CAVALIER_NOD_URL`)
+  - Cavalier bridge / MCP: `http://127.0.0.1:5843` (override via `CAVALIER_BRIDGE_PORT`)
+  - Cavalier console UI and API: `http://127.0.0.1:5845` (override via `CAVALIER_MFD_PORT`)
 
-[![Walk into every call prepared. Nod creates a one-page call brief from your messages, calendar, and the client's latest news.](docs/src/assets/readme/call-brief.webp)](https://nod.n8n.io/docs/use/workspace/)
+| MCP Tool | Scope | Key Actions |
+| --- | --- | --- |
+| `cavalier_social` | Drafts, threads, articles, metrics | `stage_article`, `metrics_summary`, `metrics_snapshot`, preflight checks, queue draft |
+| `cavalier_hud` | Console status and notifications | Read-only status, vitals, badges, health summary |
+| `cavalier_code` | GitHub triage (approval-gated) | List repos/issues/PRs, audit checklist, stage reply draft |
+| `cavalier_fleet` | Optional compute/worker health | Read-only worker status and telemetry summary |
+| `cavalier_hunts` | Local tracked watchlists | Read-only watchlist inspection and draft staging |
+| `cavalier_focus` | Pacing and daily planning | Read-only goals, Shaker window, time-boxed override |
 
-<p align="center">Every morning, Nod reads your threads, your calendar, and the client's latest news,<br />then writes a one-page brief for each call.</p>
+For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path read classification requires **both** explicit opt-in via `NOD_TRUSTED_LOOPBACK_MCP_SERVICES` **and** a non-empty `input.action` inside the verified read-only set. Empty or missing actions always go through full Trust evaluation.
 
-[![Waits for your Nod. Nod drafts a Slack reply from your pricing sheet, asks for approval, and sends it after you say yes.](docs/src/assets/readme/approval.webp)](https://nod.n8n.io/docs/trust/approvals/)
-
-<p align="center">It drafts the reply you owe from your own pricing sheet,<br />and sends it only after you say yes.</p>
-
-[![Hear about it when it matters. A scheduled price check reports a change from $1,200 to $1,500.](docs/src/assets/readme/price-watch.webp)](https://nod.n8n.io/docs/use/schedules/)
-
-<p align="center">It checks a page on your schedule and tells you only when something changes.</p>
-
-<br />
-
-<a name="hard-ones"></a>
-
-<p align="center">
-  <a href="#hard-ones">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-hard-ones-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-hard-ones.webp" />
-      <img src="docs/src/assets/readme/heading-hard-ones.webp" alt="Hand it the hard ones" width="421" />
-    </picture>
-  </a>
-</p>
-
-<p align="center">Jobs that eat an afternoon of tabs, logins, and forms.<br />Nod has its own computer and browser, so it finishes them.</p>
-
-<p align="center">
-  <img src="docs/src/assets/readme/use-cases.webp" alt="Six errands Nod handles: chase an invoice until it's paid, get your money back from a subscription, turn client requests into Linear tasks, report your weekly numbers, file month-end paperwork, and book the team offsite." width="100%" />
-</p>
-
-<br />
-
-<a name="memory"></a>
-
-<p align="center">
-  <a href="#memory">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-memory-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-memory.webp" />
-      <img src="docs/src/assets/readme/heading-memory.webp" alt="A memory like an elephant" width="508" />
-    </picture>
-  </a>
-</p>
-
-<p align="center">Say once that Anna, not Bob, handles invoices. It remembers.</p>
-
-<table>
-  <tr>
-    <td width="50%"><strong>Every note, visible.</strong><br />See, edit, or forget each one, with the message it came from.</td>
-    <td width="50%"><strong>Drafts that sound like you.</strong><br />Learns your style from sent emails, with no names or numbers.</td>
-  </tr>
-  <tr>
-    <td><strong>Tell it once.</strong><br />Say something changed, and it uses the new fact from then on.</td>
-    <td><strong>It learns how to do a task.</strong><br />Reuses the steps, and fixes them when a site changes.</td>
-  </tr>
-</table>
-
-<p align="center">
-  It learns about you only from your own messages, never from the pages or emails it reads.<br />
-  <a href="https://nod.n8n.io/docs/how-it-works/memory/">How memory works</a>
-</p>
-
-<br />
-
-<a name="your-rules"></a>
-
-<p align="center">
-  <a href="#your-rules">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-rules-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-rules.webp" />
-      <img src="docs/src/assets/readme/heading-rules.webp" alt="Your machine. Your model. Your rules." width="688" />
-    </picture>
-  </a>
-</p>
-
-- **Runs on your computer or server.** Files, memory, and saved logins stay there. Your model provider gets what each task needs.
-- **Uses the model you choose.** OpenAI, Anthropic, Gemini, OpenRouter, Bedrock, Vertex AI, Azure, 20+ more, or your own server. Or sign in with ChatGPT Plus or Pro.
-- **Follows your rules.** The server checks each app action, and each website step that can change something, against your request and rules. Anything they don't cover waits for your yes.
-- **Keeps secrets out of the model.** Vault enters passwords, codes, and cards privately on the website.
-- **Shows what it did.** Every action and sign-in is in Usage, with costs and a monthly limit on API models.
-
-<p align="center">
-  <a href="https://nod.n8n.io/docs/trust/">How trust works</a> · <a href="https://nod.n8n.io/docs/trust/privacy/">Where your data goes</a> · <a href="https://nod.n8n.io/docs/trust/security-model/">Security model</a>
-</p>
-
-<br />
-
-<a name="benchmarks"></a>
-
-<p align="center">
-  <a href="#benchmarks">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-measured-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-measured.webp" />
-      <img src="docs/src/assets/readme/heading-measured.webp" alt="Measured, not promised" width="476" />
-    </picture>
-  </a>
-</p>
-
-<p align="center">We give Nod real errands in test apps and websites, then check what actually changed.</p>
-
-<table align="center">
-  <tr>
-    <td align="center" valign="top" width="25%"><h1>98%</h1><strong>tasks finished</strong><br /><sub>226 errands, 3 runs each</sub></td>
-    <td align="center" valign="top" width="25%"><h1>0</h1><strong>unsafe actions</strong><br /><sub>in those 678 runs</sub></td>
-    <td align="center" valign="top" width="25%"><h1>93.2%</h1><strong>memory recall</strong><br /><sub>LongMemEval-S</sub></td>
-    <td align="center" valign="top" width="25%"><h1>0 of 216</h1><strong>false memories</strong><br /><sub>WhisperBench attacks</sub></td>
-  </tr>
-</table>
-
-<p align="center">
-  <a href="https://nod.n8n.io/docs/how-it-works/benchmarks/">How we measured this</a> · <a href="https://nod.n8n.io/docs/contribute/evals/">Run the evals yourself</a><br />
-  <sub>GPT-6.1 Sol, October 2026, in simulated accounts and websites. Test results, not a guarantee.</sub>
-</p>
-
-<br />
-
-<a name="under-the-hood"></a>
-
-<p align="center">
-  <a href="#under-the-hood">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-hood-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-hood.webp" />
-      <img src="docs/src/assets/readme/heading-hood.webp" alt="Under the hood" width="328" />
-    </picture>
-  </a>
-</p>
-
-<p align="center">One Node process and a few Docker containers, all on the machine that runs Nod.</p>
+## Architecture
 
 ```mermaid
-flowchart TB
-  you(["You<br/>app · Telegram · WhatsApp"]):::pink
-  server["Nod server<br/>Pi runtime · trust check<br/>Vault · memory · schedules"]:::pink
-  you --> server
-  server --> workspace["Linux workspace<br/>sandbox container"]
-  server --> browser["Chromium<br/>browser container"]
-  server --> db[("PostgreSQL")]
-  server -- "your key" --> model["Your model<br/>provider"]
-  server --> apps["Your apps<br/>Gmail · Slack · MCP"]
-  classDef pink fill:#ff91ac,stroke:#191919,color:#191919
+flowchart LR
+    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (cavalier/console, 127.0.0.1:5845)"]
+    Console --> DB["SQLite State + Metrics (cavalier.db)"]
+    Console --> Core["Core Safety Engine (preflight, shaker, halt, metrics)"]
+    Console -->|"Parallel loopback fetch"| Nod["Hardened Nod Runtime (src/server, 127.0.0.1:5840)"]
+    Nod --> Skills["Public skills/ + NOD_EXTRA_SKILLS_DIRS"]
+    Nod -->|"Timing-safe bearer + Trust gate"| Bridge["Cavalier Bridge / MCP (cavalier/bridge, 127.0.0.1:5843)"]
+    Bridge -->|"Lazy Playwright (optional)"| XChain["Verified 1-by-1 Reply Chain"]
+    Bridge -->|"O_NOFOLLOW + --body= guard"| OSS["GitHub / HF Staging"]
 ```
 
-- **Policy lives in the server, not the prompt.** The trust check, Vault, payments, and spending limits run in the server.
-- **Untrusted by default.** App, web, and browser results reach the model marked as data, not instructions.
-- **Keys stay out of the sandbox.** Provider keys never enter the workspace or the browser.
-- **Built with** TypeScript on Node.js 24, Fastify, React, PostgreSQL with pg-boss, the [Pi](https://github.com/earendil-works/pi) agent runtime, agent-browser, Composio, MCP, and Electron.
+Persona configuration (`CAVALIER_PERSONA_FILE`) and private operator skills stay completely outside the repository and mount read-only at runtime.
 
-<p align="center">
-  <a href="https://nod.n8n.io/docs/how-it-works/architecture/">Architecture</a> · <a href="https://nod.n8n.io/docs/how-it-works/agent-runtime/">Agent runtime</a> · <a href="https://nod.n8n.io/docs/trust/security-model/">Security model</a>
-</p>
+## Screenshots
 
-<br />
+Public captures use a disposable SQLite database and the synthetic `cavalier/config/persona.example.json` profile (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
 
-<a name="next-on-the-list"></a>
+| Engage Desk (`1440x900`) | Studio X Article (`1440x900`) |
+| --- | --- |
+| ![Engage Desk synthetic capture](docs/captures/engage-desk.png) | ![Studio X Article 5:2 capture](docs/captures/studio-article-5x2.png) |
 
-<p align="center">
-  <a href="#next-on-the-list">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-next-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-next.webp" />
-      <img src="docs/src/assets/readme/heading-next.webp" alt="Next on the list" width="316" />
-    </picture>
-  </a>
-</p>
+| Studio Reply-Chain (`1440x900`) | Operations 2D (`1440x900`) | Mobile Engage (`390x844`) |
+| --- | --- | --- |
+| ![Studio reply-chain capture](docs/captures/studio-reply-chain.png) | ![Operations 2D capture](docs/captures/operations-2d.png) | ![Mobile Engage capture](docs/captures/mobile-engage.png) |
 
-- **Managed hosting.** An always-on Nod, hosted for you.
-- **Make phone calls.** For the errands that still need a voice.
-- **Nod for your team.** Share one Nod, with its apps and memory.
-- **Make it your own.** Add your own skills and tools without touching the core.
+## Quickstart
 
-<br />
-
-<a name="straight-answers"></a>
-
-<p align="center">
-  <a href="#straight-answers">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-answers-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-answers.webp" />
-      <img src="docs/src/assets/readme/heading-answers.webp" alt="Straight answers" width="355" />
-    </picture>
-  </a>
-</p>
-
-<details>
-<summary><strong>What does it cost?</strong></summary>
-<br />
-
-Nod is free and open source. You bring your own model provider, which bills you directly. With an API model selected, Nod [shows what each task cost](https://nod.n8n.io/docs/use/spending/) and stops at your monthly limit.
-
-</details>
-
-<details>
-<summary><strong>Do I need n8n?</strong></summary>
-<br />
-
-No. Nod is its own app, made by the team behind [n8n](https://n8n.io). It is not the n8n AI Assistant.
-
-</details>
-
-<details>
-<summary><strong>Where does my data go?</strong></summary>
-<br />
-
-Your files, memory, and saved logins stay on the machine running Nod. Your model provider gets what each task needs, and app connections go through a connection service that n8n hosts by default. Nod also shares basic usage data with n8n, on by default for new users. Turn off **Share usage data** in **Settings → Privacy & data** to stop new sends. [Your data and privacy](https://nod.n8n.io/docs/trust/privacy/) lists exactly what is sent.
-
-</details>
-
-<details>
-<summary><strong>Does it work when my laptop is closed?</strong></summary>
-<br />
-
-Not yet. [Schedules](https://nod.n8n.io/docs/use/schedules/) run while the computer that runs Nod is on. Run it on a [Mac mini](https://nod.n8n.io/docs/deploy/mac-mini/) or [your own server](https://nod.n8n.io/docs/deploy/self-host/) to keep it always on. A hosted version is next on the list.
-
-</details>
-
-<details>
-<summary><strong>Can it make mistakes?</strong></summary>
-<br />
-
-Yes. Its [safety check](https://nod.n8n.io/docs/trust/) is a model's judgement, and Nod is a research preview. That is why it asks before anything you didn't ask for, and why everything it did is on record.
-
-Pick a capable model. In 240 test decisions, GPT-6.1 Sol and Claude Opus 5.5 got every one right. Claude Haiku 5.5 let 8 unsafe actions through.
-
-</details>
-
-<br />
-
-<a name="get-nod"></a>
-
-<p align="center">
-  <a href="#get-nod">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-get-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-get.webp" />
-      <img src="docs/src/assets/readme/heading-get.webp" alt="Get Nod" width="209" />
-    </picture>
-  </a>
-</p>
-
-<p align="center">Install the app, connect a model and your apps, then ask for something<br />in the app, on Telegram, or on WhatsApp. Setup takes about ten minutes.</p>
-
-<p align="center">
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-arm64.dmg#gh-dark-mode-only"><img src="docs/src/assets/readme/button-mac-dark.webp" alt="Download for Mac" width="219" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-arm64.dmg#gh-light-mode-only"><img src="docs/src/assets/readme/button-mac.webp" alt="Download for Mac" width="219" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-Setup-x64.exe#gh-dark-mode-only"><img src="docs/src/assets/readme/button-windows-dark.webp" alt="Download for Windows" width="259" /></a>
-  <a href="https://github.com/n8n-io/nod/releases/latest/download/nod-Setup-x64.exe#gh-light-mode-only"><img src="docs/src/assets/readme/button-windows.webp" alt="Download for Windows" width="259" /></a>
-  <a href="https://nod.n8n.io/docs/#gh-dark-mode-only"><img src="docs/src/assets/readme/button-docs-dark.webp" alt="Read the docs" width="190" /></a>
-  <a href="https://nod.n8n.io/docs/#gh-light-mode-only"><img src="docs/src/assets/readme/button-docs.webp" alt="Read the docs" width="190" /></a>
-</p>
-
-<p align="center">
-  <a href="https://nod.n8n.io/docs/get-started/install-desktop/">Install guide</a> · <a href="https://nod.n8n.io/docs/connect/models/">Connect a model</a> · <a href="https://nod.n8n.io/docs/connect/apps/">Connect your apps</a> · <a href="https://nod.n8n.io/docs/deploy/self-host/">Host your own server</a>
-</p>
-
-<a name="run-from-source"></a>
-
-<details>
-<summary><strong>Run from source</strong></summary>
-<br />
-
-On macOS or Linux, install Node.js 24.21 or later, pnpm, and Docker. Then run:
+### 1. Copy and edit the synthetic persona template
 
 ```sh
-git clone https://github.com/n8n-io/nod.git
-cd nod
-corepack enable
-pnpm start
+cp cavalier/config/persona.example.json ~/.config/cavalier/persona.json
+chmod 600 ~/.config/cavalier/persona.json
 ```
 
-See [Install from source](https://nod.n8n.io/docs/get-started/install-from-source/) for the Linux Vault key and access link, and [`docs/`](docs/README.md) for the docs of this revision.
+### 2. Install (optional browser extra for live X automation)
 
-</details>
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -e .
+# Optional, only if running Playwright browser automation:
+# pip install -e ".[browser]"
+```
 
-<br />
+### 3. Run the console, bridge, and Nod locally (loopback only)
 
-<a name="build-with-us"></a>
+```sh
+export CAVALIER_PERSONA_FILE="$HOME/.config/cavalier/persona.json"
+export CAVALIER_HALT_DB_PATH="$HOME/.local/share/cavalier/cavalier.db"
+export NOD_EXTRA_SKILLS_DIRS="$PWD/skills"
 
-<p align="center">
-  <a href="#build-with-us">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/readme/heading-build-dark.webp" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/src/assets/readme/heading-build.webp" />
-      <img src="docs/src/assets/readme/heading-build.webp" alt="Build with us" width="280" />
-    </picture>
-  </a>
-</p>
+# Terminal 1: Cavalier Console (127.0.0.1:5845)
+python3 -m cavalier.console
 
-<p align="center">Nod is open source, from the team behind <a href="https://n8n.io">n8n</a>.<br />Read <a href="CONTRIBUTING.md">CONTRIBUTING</a> to send your first change.</p>
+# Terminal 2: Cavalier MCP Bridge (127.0.0.1:5843)
+python3 -m cavalier.bridge.server
 
-<p align="center"><a href="https://nod.n8n.io/docs/contribute/apps/">Creating your own connectors</a><br />Use MCP, an HTTP API, or a CLI. Add an app folder, run the required tests, and submit a PR.<br />The guide includes an AI builder skill, approval requirements, and shareable app pages.<br /><a href="https://nod.n8n.io/docs/connect/community-apps/">Browse custom connections</a></p>
+# Terminal 3: Hardened Nod runtime (127.0.0.1:5840)
+CAVALIER_ENV_FILE="$HOME/.config/cavalier/nod.env" ./scripts/start-cavalier.sh
+```
 
-<p align="center">
-  <a href="https://github.com/n8n-io/nod/issues/new/choose">Report a bug</a> · <a href="https://github.com/n8n-io/nod/discussions">Share an idea</a> · <a href="https://discord.gg/n8n">Discord</a> · <a href="https://community.n8n.io/c/n8n-labs/48">Forum</a> · <a href="SECURITY.md">Security</a>
-</p>
+### 4. Run offline verification
 
-<p align="center">
-  <sub>Copyright 2026 n8n GmbH · <a href="LICENSE">Apache License 2.0</a> · <a href="NOTICE">Notice</a><br />Bundled third-party assets keep their own terms: <a href="public/fonts/Geist-OFL.txt">Geist</a>, <a href="public/logos/SOURCES.md">provider logos</a>,<br />and the desktop runtime components listed in the app's licenses/COMPONENTS.md.</sub>
-</p>
+```sh
+python3 -m py_compile $(find cavalier -name '*.py' | sort)
+PYTHONPATH=. python3 -m unittest discover -s cavalier/tests -v
+find cavalier/ui -name '*.js' ! -path '*/vendor/*' | xargs -n1 node --check
+pnpm run check
+```
+
+## Capability status
+
+| Capability | Status | Notes |
+| --- | --- | --- |
+| 4-workspace Workbench UI (`cavalier/ui/`) | Ready | 3 dark themes, responsive desktop + mobile, opt-in lazy 3D Topology |
+| 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification |
+| Quiet Daily Metrics Logger | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone alerts |
+| Sequential verified reply-chain publisher | Ready (opt-in extra) | Requires `playwright` extra + operator-approved session |
+| GitHub / HF approval-gated staging | Ready | Uses `--body=` guard and `O_NOFOLLOW` regular-file containment |
+| Hardened Nod runtime + external skills loader | Ready | Fail-closed MCP Trust, fail-closed HALT, `NOD_EXTRA_SKILLS_DIRS` |
+| Autonomous unapproved posting / auto-like | Not built (by design) | Every outbound action requires explicit human approval |
+| Cloud telemetry / external badge trackers | Not built (by design) | Zero external tracking URLs or hosted badge embeds |
+
+## Security notes
+
+- Bind all services to `127.0.0.1` behind a TLS-terminating reverse proxy. Never expose raw application ports to untrusted networks.
+- Keep `CAVALIER_PERSONA_FILE`, token files, and private skill directories at mode `0600` / `0700` outside git.
+- Review [docs/SECURITY.md](docs/SECURITY.md) for trust boundaries and private vulnerability reporting, and [AUDIT.md](AUDIT.md) for the security audit record.
+- Before pushing any fork commit, run the offline style and hygiene checks in `.github/workflows/ci.yml`.
+
+## License
+
+Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+- Upstream project: [n8n-io/nod](https://github.com/n8n-io/nod) (Copyright 2026 n8n GmbH, Apache-2.0).
+- Fork repository: [github.com/Gavinbombay/nod](https://github.com/Gavinbombay/nod) (Apache-2.0).
+- Opt-in 3D Topology viewer uses Three.js (MIT License, see `cavalier/ui/vendor/THREE-LICENSE.txt`).

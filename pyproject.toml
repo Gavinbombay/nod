@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cavalier-nod"
+version = "1.0.0"
+description = "Self-hosted social engagement workbench, preflight gate, metrics logger, and approval-gated MCP bridge"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[project.optional-dependencies]
+browser = ["playwright>=1.45"]
+
+[tool.setuptools.packages.find]
+include = ["cavalier*"]

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="26" role="img" aria-label="tests: 207 passing">
+  <linearGradient id="b2" x2="0" y2="100%"><stop offset="0" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-opacity=".16"/></linearGradient>
+  <mask id="m2"><rect width="146" height="26" rx="5" fill="#fff"/></mask>
+  <g mask="url(#m2)">
+    <path fill="#1b2029" d="M0 0h52v26H0z"/>
+    <path fill="#2e6f4e" d="M52 0h94v26H52z"/>
+    <path fill="url(#b2)" d="M0 0h146v26H0z"/>
+  </g>
+  <g fill="#f3f5f7" text-anchor="middle" font-family="Verdana,DejaVu Sans,sans-serif" font-size="11">
+    <text x="26" y="17">tests</text>
+    <text x="99" y="17" font-weight="600">207 passing</text>
+  </g>
+</svg>

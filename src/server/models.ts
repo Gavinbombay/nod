@@ -398,6 +398,8 @@ export function createModelService(options: {
   })[] = [];
   let selectionCheck: ((model?: ModelSelection) => Promise<unknown>) | undefined;
   let checked: string | undefined;
+  let checkRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  let managedReprobeTimer: ReturnType<typeof setInterval> | undefined;
   let pendingCheck: Promise<unknown> | undefined;
   let checkIssue: ModelIssue | undefined;
   let checkAlternative: ModelSelection | undefined;
@@ -566,7 +568,7 @@ export function createModelService(options: {
       .finally(() => {
         if (pendingCheck !== check) return;
         pendingCheck = undefined;
-        if (checkIssue)
+        if (checkIssue) {
           capture?.({
             event: 'model_check_failed',
             properties: {
@@ -574,6 +576,15 @@ export function createModelService(options: {
               alternative_offered: Boolean(checkAlternative),
             },
           });
+          if (checkRetryTimer) clearTimeout(checkRetryTimer);
+          checkRetryTimer = setTimeout(() => {
+            checkRetryTimer = undefined;
+            if (closed || checked !== key || !checkIssue) return;
+            checked = undefined;
+            void store.read().then(checkSelection, () => {});
+          }, 30_000);
+          checkRetryTimer.unref();
+        }
         options.changed?.();
       });
     pendingCheck = check;
@@ -1585,6 +1596,16 @@ export function createModelService(options: {
           { managed: true, status: connected ? 'connected' : 'reconnect' },
         );
       }
+      if (managedReprobeTimer) clearInterval(managedReprobeTimer);
+      managedReprobeTimer = setInterval(() => {
+        if (closed) return;
+        for (const row of rows) {
+          if (row.managed && row.provider === 'compatible' && row.status === 'reconnect') {
+            void updateCatalog(row.id).catch(() => {});
+          }
+        }
+      }, 60_000);
+      managedReprobeTimer.unref();
     },
     async addKey(
       provider: ModelProvider,
@@ -1949,6 +1970,14 @@ export function createModelService(options: {
     },
     async close() {
       closed = true;
+      if (checkRetryTimer) {
+        clearTimeout(checkRetryTimer);
+        checkRetryTimer = undefined;
+      }
+      if (managedReprobeTimer) {
+        clearInterval(managedReprobeTimer);
+        managedReprobeTimer = undefined;
+      }
       for (const controller of pendingControllers) controller.abort();
       await starting;
       await Promise.all([...attempts.keys()].map((state) => cancel(state, 'shutdown')));

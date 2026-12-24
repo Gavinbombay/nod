@@ -107,6 +107,8 @@ import { createLocalFiles, isLocalFilesAction } from './local-files.ts';
 import { createComputerUse, isComputerAction } from './computer-use.ts';
 import { createAppGrantVault } from './vault-app-grants.ts';
 import { createDockerWorkspace } from '../providers/docker/index.ts';
+import { createLocalWorkspace } from '../providers/local-workspace.ts';
+import { createDisabledBrowserComputer } from '../providers/disabled-browser.ts';
 import { createEnvironmentKeyStore } from '../providers/environment/key-store.ts';
 import { createKeychainKeyStore } from '../providers/keychain/key-store.ts';
 import { createFilesystemKeyStore } from '../providers/filesystem/key-store.ts';
@@ -141,7 +143,7 @@ import { createAgentReactionService } from './agent-reactions.ts';
 import { createApprovals, turnOrigin, turnStartedSideEffect } from './approvals.ts';
 import { createCommunication, publicText } from './communication.ts';
 import { logFailure } from './failure-log.ts';
-import { createTrust } from './trust.ts';
+import { createTrust, parseTrustedLoopbackMcpServices } from './trust.ts';
 import { untrustedBlock } from '../shared/untrusted.ts';
 import { createProactivity } from './proactivity.ts';
 import {
@@ -733,20 +735,28 @@ export function createDefaultAdapters(
       configRoot: join(dataRoot, 'pi'),
       traces,
     }),
-    computer: createContainerBrowserComputer({
-      dataRoot,
-      container: env.BROWSER_CONTAINER,
-      ready: computer?.ready,
-    }),
+    computer:
+      env.NOD_BROWSER_MODE === 'docker'
+        ? createContainerBrowserComputer({
+            dataRoot,
+            container: env.BROWSER_CONTAINER,
+            ready: computer?.ready,
+          })
+        : createDisabledBrowserComputer(),
     trash: desktopMode ? desktopTrash() : undefined,
     desktop: desktopMode ? desktopControl() : undefined,
     keepAwake: desktopMode ? desktopKeepAwake() : undefined,
-    workspace: createDockerWorkspace({
-      container: env.WORKSPACE_CONTAINER || 'nod-workspace',
-      workspaceRoot: join(dataRoot, 'workspaces'),
-      ready: computer?.ready,
-      available: computer?.available,
-    }),
+    workspace:
+      env.NOD_WORKSPACE_MODE === 'docker'
+        ? createDockerWorkspace({
+            container: env.WORKSPACE_CONTAINER || 'nod-workspace',
+            workspaceRoot: join(dataRoot, 'workspaces'),
+            ready: computer?.ready,
+            available: computer?.available,
+          })
+        : createLocalWorkspace({
+            workspaceRoot: join(dataRoot, 'workspaces'),
+          }),
     localSpeech,
     speechInputFormat: (voice) => {
       const { connections, selection } = models.view();
@@ -1096,13 +1106,17 @@ async function initializeApplication(
       : undefined;
   };
   const mailCheck = createMailCheck({ curator, decisions });
-  const { createSkillLibrary } = await import('../providers/pi/skills.ts');
+  const { createSkillLibrary, parseExtraSkillsDirs } = await import('../providers/pi/skills.ts');
   const skillLibrary = createSkillLibrary(
     [
       fileURLToPath(new URL('../runtime/skills/', import.meta.url)),
       ...[...bundledApps.values()].flatMap((app) => (app.skills ? [app.skills] : [])),
     ],
     coreSkills,
+    {
+      extraDirs: parseExtraSkillsDirs(process.env.NOD_EXTRA_SKILLS_DIRS),
+      allowOverride: process.env.NOD_ALLOW_EXTRA_SKILL_OVERRIDE === '1',
+    },
   );
   const analyzeImages =
     adapters.imageCurator && createImageAnalysis(ledger.curator(adapters.imageCurator));
@@ -2330,6 +2344,9 @@ async function initializeApplication(
   trust = createTrust({
     pool,
     ownerId,
+    trustedLoopbackMcpServices: parseTrustedLoopbackMcpServices(
+      process.env.NOD_TRUSTED_LOOPBACK_MCP_SERVICES,
+    ),
     review: async (instructions, input, signal, question, responseSchema) => {
       if (question) {
         const values = question.choices.map(({ value }) => JSON.stringify(value)).join(', ');

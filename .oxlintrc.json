@@ -291,5 +291,12 @@
     "unicorn/switch-case-braces": "off",
     "unicorn/text-encoding-identifier-case": "off"
   },
-  "ignorePatterns": ["docs/dist/**", "desktop/dist/**", "src/web/lib/clay/**"]
+  "ignorePatterns": [
+    "docs/dist/**",
+    "desktop/dist/**",
+    "src/web/lib/clay/**",
+    "cavalier/ui/vendor/**",
+    "cavalier/ui/spatial-fleet.js",
+    "cavalier/ui/spatial-memory.js"
+  ]
 }

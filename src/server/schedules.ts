@@ -3,6 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { cancellationTransaction } from './db.ts';
 import type { FastifyInstance } from 'fastify';
+import { existsSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import type { Pool, PoolClient } from 'pg';
 import type { Job, PgBoss } from 'pg-boss';
 import { z } from 'zod';
@@ -288,6 +290,36 @@ function runValue(row: RunRow): ScheduleRun {
   };
 }
 
+export function isCavalierHalted(env: NodeJS.ProcessEnv = process.env): boolean {
+  const haltFile = env.CAVALIER_HALT_FILE?.trim() || '';
+  const dbPath = env.CAVALIER_HALT_DB_PATH?.trim() || '';
+  if (!haltFile && !dbPath) return false;
+  if (haltFile) {
+    try {
+      if (readFileSync(haltFile, 'utf8').trim() === '1') return true;
+    } catch {
+      return true;
+    }
+  }
+  if (dbPath) {
+    if (!existsSync(dbPath)) return true;
+    let db: DatabaseSync | undefined;
+    try {
+      db = new DatabaseSync(dbPath, { readOnly: true });
+      const row = db.prepare("SELECT value FROM system_state WHERE key = 'halted'").get() as
+        { value?: unknown } | undefined;
+      if (String(row?.value ?? '').trim() === '1') return true;
+    } catch {
+      return true;
+    } finally {
+      try {
+        db?.close();
+      } catch {}
+    }
+  }
+  return false;
+}
+
 export function createSchedules(dependencies: ScheduleDependencies) {
   const { pool, ownerId, scheduler, enqueueTurn, refresh } = dependencies;
   const now = dependencies.now ?? (() => new Date());
@@ -515,6 +547,11 @@ export function createSchedules(dependencies: ScheduleDependencies) {
   }
 
   async function runNow(id: string, raw: unknown) {
+    if (isCavalierHalted()) {
+      throw Object.assign(new Error('HALT is active. Release HALT before running schedules.'), {
+        statusCode: 423,
+      });
+    }
     z.uuid().parse(id);
     const input = z
       .object({
@@ -675,6 +712,7 @@ export function createSchedules(dependencies: ScheduleDependencies) {
         );
       }
       if (busy) return true;
+      if (isCavalierHalted()) return true;
       if (
         row.kind === 'recurring' &&
         dependencies.modelPaused?.(row.model) &&

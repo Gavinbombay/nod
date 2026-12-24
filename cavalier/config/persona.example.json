@@ -1,0 +1,48 @@
+{
+  "handle": "@example_builder",
+  "display_name": "Example Builder",
+  "github_owner": "example-builder",
+  "hf_owner": "example-builder",
+  "timezone": "America/St_Johns",
+  "brand_rules": {
+    "max_images_per_x_post": 1,
+    "preferred_x_aspect": "16:9",
+    "article_cover_width": 1500,
+    "article_cover_height": 600,
+    "article_cover_aspect": "5:2",
+    "link_drop_daily_cap": 2,
+    "bug_image_names": ["bug.png"],
+    "no_typographic_dashes": true
+  },
+  "repeat_targets": [
+    {
+      "handle": "@peer_builder",
+      "name": "Peer Builder",
+      "topic": "local inference and tooling",
+      "cadence_days": 4,
+      "angle_hint": "Share a measured delta or reproducible trade-off."
+    }
+  ],
+  "skip_authors": [
+    "@spam_bot_example"
+  ],
+  "banned_terms": [
+    "internal-codename-example"
+  ],
+  "receipts": [
+    {
+      "id": "example-bench-01",
+      "claim": "42 ms p95 latency",
+      "value": "42 ms",
+      "source": "docs/benchmarks.md",
+      "verified": true,
+      "tags": ["latency", "benchmark"]
+    }
+  ],
+  "metrics_milestones": {
+    "x_followers": [100, 250, 500, 1000, 2500, 5000, 10000],
+    "github_stars": [10, 25, 50, 100, 250, 500, 1000],
+    "hf_downloads": [100, 500, 1000, 5000, 10000],
+    "spike_pct": 25
+  }
+}

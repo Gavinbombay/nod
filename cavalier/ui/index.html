@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0c0e">
+  <title>Cavalier Workbench</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/workbench.css">
+</head>
+<body>
+  <div id="halt-banner" class="halt-banner" role="alert" hidden>
+    <div class="halt-banner-inner">
+      <span class="halt-dot" aria-hidden="true"></span>
+      <span id="halt-banner-text" class="halt-banner-text">HALT active. Outbound mutations and publishing are locked.</span>
+      <button id="btn-halt-release" class="btn btn-sm btn-danger-outline" type="button">Release HALT</button>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button id="btn-rail-toggle" class="icon-btn rail-toggle-desktop" type="button" title="Toggle navigation rail (B)" aria-label="Toggle navigation rail">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
+        <div class="brand-lockup">
+          <img src="./icon.svg" alt="" class="brand-mark" width="22" height="22">
+          <span class="brand-name">Cavalier</span>
+        </div>
+        <button id="btn-model-pill" class="model-pill" type="button" title="Active model cartridge">
+          <span class="pip pip-neutral" id="model-pip"></span>
+          <span id="model-pill-label" class="truncate">Loading</span>
+        </button>
+      </div>
+
+      <div class="topbar-center">
+        <button id="btn-pacing-pill" class="pacing-pill" type="button" title="Shaker pacing and after-hours override">
+          <span class="pip pip-neutral" id="pacing-pip"></span>
+          <span id="pacing-label">Pacing</span>
+          <span id="pacing-delta" class="mono muted"></span>
+          <span id="pacing-override" class="chip chip-warn" hidden></span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-palette" class="topbar-btn" type="button" title="Command palette (Cmd/Ctrl+K)">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+          <span class="hide-sm">Commands</span>
+          <kbd class="kbd hide-md">K</kbd>
+        </button>
+        <button id="btn-shortcuts" class="icon-btn hide-xs" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
+          <span class="mono">?</span>
+        </button>
+        <button id="btn-approvals-toggle" class="topbar-btn" type="button" title="Approvals and Timeline drawer">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span class="hide-sm">Approvals</span>
+          <span id="approvals-badge" class="count-badge" hidden>0</span>
+        </button>
+        <div class="theme-menu-wrap">
+          <button id="btn-theme" class="icon-btn" type="button" title="Switch theme" aria-label="Switch theme">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+          <div id="theme-popover" class="popover-menu" hidden>
+            <button type="button" class="popover-item" data-theme-choice="obsidian">Obsidian Carbon</button>
+            <button type="button" class="popover-item" data-theme-choice="slate">Midnight Slate</button>
+            <button type="button" class="popover-item" data-theme-choice="graphite">Warm Graphite</button>
+          </div>
+        </div>
+        <button id="btn-lock" class="icon-btn" type="button" title="Lock workbench" aria-label="Lock workbench">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </button>
+        <button id="btn-halt" class="halt-btn" type="button" title="Emergency HALT kill-switch">
+          <span>HALT</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <nav id="left-rail" class="left-rail" aria-label="Workspaces">
+        <div class="rail-nav">
+          <button type="button" class="rail-item is-active" data-ws="engage">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+            <span class="rail-label">Engage</span>
+            <span id="rail-badge-engage" class="rail-badge" hidden>0</span>
+          </button>
+          <button type="button" class="rail-item" data-ws="studio">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span class="rail-label">Studio</span>
+            <span id="rail-badge-studio" class="rail-badge" hidden>0</span>
+          </button>
+          <button type="button" class="rail-item" data-ws="agent">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9.5" cy="13.5" r="1.2"/><circle cx="14.5" cy="13.5" r="1.2"/></svg>
+            <span class="rail-label">Agent</span>
+          </button>
+          <button type="button" class="rail-item" data-ws="ops">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span class="rail-label">Operations</span>
+          </button>
+        </div>
+
+        <div class="rail-footer">
+          <div class="operator-chip" id="rail-operator">
+            <span class="operator-avatar" id="rail-avatar">OP</span>
+            <div class="operator-meta">
+              <div id="rail-display-name" class="truncate">Operator</div>
+              <div id="rail-handle" class="muted mono truncate"></div>
+            </div>
+          </div>
+          <div class="sse-status" id="sse-status" title="Live event stream">
+            <span class="pip pip-neutral" id="sse-pip"></span>
+            <span class="rail-label muted" id="sse-label">Connecting</span>
+          </div>
+        </div>
+      </nav>
+
+      <main id="workspace-root" class="workspace-root" role="main">
+        <section id="ws-engage" class="workspace is-active" data-ws-panel="engage" aria-label="Engage workspace"></section>
+        <section id="ws-studio" class="workspace" data-ws-panel="studio" aria-label="Studio workspace" hidden></section>
+        <section id="ws-agent" class="workspace" data-ws-panel="agent" aria-label="Agent workspace" hidden></section>
+        <section id="ws-ops" class="workspace" data-ws-panel="ops" aria-label="Operations workspace" hidden></section>
+      </main>
+
+      <aside id="approvals-drawer" class="approvals-drawer" aria-label="Approvals and Timeline" hidden></aside>
+    </div>
+
+    <nav class="mobile-dock" aria-label="Mobile navigation">
+      <button type="button" class="dock-item is-active" data-ws="engage">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+        <span>Engage</span>
+      </button>
+      <button type="button" class="dock-item" data-ws="studio">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>Studio</span>
+      </button>
+      <button type="button" class="dock-item" data-ws="agent">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><rect x="4" y="8" width="16" height="11" rx="3"/><circle cx="9.5" cy="13.5" r="1.2"/><circle cx="14.5" cy="13.5" r="1.2"/></svg>
+        <span>Agent</span>
+      </button>
+      <button type="button" class="dock-item" data-ws="ops">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Ops</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="pin-gate" class="pin-gate" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+    <div class="pin-monolith">
+      <div class="pin-brand">
+        <img src="./icon.svg" alt="" width="36" height="36">
+        <div>
+          <h1 id="pin-title" class="pin-title">Cavalier Workbench</h1>
+          <p class="pin-subtitle">Enter operator PIN to unlock</p>
+        </div>
+      </div>
+      <div id="pin-dots" class="pin-dots" aria-live="polite"></div>
+      <div id="pin-error" class="pin-error" role="alert" hidden></div>
+      <div class="pin-keypad" role="group" aria-label="PIN keypad">
+        <button type="button" class="pin-key" data-pin-key="1">1</button>
+        <button type="button" class="pin-key" data-pin-key="2">2</button>
+        <button type="button" class="pin-key" data-pin-key="3">3</button>
+        <button type="button" class="pin-key" data-pin-key="4">4</button>
+        <button type="button" class="pin-key" data-pin-key="5">5</button>
+        <button type="button" class="pin-key" data-pin-key="6">6</button>
+        <button type="button" class="pin-key" data-pin-key="7">7</button>
+        <button type="button" class="pin-key" data-pin-key="8">8</button>
+        <button type="button" class="pin-key" data-pin-key="9">9</button>
+        <button type="button" class="pin-key pin-key-aux" data-pin-action="clear">Clear</button>
+        <button type="button" class="pin-key" data-pin-key="0">0</button>
+        <button type="button" class="pin-key pin-key-aux" data-pin-action="back" aria-label="Backspace">Del</button>
+      </div>
+      <button type="button" class="btn btn-primary" id="btn-pin-submit" data-pin-action="submit" style="width:100%;height:40px;">Unlock</button>
+      <div id="pin-lockout" class="pin-lockout mono muted" hidden></div>
+    </div>
+  </div>
+
+  <div id="modal-root" class="modal-root" hidden></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
