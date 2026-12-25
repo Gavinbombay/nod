@@ -1,4 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=67";
+import { getPersona } from "/js/persona-store.js?v=68";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=68";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -10,7 +11,7 @@ import { getPersona } from "/js/persona-store.js?v=67";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=67";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=68";
 
 export function createSocialTriage(ctx) {
   const {
@@ -1037,10 +1038,12 @@ function renderSocial() {
             </div>
             <div class="wb-composer-pills">
               ${!isStudio ? `<button type="button" id="btn-wb-delta" class="hw-btn hw-btn-sm">Draft Delta</button><button type="button" id="btn-wb-chat-cavalier" class="hw-btn hw-btn-sm">Chat with Cavalier</button>` : ""}
+              <button type="button" id="btn-wb-evidence" class="hw-btn hw-btn-sm" title="Attach a verified Dossier or Blinded Council citation block">Attach Evidence</button>
               <button type="button" id="btn-wb-proof" class="hw-btn hw-btn-sm">Proof with Cavalier</button>
               ${hasRawDiff ? `<button type="button" id="btn-wb-revert" class="hw-btn hw-btn-sm" title="Restore your raw text">Revert</button>` : ""}
             </div>
           </div>
+          <div id="wb-evidence-mount" class="ev-picker-mount" hidden></div>
           <textarea id="wb-editor" class="wb-textarea ${isStudio ? "is-studio" : ""}" placeholder="${isStudio ? "Write your X post here (plain English up front, concrete receipts, zero em/en dashes)..." : "Write your reply in your own words, or tap Draft Delta for a Thaladex-backed starter..."}">${esc(activeText)}</textarea>
           ${charBudgetHtml("wb-editor", activeText.length, isStudio ? "Post" : "Reply", charCap)}
         </div>
@@ -1072,6 +1075,17 @@ function renderSocial() {
       queueWorkbenchPreflight();
     });
     runWorkbenchPreflight();
+
+    const wbEvidenceBtn = $("btn-wb-evidence");
+    const wbEvidenceMount = $("wb-evidence-mount");
+    if (wbEvidenceBtn && wbEvidenceMount && ed) {
+      const wbEvidencePicker = createEvidencePicker({ api, showToast });
+      wbEvidenceBtn.addEventListener("click", () => {
+        wbEvidencePicker.toggle(wbEvidenceMount, ed, {
+          onInserted: () => { state.socialDirty = true; },
+        });
+      });
+    }
 
     const backBtn = $("btn-wb-mobile-back");
     if (backBtn) backBtn.addEventListener("click", () => deskEl.classList.remove("mobile-editing"));

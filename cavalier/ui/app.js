@@ -1,26 +1,27 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=67";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=68";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=67";
-import { createDebrief } from "/js/debrief.js?v=67";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=67";
-import { createDiffCompare } from "/js/diff-compare.js?v=67";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=67";
-import { createMobileGlass } from "/js/mobile-glass.js?v=67";
-import { createApprovalRail } from "/js/approval-rail.js?v=67";
-import { createCommandPalette } from "/js/command-palette.js?v=67";
-import { createTimeline } from "/js/timeline.js?v=67";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=67";
-import { createDeckOverview } from "/js/deck-overview.js?v=67";
-import { createFleetView } from "/js/fleet-view.js?v=67";
-import { createSocialTriage } from "/js/social-triage.js?v=67";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=67";
-import { createChatView } from "/js/chat-view.js?v=67";
-import { createMemoryView } from "/js/memory-view.js?v=67";
-import { createHoloDeck } from "/js/holo-deck.js?v=67";
-import { createHudDirector } from "/js/hud-director.js?v=67";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=67";
-import { createSocialHub } from "/js/social-hub.js?v=67";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
+import { createAppsDeck } from "/js/apps-deck.js?v=68";
+import { createDebrief } from "/js/debrief.js?v=68";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=68";
+import { createDiffCompare } from "/js/diff-compare.js?v=68";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=68";
+import { createMobileGlass } from "/js/mobile-glass.js?v=68";
+import { createApprovalRail } from "/js/approval-rail.js?v=68";
+import { createCommandPalette } from "/js/command-palette.js?v=68";
+import { createTimeline } from "/js/timeline.js?v=68";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=68";
+import { createDeckOverview } from "/js/deck-overview.js?v=68";
+import { createFleetView } from "/js/fleet-view.js?v=68";
+import { createSocialTriage } from "/js/social-triage.js?v=68";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=68";
+import { createChatView } from "/js/chat-view.js?v=68";
+import { createMemoryView } from "/js/memory-view.js?v=68";
+import { createHoloDeck } from "/js/holo-deck.js?v=68";
+import { createHudDirector } from "/js/hud-director.js?v=68";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=68";
+import { createSocialHub } from "/js/social-hub.js?v=68";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=68";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=68";
 (() => {
   "use strict";
 
@@ -260,6 +261,9 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     };
+    if (opts.headers && typeof opts.headers === "object") {
+      Object.assign(fetchOpts.headers, opts.headers);
+    }
     if (opts.body !== undefined) {
       fetchOpts.headers["Content-Type"] = "application/json";
       fetchOpts.body = JSON.stringify(opts.body);
@@ -804,7 +808,7 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=67");
+      mod = await import("/spatial-stage.js?v=68");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -854,7 +858,7 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=67");
+      mod = await import("/spatial-core.js?v=68");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2471,8 +2475,10 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
                   <input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-node-upload="${esc(it.id)}">
                 </label>
                 <button type="button" class="hw-btn hw-btn-sm" data-node-gen-slide="${esc(it.id)}" title="Generate a 16:9 branded slide from this post">Generate Slide</button>
+                <button type="button" class="hw-btn hw-btn-sm" data-node-evidence="${esc(it.id)}" title="Attach a verified Dossier or Blinded Council citation block">Attach Evidence</button>
               </div>
               ${mUrl ? `<div class="studio-media-wrap"><img src="${esc(mUrl)}" alt="Post ${idx + 1} media preview" class="studio-media-preview${isArticle ? " is-cover-5x2" : ""}" data-node-cover-img="${esc(it.id)}">${isArticle ? `<span class="soc-chip mono studio-cover-badge" data-node-cover-badge="${esc(it.id)}">Checking 5:2...</span>` : ""}</div>` : ""}
+              <div class="ev-picker-mount" data-node-evidence-mount="${esc(it.id)}" hidden></div>
               <textarea class="thread-textarea" data-node-text="${esc(it.id)}" rows="${Math.min(10, Math.max(4, Math.ceil(body.length / 85) + 1))}" placeholder="Write Post ${idx + 1}...">${esc(body)}</textarea>
               ${charBudgetHtml(it.id, body.length, `Post ${idx + 1} of ${totalPosts}`, studioCharCap(it))}
               ${pfLeds}
@@ -2545,6 +2551,20 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=67";
         showToast((data && data.message) || "Reorder failed", true);
       }
     }
+
+    const threadEvidencePicker = createEvidencePicker({ api, showToast });
+    wbEl.querySelectorAll("[data-node-evidence]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-node-evidence") || "";
+        const mount = wbEl.querySelector(`[data-node-evidence-mount="${id}"]`);
+        const ta = wbEl.querySelector(`[data-node-text="${id}"]`);
+        if (mount && ta) {
+          threadEvidencePicker.toggle(mount, ta, {
+            onInserted: () => { state.socialDirty = true; },
+          });
+        }
+      });
+    });
 
     wbEl.querySelectorAll("[data-node-move]").forEach((btn) => {
       btn.addEventListener("click", async () => {

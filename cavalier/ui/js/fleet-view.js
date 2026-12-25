@@ -926,7 +926,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=67");
+      mod = await import("/spatial-fleet.js?v=68");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1338,6 +1338,7 @@ export function createFleetView(ctx) {
   let lastPowerFetchAt = 0;
   let powerBusyNode = "";
   let powerNotice = null;
+  let confirmSleepNode = "";
 
   function fmtPowerSecs(s) {
     const n = fleetNum(s);
@@ -1346,14 +1347,40 @@ export function createFleetView(ctx) {
     return `${Math.round(n / 60)}m`;
   }
 
+  function fmtLeaseExpiry(iso) {
+    if (!iso) return "";
+    const d = new Date(String(iso));
+    if (Number.isNaN(d.getTime())) return "";
+    return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}Z`;
+  }
+
+  function makeFleetPowerIdemKey(act, nodeId) {
+    const rnd = Math.random().toString(36).slice(2, 8);
+    return `cav-fp-${String(act || "pwr")}-${String(nodeId || "node")}-${Date.now().toString(36)}-${rnd}`;
+  }
+
+  function fleetThermalGuard(p) {
+    const tg = p && p.thermal_guard && typeof p.thermal_guard === "object" ? p.thermal_guard : null;
+    const warnC = tg && Number.isFinite(Number(tg.warn_c)) ? Number(tg.warn_c) : 80;
+    const hotC = tg && Number.isFinite(Number(tg.hot_c)) ? Number(tg.hot_c) : 92;
+    const maxT = tg && tg.max_temp_c != null && Number.isFinite(Number(tg.max_temp_c)) ? Number(tg.max_temp_c) : null;
+    let st = tg && tg.status ? String(tg.status).toLowerCase() : "";
+    if (!["ok", "warn", "hot"].includes(st)) {
+      st = maxT !== null && maxT >= hotC ? "hot" : maxT !== null && maxT >= warnC ? "warn" : "ok";
+    }
+    const label = st === "hot" ? `HOT >=${hotC}C` : st === "warn" ? `WARN >=${warnC}C` : "OK";
+    return { status: st, text: `Thermal ${label}${maxT !== null ? ` · ${Math.round(maxT)}C` : ""}` };
+  }
+
   async function loadFleetPower(force = false) {
     if (!state.authenticated) return;
     if (!force && Date.now() - lastPowerFetchAt < 4000) return;
     lastPowerFetchAt = Date.now();
     try {
-      const { ok, data } = await api("/api/fleet/power");
-      if (ok && data) {
-        telemetryStore.publish("fleetPower", data);
+      let res = await api("/api/power/status");
+      if (!res || !res.ok) res = await api("/api/fleet/power");
+      if (res && res.ok && res.data) {
+        telemetryStore.publish("fleetPower", res.data);
         if (state.status) telemetryStore.publish("fleetTopo", buildFleetTopo());
         renderPowerPanel();
       }
@@ -1362,24 +1389,33 @@ export function createFleetView(ctx) {
 
   async function runFleetPowerAction(act, nodeId) {
     if (!nodeId || powerBusyNode) return;
+    if (act === "sleep" && confirmSleepNode !== nodeId) {
+      confirmSleepNode = nodeId;
+      renderPowerPanel();
+      return;
+    }
+    confirmSleepNode = "";
     powerBusyNode = nodeId;
     powerNotice = null;
     renderPowerPanel();
     const map = {
-      wake: ["/api/fleet/power/wake", { node: nodeId, reason: "Interactive session", wait: false }],
-      lease: ["/api/fleet/power/lease", { node: nodeId, mins: 60, reason: "Operator 60m lease" }],
-      unpin: ["/api/fleet/power/unpin", { node: nodeId, reason: "Operator released lease" }],
-      sleep: ["/api/fleet/power/sleep", { node: nodeId, reason: "Operator graceful sleep" }],
+      wake: ["/api/power/wake", { node: nodeId, reason: "Interactive session", wait: false }],
+      lease: ["/api/power/lease", { node: nodeId, mins: 30, reason: "Operator 30m lease" }],
+      unpin: ["/api/power/unpin", { node: nodeId, reason: "Operator released lease" }],
+      sleep: ["/api/power/sleep", { node: nodeId, reason: "Operator graceful sleep" }],
     };
     const spec = map[act];
     if (!spec) { powerBusyNode = ""; return; }
+    const idemKey = makeFleetPowerIdemKey(act, nodeId);
     try {
-      const res = await api(spec[0], { method: "POST", body: spec[1] });
+      const res = await api(spec[0], { method: "POST", body: spec[1], headers: { "Idempotency-Key": idemKey } });
       if (res && res.ok) {
-        const msg = `${act.toUpperCase()} sent for ${nodeId}.`;
+        const rcptId = res.data && res.data.receipt_id ? ` (${res.data.receipt_id})` : "";
+        const msg = `${act.toUpperCase()} sent for ${nodeId}${rcptId}.`;
         powerNotice = { tone: "ok", text: msg };
         showToast(msg);
         await loadFleetPower(true);
+        try { window.dispatchEvent(new CustomEvent("cavalier:receipts-updated")); } catch {}
       } else {
         const msg = res && res.status === 423
           ? "HALT is active (423). Release HALT before changing rig power."
@@ -1407,25 +1443,40 @@ export function createFleetView(ctx) {
       el.innerHTML = `<div class="fp-head"><span class="hud-section-label">Power &amp; Wake-on-LAN</span><span class="pill mono">${p && p.online === false ? "Powerd offline" : "Checking powerd..."}</span></div>`;
       return;
     }
+    const tg = fleetThermalGuard(p);
     const cards = p.nodes.map((n) => {
       const nid = String(n.id || "");
       const st = String(n.state || "unknown").toLowerCase();
       const tone = st === "sleeping" ? "amber" : st === "waking" ? "cyan" : (st === "idle" || st === "awake" || st === "online" || st === "busy") ? "emerald" : "muted";
       const leaseTxt = fmtPowerSecs(n.lease_remaining_secs);
+      const expTxt = fmtLeaseExpiry(n.lease_expires_at);
       const idleTxt = fmtPowerSecs(n.idle_remaining_secs);
-      const metaBits = [n.power_mode || "", leaseTxt ? `Lease ${leaseTxt}` : "", idleTxt ? `Idle ${idleTxt}` : "", n.last_wake_reason ? `Last: ${n.last_wake_reason}` : ""].filter(Boolean);
+      const pinned = Boolean(n.pinned_awake || Number(n.lease_remaining_secs || 0) > 0);
+      const tempNum = n.temp_c != null && Number.isFinite(Number(n.temp_c)) ? Number(n.temp_c) : null;
+      const tempSt = tempNum !== null ? (tempNum >= 92 ? "hot" : tempNum >= 80 ? "warn" : "ok") : "";
+      const tempPill = tempNum !== null
+        ? `<span class="thermal-guard-pill is-${tempSt} mono">${tempSt === "hot" ? "HOT" : tempSt === "warn" ? "WARN" : "OK"} ${Math.round(tempNum)}C</span>`
+        : "";
+      const metaBits = [
+        n.power_mode || "",
+        leaseTxt ? `Lease ${leaseTxt}${expTxt ? ` (${expTxt})` : ""}` : (pinned ? `Pinned${expTxt ? ` (${expTxt})` : ""}` : ""),
+        idleTxt ? `Idle ${idleTxt}` : "",
+        n.last_wake_reason ? `Last: ${n.last_wake_reason}` : "",
+      ].filter(Boolean);
       const dis = halted || powerBusyNode === nid;
+      const confirming = confirmSleepNode === nid;
       return `<div class="fp-card" data-state="${esc(st)}">
         <div class="fp-card-top">
           <span class="fp-node-name">${esc(nid.toUpperCase())}</span>
-          <span class="mc-badge is-${tone} mono">${esc(st.toUpperCase())}</span>
+          <div class="fp-card-badges">${tempPill}<span class="mc-badge is-${tone} mono">${esc(st.toUpperCase())}</span></div>
         </div>
         <div class="fp-card-meta mono">${esc(metaBits.join(" · ") || "Managed node")}</div>
+        ${confirming ? `<div class="fp-confirm-row mono" role="alert"><span>Sleep ${esc(nid)}?</span><div class="fp-confirm-btns"><button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-fp-act="sleep" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Confirm Sleep</button><button type="button" class="hw-btn hw-btn-sm" data-fp-cancel-sleep="1">Cancel</button></div></div>` : ""}
         <div class="fp-card-actions">
           ${n.can_wake || st === "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-fp-act="wake" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Wake Rig</button>` : ""}
-          ${n.can_lease && st !== "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="lease" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Hold 60m</button>` : ""}
-          ${Number(n.lease_remaining_secs || 0) > 0 ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="unpin" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Release Lease</button>` : ""}
-          ${n.can_sleep && st !== "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="sleep" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Graceful Sleep</button>` : ""}
+          ${n.can_lease && st !== "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="lease" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Lease 30m</button>` : ""}
+          ${pinned ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="unpin" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Unpin</button>` : ""}
+          ${n.can_sleep && st !== "sleeping" && !confirming ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="sleep" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Sleep</button>` : ""}
         </div>
       </div>`;
     }).join("");
@@ -1436,9 +1487,10 @@ export function createFleetView(ctx) {
       <span class="fp-audit-res">${esc(a.result || a.outcome || "ok")}</span>
     </div>`).join("");
     el.innerHTML = `<div class="fp-head">
-        <div>
+        <div class="fp-head-left">
           <span class="hud-section-label">Power &amp; Wake-on-LAN</span>
-          <span class="pill mono" style="margin-left:8px">${p.online ? (p.blackout_mode ? "Blackout Active" : "Powerd Online") : "Powerd Offline"}</span>
+          <span class="pill mono">${p.online ? (p.blackout_mode ? "Blackout Active" : "Powerd Online") : "Powerd Offline"}</span>
+          <span class="thermal-guard-pill is-${esc(tg.status)} mono" id="fleet-thermal-guard">${esc(tg.text)}</span>
         </div>
         <button type="button" class="hw-btn hw-btn-sm" data-fp-refresh="1">Refresh Power</button>
       </div>
@@ -1449,6 +1501,7 @@ export function createFleetView(ctx) {
       el.__fpBound = true;
       el.addEventListener("click", (e) => {
         if (e.target.closest("[data-fp-refresh]")) { loadFleetPower(true); return; }
+        if (e.target.closest("[data-fp-cancel-sleep]")) { confirmSleepNode = ""; renderPowerPanel(); return; }
         const btn = e.target.closest("[data-fp-act]");
         if (btn) runFleetPowerAction(btn.getAttribute("data-fp-act"), btn.getAttribute("data-fp-node"));
       });
