@@ -12569,3 +12569,183 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     font-size: 16px;
   }
 }
+
+/* ==========================================================================
+ * v76 ROUND 12: SOCIAL QUEUE HYGIENE AUDIT MODAL (R12-B FORK B)
+ * ========================================================================== */
+
+.qa-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 7, 12, 0.76);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.qa-modal[hidden] {
+  display: none;
+}
+.qa-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(860px, 100%);
+  max-height: calc(100vh - 40px);
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.3);
+  background: rgba(10, 16, 24, 0.97);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.9);
+}
+.qa-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.qa-title {
+  font-size: 13.5px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.qa-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+.qa-head-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qa-buckets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qa-bucket-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  cursor: pointer;
+}
+.qa-bucket-btn.is-active {
+  border-color: rgba(var(--holo-a-rgb), 0.58);
+  background: rgba(var(--holo-a-rgb), 0.16);
+  color: var(--ink);
+}
+.qa-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.qa-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.qa-ro-note {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+.qa-draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qa-draft-card {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.qa-draft-card.is-failed {
+  border-color: rgba(248, 113, 113, 0.36);
+}
+.qa-draft-card.is-missing_evidence {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+.qa-draft-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.qa-draft-meta {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.qa-draft-id {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+.qa-draft-title {
+  font-size: 12.5px;
+  color: var(--ink);
+  word-break: break-word;
+}
+.qa-draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qa-findings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.qa-finding-chip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: rgba(217, 119, 6, 0.14);
+  color: #fde68a;
+  overflow-wrap: anywhere;
+}
+.qa-finding-chip.is-red {
+  border-color: rgba(248, 113, 113, 0.48);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+}
+.qa-finding-chip.is-cyan {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(14, 165, 233, 0.14);
+  color: #bae6fd;
+}
+.qa-empty {
+  padding: 14px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.qa-empty.is-error {
+  color: #fca5a5;
+}
+@media (max-width: 768px) {
+  .qa-modal {
+    padding: 10px;
+  }
+  .qa-ro-note {
+    margin-left: 0;
+    width: 100%;
+  }
+}
