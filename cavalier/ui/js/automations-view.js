@@ -392,6 +392,7 @@ function caseDetailHtml() {
     </div>
     <div class="mc-case-actions">
       <button type="button" class="hw-btn hw-btn-sm" data-act="reverify" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""}>Re-verify Evidence</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="cli-deep-dive" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Run CLI Deep Dive</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="distill" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Distill Rule</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="stage" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Stage Draft</button>
       <button type="button" class="hw-btn hw-btn-primary hw-btn-sm" data-act="approve" data-id="${esc(c.id)}" ${canApprove && !st.busy ? "" : "disabled"}>Approve Staged</button>
@@ -560,6 +561,35 @@ async function runAction(btn) {
       } else {
         if (res.status === 423) st.halted = true;
         flash(describeError(res, "Approve failed."), "error");
+      }
+    } else if (act === "cli-deep-dive") {
+      const c = st.caseDetail[id] || st.cases.find((x) => x.id === id) || {};
+      const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || id);
+      let wsSlug = "";
+      try {
+        const cat = await mcFetch("/api/cli-agents/catalog");
+        if (cat.ok && cat.data && Array.isArray(cat.data.workspaces) && cat.data.workspaces.length) {
+          const list = cat.data.workspaces.map((w) => (typeof w === "string" ? w : String(w.slug || w.id || ""))).filter(Boolean);
+          const repoLeaf = c.repo ? String(c.repo).split("/").pop().toLowerCase() : "";
+          wsSlug = list.find((s) => repoLeaf && s.toLowerCase().includes(repoLeaf)) || list[0] || "";
+        }
+      } catch { wsSlug = ""; }
+      const body = {
+        agent_id: "codex-luna-audit",
+        profile: "read_only",
+        case_id: id,
+        prompt: `Run a bounded read-only deep dive for Living Dossier ${id} (${target}). Verify technical claims and summarize concrete receipts.`,
+      };
+      if (wsSlug) body.workspace_slug = wsSlug;
+      const res = await mcFetch("/api/cli-agents/dispatch", { method: "POST", body });
+      if (res.ok) {
+        const run = res.data.run || res.data || {};
+        const rid = String(run.id || run.run_id || "");
+        flash(`CLI deep dive ${rid || "dispatched"} linked to ${id}. Receipt attaches to this dossier automatically.`, "ok");
+        await loadCase(id);
+      } else {
+        if (res.status === 423) st.halted = true;
+        flash(describeError(res, "CLI deep dive dispatch failed."), "error");
       }
     } else if (act === "distill") {
       const r = await distillRule(id);

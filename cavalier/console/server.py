@@ -59,6 +59,8 @@ from . import updates_hub
 from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
+from .cli_agents import CliAgentEngine
+from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
     decide_nod_approval,
@@ -581,6 +583,8 @@ class CavalierApp:
             markdown_log_path=(Path(os.environ["CAVALIER_METRICS_LOG_PATH"]) if os.environ.get("CAVALIER_METRICS_LOG_PATH", "").strip() else None),
         )
         self.automations = AutomationsHub(self.db)
+        self.power_hub = PowerHub(self.db)
+        self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
         pf = run_preflight(
@@ -910,6 +914,22 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             exp_tok = read_x_bridge_token()
             return bool(exp_tok and hdr_tok and hmac.compare_digest(hdr_tok, exp_tok))
 
+        def _has_valid_operator_token(self) -> bool:
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return False
+            hdr_tok = (self.headers.get("X-Cavalier-Operator-Token") or "").strip()
+            if not hdr_tok:
+                return False
+            op_file = Path(os.environ.get("CAVALIER_X_OPERATOR_TOKEN_FILE", "data/config/operator.token"))
+            try:
+                exp_op = op_file.read_text(encoding="utf-8").strip() if op_file.is_file() else ""
+            except OSError:
+                exp_op = ""
+            br_tok = read_x_bridge_token()
+            if not exp_op or (br_tok and hmac.compare_digest(exp_op, br_tok)):
+                return False
+            return hmac.compare_digest(hdr_tok, exp_op)
+
         def _require_auth(self) -> bool:
             if not self._is_authenticated():
                 self.close_connection = True
@@ -987,8 +1007,16 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path.startswith("/api/"):
                 auto_bridge_get = (
-                    path in ("/api/automations/overview", "/api/automations/cases", "/api/automations/rules")
+                    path in (
+                        "/api/automations/overview",
+                        "/api/automations/cases",
+                        "/api/automations/rules",
+                        "/api/fleet/power",
+                        "/api/cli-agents/catalog",
+                        "/api/cli-agents/runs",
+                    )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
+                    or (path.startswith("/api/cli-agents/runs/") and len([p for p in path.split("/") if p]) == 4)
                 )
                 bridge_get_ok = (
                     (path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
@@ -1063,10 +1091,40 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 or (path.startswith("/api/automations/rules/") and path.endswith("/replay") and len([p for p in path.split("/") if p]) == 5)
             )
             bridge_safe_post = bridge_safe_post or auto_bridge_post
-            bridge_ok = bool(bridge_safe_post and self._has_valid_bridge_token())
-            self._via_bridge = bridge_ok
-            if not bridge_ok and not self._require_auth():
-                return
+            operator_only_post = (
+                path in (
+                    "/api/fleet/power/wake",
+                    "/api/fleet/power/wake-for-job",
+                    "/api/fleet/power/lease",
+                    "/api/fleet/power/unpin",
+                    "/api/fleet/power/sleep",
+                    "/api/cli-agents/dispatch",
+                )
+                or (path.startswith("/api/cli-agents/runs/") and path.endswith("/cancel") and len([p for p in path.split("/") if p]) == 5)
+            )
+            if operator_only_post:
+                self._via_bridge = False
+                if not self._is_authenticated():
+                    if self._has_valid_operator_token():
+                        pass
+                    elif self._has_valid_bridge_token():
+                        from ..core.router import drain_request_body
+                        if not drain_request_body(self.rfile, self.headers):
+                            self.close_connection = True
+                        self._body_consumed = True
+                        self._send_json(
+                            HTTPStatus.FORBIDDEN,
+                            {"ok": False, "error": "operator_pin_required", "message": "Operator PIN session required; bridge token rejected."},
+                        )
+                        return
+                    else:
+                        if not self._require_auth():
+                            return
+            else:
+                bridge_ok = bool(bridge_safe_post and self._has_valid_bridge_token())
+                self._via_bridge = bridge_ok
+                if not bridge_ok and not self._require_auth():
+                    return
 
             try:
                 body = self._read_json_body()
@@ -1417,6 +1475,26 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 st_q = (qs.get("status") or [""])[0].strip()
                 self._send_json(HTTPStatus.OK, {"ok": True, "rules": app.db.list_rules(status=st_q)})
                 return
+
+            if path == "/api/fleet/power":
+                self._send_json(HTTPStatus.OK, app.power_hub.get_power_status())
+                return
+
+            if path == "/api/cli-agents/catalog":
+                self._send_json(HTTPStatus.OK, app.cli_agents.catalog())
+                return
+
+            if path == "/api/cli-agents/runs":
+                lim_q = arg_int((qs.get("limit") or ["40"])[0], 40, 1, 200, "limit")
+                self._send_json(HTTPStatus.OK, app.cli_agents.list_runs(limit=lim_q))
+                return
+
+            if path.startswith("/api/cli-agents/runs/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 4:
+                    st_r, res_r = app.cli_agents.get_run(parts[3])
+                    self._send_json(st_r, res_r)
+                    return
 
             if path == "/api/chat/live":
                 try:
@@ -2212,7 +2290,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 slash_cmd = str(body.get("slash_command") or "").strip().lower()
                 if not slash_cmd and message.startswith("/"):
                     first_tok = message.split(None, 1)[0].lower()
-                    if first_tok in ("/investigate", "/challenge", "/council", "/autoreply", "/pulse", "/distill", "/brief"):
+                    if first_tok in ("/investigate", "/challenge", "/council", "/autoreply", "/pulse", "/distill", "/brief", "/wake", "/cli"):
                         slash_cmd = first_tok
                 if slash_cmd == "/investigate" or slash_cmd == "/autoreply":
                     mode = "investigate"
@@ -2231,6 +2309,106 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
                 def _run_structured_chat() -> tuple[int, dict[str, Any]]:
                     t0_s = time.monotonic()
+                    if slash_cmd == "/wake":
+                        rest = message[len("/wake"):].strip() if message.lower().startswith("/wake") else message
+                        toks = rest.split(None, 1)
+                        req_node = (toks[0] if toks else "").strip().lower()
+                        req_reason = (toks[1] if len(toks) > 1 else "Interactive session").strip()[:160]
+                        pwr = app.power_hub.get_power_status()
+                        matched = next((n for n in (pwr.get("nodes") or []) if n.get("id") == req_node), None)
+                        valid_node = bool(req_node and _POWER_NODE_RE.match(req_node))
+                        elapsed_w = int((time.monotonic() - t0_s) * 1000)
+                        conf_card = {
+                            "action": "power_wake",
+                            "node": req_node if valid_node else "",
+                            "current_state": (matched.get("state") if matched else "unknown"),
+                            "power_mode": (matched.get("power_mode") if matched else "unknown"),
+                            "can_wake": bool(matched.get("can_wake")) if matched else False,
+                            "reason": req_reason or "Interactive session",
+                            "lease_mins": 60,
+                            "endpoint": "/api/fleet/power/wake",
+                            "auto_fired": False,
+                            "online": bool(pwr.get("online")),
+                        }
+                        meta_w = {
+                            "mode": mode,
+                            "slash_command": "/wake",
+                            "context_refs": ctx_refs,
+                            "challenge": None,
+                            "council": None,
+                            "tool_trace": [{
+                                "step": 1,
+                                "tool": "power_status_preview",
+                                "target": req_node or "fleet",
+                                "status": "ok" if pwr.get("online") else "degraded",
+                                "ms": elapsed_w,
+                                "summary": "Read-only WoL preview; requires explicit button confirmation.",
+                            }],
+                            "budget": {"probes_used": 1, "max_probes": 8, "elapsed_ms": elapsed_w, "approx_tokens": 0},
+                            "case_id": "",
+                            "no_reply_reason": "",
+                            "draft_text": "",
+                            "preflight": None,
+                            "power_confirmation": conf_card,
+                        }
+                        if not valid_node:
+                            avail = ", ".join(n["id"] for n in (pwr.get("nodes") or [])) or "none"
+                            summary = f"Usage: /wake <node> [reason]. Known nodes: {avail}. No wake packet was sent."
+                        else:
+                            summary = (
+                                f"Wake preview for '{req_node}' (state={conf_card['current_state']}, mode={conf_card['power_mode']}). "
+                                "No WoL packet was sent automatically; use the confirmation button to wake."
+                            )
+                        cmsg = app.db.add_chat_message("cavalier", summary, backend="power_hub", model="deterministic", latency_ms=elapsed_w, meta=meta_w)
+                        return 200, {"operator_message": op_msg, "reply": cmsg, "meta": meta_w, "ok": True}
+
+                    if slash_cmd == "/cli":
+                        rest = message[len("/cli"):].strip() if message.lower().startswith("/cli") else message
+                        toks = rest.split(None, 1)
+                        req_agent = (toks[0] if toks else "").strip()
+                        req_prompt = (toks[1] if len(toks) > 1 else "").strip()
+                        ws_slug = str(body.get("workspace_slug") or "").strip()
+                        if not ws_slug:
+                            cat = app.cli_agents.catalog()
+                            ws_list = cat.get("workspaces") or []
+                            if ws_list:
+                                ws_slug = ws_list[0]
+                        st_d, res_d = app.cli_agents.dispatch({
+                            "agent_id": req_agent,
+                            "workspace_slug": ws_slug,
+                            "prompt": req_prompt,
+                            "profile": "read_only",
+                            "case_id": str(body.get("case_id") or "").strip(),
+                        })
+                        elapsed_c = int((time.monotonic() - t0_s) * 1000)
+                        run_obj = res_d.get("run") if isinstance(res_d, dict) else None
+                        meta_c = {
+                            "mode": mode,
+                            "slash_command": "/cli",
+                            "context_refs": ctx_refs,
+                            "challenge": None,
+                            "council": None,
+                            "tool_trace": [{
+                                "step": 1,
+                                "tool": f"cli_agent:{req_agent or 'unknown'}",
+                                "target": ws_slug or req_agent or "cli",
+                                "status": "ok" if st_d in (200, 202) else "error",
+                                "ms": elapsed_c,
+                                "summary": (f"Dispatched {run_obj['id']} (read_only)" if run_obj else str(res_d.get("error") or "dispatch_failed")),
+                            }],
+                            "budget": {"probes_used": 1, "max_probes": 8, "elapsed_ms": elapsed_c, "approx_tokens": 0},
+                            "case_id": str(body.get("case_id") or "").strip(),
+                            "no_reply_reason": "",
+                            "draft_text": "",
+                            "preflight": None,
+                            "cli_run": run_obj,
+                        }
+                        if st_d in (200, 202) and run_obj:
+                            summary = f"Dispatched read-only CLI run {run_obj['id']} on {req_agent} (workspace={ws_slug or 'none'})."
+                            cmsg = app.db.add_chat_message("cavalier", summary, backend="cli_agents", model=req_agent, latency_ms=elapsed_c, meta=meta_c)
+                            return 200, {"operator_message": op_msg, "reply": cmsg, "meta": meta_c, "run": run_obj, "ok": True}
+                        return st_d, res_d
+
                     if slash_cmd == "/pulse":
                         st_p, res_p = app.automations.run_pulse(dry_run=True, max_items=5)
                         elapsed_p = int((time.monotonic() - t0_s) * 1000)
@@ -2303,7 +2481,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     cmsg = app.db.add_chat_message("cavalier", content_txt, backend="investigator", model=cart, latency_ms=elapsed_i, meta=meta_i)
                     return 200, {"operator_message": op_msg, "reply": cmsg, "meta": meta_i, "case": case_obj, "ok": True}
 
-                if mode in ("challenge", "investigate", "council") or slash_cmd == "/pulse":
+                if mode in ("challenge", "investigate", "council") or slash_cmd in ("/pulse", "/wake", "/cli"):
                     if body.get("async"):
                         job_id = f"CHAT-{secrets.token_hex(6).upper()}"
                         with app.chat_jobs_lock:
@@ -3247,6 +3425,76 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         f"HTTP {st_a}",
                     )
                     self._send_json(st_a, data_a)
+                    return
+
+            if path == "/api/fleet/power/wake":
+                if self._halt_blocked("FLEET_POWER_HALTED", "wake", "HALT is active. Release HALT before waking fleet nodes."):
+                    return
+                st_w, res_w = app.power_hub.wake(
+                    node=str(body.get("node") or ""),
+                    reason=str(body.get("reason") or ""),
+                    lease_mins=body.get("lease_mins"),
+                    wait=bool(body.get("wait", False)),
+                )
+                self._send_json(st_w, res_w)
+                return
+
+            if path == "/api/fleet/power/wake-for-job":
+                if self._halt_blocked("FLEET_POWER_HALTED", "wake-for-job", "HALT is active. Release HALT before waking fleet nodes."):
+                    return
+                st_w, res_w = app.power_hub.wake_for_job(
+                    capability=str(body.get("capability") or ""),
+                    vram_gb=body.get("vram_gb"),
+                    reason=str(body.get("reason") or ""),
+                )
+                self._send_json(st_w, res_w)
+                return
+
+            if path == "/api/fleet/power/lease":
+                if self._halt_blocked("FLEET_POWER_HALTED", "lease", "HALT is active. Release HALT before setting power leases."):
+                    return
+                st_l, res_l = app.power_hub.lease(
+                    node=str(body.get("node") or ""),
+                    mins=body.get("mins") if body.get("mins") is not None else body.get("duration_mins"),
+                    reason=str(body.get("reason") or ""),
+                )
+                self._send_json(st_l, res_l)
+                return
+
+            if path == "/api/fleet/power/unpin":
+                if self._halt_blocked("FLEET_POWER_HALTED", "unpin", "HALT is active. Release HALT before releasing power leases."):
+                    return
+                st_u, res_u = app.power_hub.unpin(
+                    node=str(body.get("node") or ""),
+                    reason=str(body.get("reason") or ""),
+                )
+                self._send_json(st_u, res_u)
+                return
+
+            if path == "/api/fleet/power/sleep":
+                if self._halt_blocked("FLEET_POWER_HALTED", "sleep", "HALT is active. Release HALT before sleeping fleet nodes."):
+                    return
+                st_s, res_s = app.power_hub.sleep(
+                    node=str(body.get("node") or ""),
+                    reason=str(body.get("reason") or ""),
+                )
+                self._send_json(st_s, res_s)
+                return
+
+            if path == "/api/cli-agents/dispatch":
+                if self._halt_blocked("CLI_AGENT_HALTED", "dispatch", "HALT is active. Release HALT before dispatching CLI agents."):
+                    return
+                st_d, res_d = app.cli_agents.dispatch(body)
+                self._send_json(st_d, res_d)
+                return
+
+            if path.startswith("/api/cli-agents/runs/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] == "cancel":
+                    if self._halt_blocked("CLI_AGENT_HALTED", parts[3], "HALT is active. Release HALT before cancelling CLI runs."):
+                        return
+                    st_c, res_c = app.cli_agents.cancel_run(parts[3])
+                    self._send_json(st_c, res_c)
                     return
 
             if path == "/api/automations/runbooks":

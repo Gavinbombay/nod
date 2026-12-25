@@ -7,7 +7,7 @@ import {
   esc as escHtml, safeHttpsUrl, parseMaybe, normalizeCase, investigateTarget, loadCase,
   reverifyCase, stageCase, distillRule, openAutomations, renderCaseSummaryHtml,
   verdictBadgeHtml, toolTraceHtml, preflightStripHtml,
-} from "./automations-view.js?v=63";
+} from "./automations-view.js?v=64";
 
 const MODES = [
   { id: "direct", label: "Direct", hint: "Answer directly" },
@@ -24,6 +24,8 @@ const SLASH = [
   { cmd: "pulse", hint: "Run a quiet heartbeat pulse (dry run)" },
   { cmd: "distill", hint: "Distill a learned rule from the active dossier" },
   { cmd: "brief", hint: "Morning command brief" },
+  { cmd: "wake", hint: "Preview Wake-on-LAN status and confirm waking a GPU rig" },
+  { cmd: "cli", hint: "Dispatch a bounded read-only CLI agent run" },
 ];
 
 const CONTEXTS = [
@@ -293,6 +295,32 @@ export function createChatCapabilities(ctx) {
     if (meta.preflight) parts.push(preflightStripHtml(meta.preflight));
     const trace = parseMaybe(meta.tool_trace, []);
     if (Array.isArray(trace) && trace.length) parts.push(toolTraceHtml(trace));
+    const wol = parseMaybe(meta.wake_preview ?? meta.wol_confirm ?? (meta.action === "wake_confirm" ? meta : null), null);
+    if (wol && (wol.node || wol.target)) {
+      const node = String(wol.node || wol.target || "");
+      const reason = String(wol.reason || "Interactive session");
+      const curState = String(wol.state || "sleeping");
+      const halted = Boolean(state.status && state.status.halted);
+      parts.push(`<div class="mc-card mc-wol-card">
+        <div class="mc-card-head"><span class="mc-card-title">Wake-on-LAN Confirmation</span><span class="mc-badge is-amber mono">${esc(curState.toUpperCase())}</span></div>
+        <div class="mc-kv"><span class="mc-k mono">Target Rig</span><span>${esc(node)} · ${esc(reason)}</span></div>
+        <div class="mc-card-actions">
+          <button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-cap-act="confirm-wake" data-node="${esc(node)}" data-reason="${esc(reason)}" ${halted ? "disabled" : ""}>Confirm Wake (WoL)</button>
+          <button type="button" class="hw-btn hw-btn-sm" data-cap-act="confirm-wake" data-node="${esc(node)}" data-reason="${esc(reason)}" data-lease="60" ${halted ? "disabled" : ""}>Wake + 60m Lease</button>
+        </div>
+      </div>`);
+    }
+    const cliRun = parseMaybe(meta.cli_run, null);
+    const cliRunId = (cliRun && (cliRun.id || cliRun.run_id)) || meta.run_id || "";
+    if (cliRunId) {
+      const rStatus = String((cliRun && cliRun.status) || meta.status || "queued");
+      const rAgent = String((cliRun && cliRun.agent_id) || meta.agent_id || "cli-agent");
+      parts.push(`<div class="mc-card mc-cli-card">
+        <div class="mc-card-head"><span class="mc-card-title">CLI Agent Run · ${esc(rAgent)}</span><span class="mc-badge is-cyan mono">${esc(rStatus.toUpperCase())}</span></div>
+        <div class="mc-kv"><span class="mc-k mono">Run ID</span><span class="mono">${esc(cliRunId)}</span></div>
+        <div class="mc-card-actions"><button type="button" class="speak-btn mono" data-cap-act="open-cli-run" data-id="${esc(cliRunId)}">Inspect in Mission Runner</button></div>
+      </div>`);
+    }
     if (meta.case_id) {
       const cid = esc(meta.case_id);
       parts.push(`<div class="mc-card-actions">
@@ -399,6 +427,37 @@ export function createChatCapabilities(ctx) {
       const kind = act.getAttribute("data-cap-act");
       const id = act.getAttribute("data-id");
       if (kind === "dossier") { openDock(null, id); return; }
+      if (kind === "open-cli-run") {
+        try { window.dispatchEvent(new CustomEvent("cavalier:open-cli-run", { detail: { runId: id || "" } })); } catch {}
+        return;
+      }
+      if (kind === "confirm-wake") {
+        const node = act.getAttribute("data-node") || "";
+        const reason = act.getAttribute("data-reason") || "Interactive session";
+        const leaseMins = Number(act.getAttribute("data-lease") || 0);
+        if (!node) return;
+        act.disabled = true;
+        const body = { node, reason, wait: false };
+        if (leaseMins >= 5) body.lease_mins = leaseMins;
+        const resp = await fetch("/api/fleet/power/wake", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+        }).catch(() => null);
+        act.disabled = false;
+        if (resp && resp.ok) {
+          toast(`Wake-on-LAN sent to ${node}.`);
+          try { window.dispatchEvent(new CustomEvent("cavalier:power-updated", { detail: { node } })); } catch {}
+        } else if (resp && resp.status === 423) {
+          toast("HALT active (423): Wake-on-LAN blocked.", true);
+        } else if (resp && resp.status === 403) {
+          toast("Operator PIN session required (403) for Wake-on-LAN.", true);
+        } else {
+          toast("Wake-on-LAN request failed.", true);
+        }
+        return;
+      }
       if (kind === "stage") {
         act.disabled = true;
         const meta = metaOf(state.chatMessages[Number(act.getAttribute("data-idx"))]);

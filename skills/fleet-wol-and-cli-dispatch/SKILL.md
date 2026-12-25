@@ -1,0 +1,52 @@
+---
+name: fleet-wol-and-cli-dispatch
+description: "Use when orchestrating Wake-on-LAN GPU power states (reason-logged wake, lease holds, graceful non-forced sleep, no cold-shutdown exposure) or dispatching bounded local CLI agent missions (shell=False, strict workspace containment, read-only vs ephemeral git worktree diffs, secret redaction, HALT 423, operator PIN-only)."
+---
+
+# Fleet Wake-on-LAN and CLI Agent Dispatch
+
+Manage dormant compute rigs cleanly via audited Wake-on-LAN power orchestration and run bounded local CLI coding or audit missions inside strict workspace containment, with zero cold-shutdown exposure, mandatory secret redaction, and fail-closed operator controls.
+
+## Scope Boundary
+
+- **Owns:** Read-only power state and audit inspection, reason-logged Wake-on-LAN wakes, time-boxed wake leases, graceful non-forced idle sleep requests, bounded CLI agent mission dispatch (`Read-Only Deep Dive` or `Isolated Worktree Patch`), bounded `git diff` receipt review, and run cancellation.
+- **Out of scope:** Cold shutdown (`poweroff` / forced kill), unauthenticated or background wakes without a logged reason, arbitrary shell command execution, mutating primary checkouts in place, or bypassing HALT / operator PIN gates.
+
+## Guardrails
+
+- **Operator PIN-only and HALT `423` fail-closed.** Every power mutation (`wake`, `wake-for-job`, `lease`, `unpin`, `sleep`) and every CLI mission mutation (`dispatch`, `cancel`) requires authenticated operator approval and fails closed with `HTTP 423 Locked` whenever HALT is active, missing, or unreadable.
+- **Scrub MAC addresses and LAN IPs.** Never echo raw MAC addresses, broadcast targets, RFC1918 LAN IPs, or private network routes in UI cards, public logs, audit exports, or agent responses. Reference rigs strictly by logical node slug.
+- **No cold-shutdown exposure.** Expose only Wake-on-LAN (`wol_s5`), time-boxed awake leases, lease release, and **graceful non-forced sleep** that yields to active GPU jobs or interactive sessions. Never wire hard power-off or forced process termination into remote power endpoints.
+- **Always execute with `shell=False`.** Build explicit argv arrays from catalog-validated binaries and flags. Reject shell metacharacters, unvalidated flags, or free-form command overrides.
+- **Strict workspace containment.** Resolve target workspaces against an explicit allowlist of registered repository slugs using realpath containment. Reject `..` traversal, escaping symlinks, and unregistered paths.
+- **Redact secrets from logs and diffs.** Strip tokens, API keys, bearer headers, private paths, and sensitive environment variables from CLI stdout/stderr streams and diff receipts before persistence or rendering.
+- **Zero em dashes, zero en dashes, zero secrets, zero personal names/handles.**
+
+## 1. Wake-on-LAN GPU Power Orchestration
+
+Track each rig's declared power policy (`wol_s5`, `manual`, `opportunistic`) and live transition state (`sleeping -> waking -> idle -> busy`):
+
+1. **Read-only inspection first:** Query current power state and recent sanitized audit entries before sending any magic packet. Keep sleeping rigs visible on the operator radar in a distinct dormant state.
+2. **Reason-logged wake:** Require an explicit reason tag (for example `Interactive session`, `Media/Music job`, `Benchmark`, or a linked run/job identifier) and record timestamp, caller, logical node slug, and reason before waking.
+3. **Time-boxed lease holds:** Acquire explicit leases (for example `60m`) when interactive sessions or multi-step jobs depend on a rig staying awake. Never allow indefinite unexpiring pins.
+4. **Release before sleep:** Release held leases explicitly when work ends (`unpin`). Request **graceful non-forced sleep** only when active jobs and leases are zero; refuse to interrupt running workloads.
+
+## 2. Bounded CLI Agent Dispatch
+
+Run catalog-registered CLI agents (audit, architecture review, inspect, capability probe) inside strict guardrails:
+
+1. **Catalog selection only:** Choose an agent ID from the read-only catalog (`cli_catalog`) and a registered workspace slug. Never accept arbitrary binary paths or raw shell strings.
+2. **Two explicit execution profiles:**
+   - **`Read-Only Deep Dive`:** Runs with no write access to repository files; suited for audits, issue investigations, and Living Dossier (`CASE-<id>`) deep dives linked by `case_id`.
+   - **`Isolated Worktree Patch`:** Spawns an ephemeral `git worktree` isolated from the primary working branch so proposed edits never pollute live checkouts or running services.
+3. **Optional `Auto-Wake GPU`:** When explicitly enabled by the operator and HALT is clear, trigger a reason-logged lease wake tied to the run ID before launching; release the lease when the run finishes or cancels.
+4. **Bounded runtime and receipts:** Enforce hard walltime and output byte caps, redact secrets on ingest, expose sanitized live logs and a bounded `git diff` receipt viewer, and support clean operator cancellation (`cli_cancel`).
+5. **Human review before applying patches:** Never auto-commit, auto-merge, or push worktree diffs. Review the bounded diff receipt explicitly and apply changes through normal operator-approved workflows.
+
+## 3. MCP Trust Boundary (`cavalier_fleet`)
+
+Split fleet actions strictly along read versus mutate lines:
+
+- **Allowlisted read-only actions:** `power_status`, `power_audit`, `cli_catalog`, `cli_runs`, `cli_run_get` (plus existing fleet status/worker/job reads).
+- **Mutating/active actions (fail closed, require Trust + operator approval):** `power_wake`, `power_lease`, `power_unpin`, `power_sleep`, `cli_dispatch`, `cli_cancel`.
+- Missing, empty, non-string, or unknown actions always fail closed and route through full Trust evaluation.

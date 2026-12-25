@@ -57,6 +57,20 @@ const READ_ONLY_FACADE_EXACT_ACTIONS = new Set([
 
 const CAVALIER_FACADE_READ_ACTIONS: Record<string, ReadonlySet<string>> = {
   cavalier_automations: new Set(['list_runbooks', 'list_cases', 'get_case', 'list_rules']),
+  cavalier_fleet: new Set([
+    'status',
+    'jobs',
+    'n8n',
+    'health',
+    'updates',
+    'progress_report',
+    'vitals',
+    'power_status',
+    'power_audit',
+    'cli_catalog',
+    'cli_runs',
+    'cli_run_get',
+  ]),
 };
 
 const FACADE_TOOL_PATTERN = /^(?:streamline|cavalier)_[a-z0-9_]+$/;

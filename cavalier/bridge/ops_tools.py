@@ -600,3 +600,146 @@ def update_cavalier_nod() -> tuple[int, dict[str, Any]]:
         "health_detail": health_detail,
         "output": "\n".join(logs)[-1200:],
     }
+
+
+# ---------------------------------------------------------------------------
+# Diffuser Powerd loopback helpers (v1.2)
+# ---------------------------------------------------------------------------
+_POWER_MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
+_POWER_NODE_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+_POWER_BANNED_KEYS = ("mac", "ip", "broadcast", "addr", "host", "token", "secret", "bearer", "password")
+
+
+def _powerd_scrub_str(val: Any, limit: int = 200) -> str:
+    txt = sanitize_text(str(val or ""), allow_loopback=False)
+    txt = _POWER_MAC_RE.sub("[MAC_REDACTED]", txt)
+    return txt.strip()[:limit]
+
+
+def _powerd_scrub_node(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    nid = str(raw.get("id") or raw.get("node") or "").strip().lower()
+    if not nid or not _POWER_NODE_RE.match(nid):
+        return None
+    pm = _powerd_scrub_str(raw.get("power_mode") or "unknown", 32).lower()
+    st = _powerd_scrub_str(raw.get("state") or "unknown", 32).lower()
+    wol = pm in ("wol_s5", "wol")
+    return {
+        "id": nid,
+        "power_mode": pm,
+        "state": st,
+        "worker_id": _powerd_scrub_str(raw.get("worker_id") or "", 64) or None,
+        "idle_remaining_secs": raw.get("idle_remaining_secs"),
+        "lease_remaining_secs": raw.get("lease_remaining_secs"),
+        "last_wake_reason": _powerd_scrub_str(raw.get("last_wake_reason") or "", 160) or None,
+        "can_wake": wol and st not in ("awake", "waking"),
+        "can_lease": pm != "always_on",
+        "can_sleep": wol and st in ("awake", "idle", "online"),
+    }
+
+
+def _powerd_request(method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 8.0) -> tuple[int, dict[str, Any]]:
+    base = os.environ.get("CAVALIER_POWERD_URL", "http://127.0.0.1:5839").strip().rstrip("/")
+    parsed = urllib.parse.urlsplit(base)
+    if parsed.scheme.lower() != "http" or (parsed.hostname or "").lower() not in ("127.0.0.1", "localhost", "::1"):
+        return 503, {"ok": False, "error": "powerd_non_loopback_rejected"}
+    bf = os.environ.get("CAVALIER_POWERD_BEARER_FILE", "").strip()
+    tok = ""
+    if bf:
+        try:
+            p = Path(bf).expanduser()
+            if p.is_file():
+                tok = p.read_text(encoding="utf-8").strip()
+        except OSError:
+            tok = ""
+    if not tok:
+        return 503, {"ok": False, "error": "powerd_unconfigured"}
+    headers = {"Accept": "application/json", "Authorization": f"Bearer {tok}"}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
+    try:
+        with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+            raw = resp.read(256 * 1024).decode("utf-8", errors="replace")
+            obj = json.loads(raw) if raw.strip() else {}
+            return int(getattr(resp, "status", 200)), obj if isinstance(obj, dict) else {}
+    except urllib.error.HTTPError as exc:
+        return int(exc.code), {"ok": False, "error": f"powerd_http_{exc.code}"}
+    except Exception as exc:
+        return 503, {"ok": False, "error": f"powerd_offline:{type(exc).__name__}"}
+
+
+def powerd_status() -> dict[str, Any]:
+    code, data = _powerd_request("GET", "/v1/power/status", timeout=5.0)
+    if code != 200 or data.get("ok") is False:
+        return {"ok": True, "online": False, "blackout_mode": False, "nodes": [], "error": str(data.get("error") or "powerd_offline")}
+    nodes = [n for n in (_powerd_scrub_node(x) for x in (data.get("nodes") or [])) if n is not None]
+    return {"ok": True, "online": True, "blackout_mode": bool(data.get("blackout_mode", False)), "nodes": nodes}
+
+
+def powerd_audit(limit: int = 30) -> dict[str, Any]:
+    code, data = _powerd_request("GET", "/v1/power/audit", timeout=5.0)
+    if code != 200 or data.get("ok") is False:
+        return {"ok": True, "online": False, "audit": [], "error": str(data.get("error") or "powerd_offline")}
+    lim = max(1, min(100, int(limit or 30)))
+    events = []
+    for ev in (data.get("events") or [])[-lim:]:
+        if isinstance(ev, dict):
+            events.append({
+                "ts": _powerd_scrub_str(ev.get("ts") or "", 40),
+                "event": _powerd_scrub_str(ev.get("event") or "", 48),
+                "node": _powerd_scrub_str(ev.get("node") or "", 32),
+                "reason": _powerd_scrub_str(ev.get("reason") or "", 160),
+            })
+    return {"ok": True, "online": True, "audit": list(reversed(events))}
+
+
+def powerd_mutate(action: str, args: dict[str, Any], halt_check: Any) -> dict[str, Any]:
+    """Execute an operator-only powerd mutation (wake/lease/unpin/sleep). Never cold-shutdown."""
+    halted, halt_reason = halt_check()
+    if halted:
+        return {"ok": False, "error": "halt_active", "message": halt_reason}
+    if action not in ("wake", "lease", "unpin", "sleep"):
+        return {"ok": False, "error": "disallowed_power_action"}
+    node = str(args.get("node") or "").strip().lower()
+    if not _POWER_NODE_RE.match(node):
+        return {"ok": False, "error": "invalid_node"}
+    reason = _powerd_scrub_str(args.get("reason") or "", 160)
+    if not reason:
+        return {"ok": False, "error": "reason_required"}
+
+    payload: dict[str, Any] = {"node": node, "reason": reason}
+    if action == "wake":
+        payload["wait"] = bool(args.get("wait", False))
+        if args.get("lease_mins") is not None:
+            try:
+                lm = int(args["lease_mins"])
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "invalid_lease_mins"}
+            if lm < 5 or lm > 240:
+                return {"ok": False, "error": "invalid_lease_mins"}
+            payload["lease_mins"] = lm
+    elif action == "lease":
+        try:
+            lm = int(args.get("mins") or 0)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "invalid_lease_mins"}
+        if lm < 5 or lm > 240:
+            return {"ok": False, "error": "invalid_lease_mins"}
+        payload["mins"] = lm
+        payload["duration_mins"] = lm
+    elif action == "sleep":
+        payload["force"] = False
+
+    code, res = _powerd_request("POST", f"/v1/power/{action}", body=payload, timeout=15.0)
+    if code >= 400:
+        return {"ok": False, "http_status": code, "error": _powerd_scrub_str(res.get("error") or f"power_{action}_failed", 160)}
+    cleaned = {
+        k: (_powerd_scrub_str(v, 160) if isinstance(v, str) else v)
+        for k, v in res.items()
+        if not any(b in str(k).lower() for b in _POWER_BANNED_KEYS) and isinstance(v, (str, int, float, bool))
+    }
+    return {"ok": True, "action": action, "node": node, "result": cleaned}

@@ -673,6 +673,7 @@ export function createFleetView(ctx) {
           <div class="fleet-dials-row" id="fleet-dials-root"></div>
         </div>
         <div class="fleet-standby-row" id="fleet-standby-root"></div>
+        <div class="fleet-power-panel" id="fleet-power-panel"></div>
         <div class="fleet-jobs-head">
           <span class="hud-section-label">Diffuser Jobs</span>
           <span class="mono muted fleet-jobs-sub" id="fleet-jobs-sub"></span>
@@ -697,6 +698,7 @@ export function createFleetView(ctx) {
       renderFleetInspector();
       renderFleetJobs();
       renderFleetVitalsRibbon();
+      renderPowerPanel();
       applyFleetView();
     }
     renderFleetBars(d);
@@ -704,6 +706,7 @@ export function createFleetView(ctx) {
     if (sbRoot) { const sb = fleetStandbyPillHtml(); sbRoot.innerHTML = sb; sbRoot.hidden = !sb; }
     $("fleet-cloud-root").innerHTML = cloudHtml || emptyState("No cloud lanes reported by Diffuser.");
     $("fleet-dials-root").innerHTML = dialCards.join("") || emptyState("No local GPU telemetry available.", diff.online ? "Diffuser reports no GPU workers right now." : "Diffuser is unreachable.");
+    renderPowerPanel();
 
     const cartHtml = (d.cartridges || [])
       .map((c) => {
@@ -838,6 +841,7 @@ export function createFleetView(ctx) {
   async function loadSystem(force = false) {
     loadFleetJobs();
     loadFleetVitals();
+    loadFleetPower(force);
     const { ok, data } = await api("/api/system" + (force ? "?refresh=1" : ""));
     if (!ok) return;
     state.systemData = data;
@@ -920,7 +924,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=63");
+      mod = await import("/spatial-fleet.js?v=64");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1252,7 +1256,65 @@ export function createFleetView(ctx) {
       return !Number.isNaN(done) && now - done < FLEET_RECENT_JOB_MS;
     });
     nodes.nuc.dispatch = dispatchLive;
-    return { fresh, builtAt: now, jobsOnline: Boolean(jobsData && jobsData.online), nodes, order: entries.map((e) => e.key) };
+
+    // v64: Merge Diffuser Powerd WoL telemetry; sleeping/waking rigs appear on the 3D Holo Radar.
+    const powerData = telemetryStore.get("fleetPower");
+    const powerNodes = powerData && Array.isArray(powerData.nodes) ? powerData.nodes : [];
+    const entryOrder = entries.map((e) => e.key);
+    powerNodes.forEach((pn) => {
+      if (!pn || !pn.id) return;
+      const pid = String(pn.id).toLowerCase();
+      const wid = String(pn.worker_id || "");
+      const pState = String(pn.state || "").toLowerCase();
+      if (pid === "nuc" || fleetIsNuc(wid || pid)) {
+        nodes.nuc.power = pn;
+        return;
+      }
+      const matchKey = Object.keys(nodes).find((k) => k === pid || (wid && (nodes[k].workerIds || []).includes(wid))) || pid;
+      const existing = nodes[matchKey];
+      if (existing) {
+        existing.power = pn;
+        if ((pState === "sleeping" || pState === "waking") && !existing.onMap) {
+          const shortName = existing.short || (fleetHostFor(pid) ? fleetHostFor(pid).short : prettyWorkerId(pid));
+          const h = fleetHostFor(pid);
+          existing.state = pState;
+          existing.onMap = true;
+          existing.name = `${shortName} · ${pState === "waking" ? "Waking (WoL)" : "Sleeping (WoL)"}`;
+          existing.short = shortName;
+          existing.micro = pState === "waking" ? "Waking (WoL)" : "Sleeping (WoL)";
+          existing.statusText = pState === "waking" ? "Waking via Wake-on-LAN..." : "Sleeping (WoL ready)";
+          if (!existing.gpus || !existing.gpus.length) {
+            existing.gpus = [{ idx: 0, label: h ? h.model : "GPU", model: h ? h.model : "GPU", totalGb: null, usedGb: null, util: 0, frac: null, tempC: null, thermal: false }];
+            existing.gpuCount = 1;
+          }
+        }
+      } else if (pn.can_wake || pn.can_sleep || wid) {
+        const h = fleetHostFor(wid || pid);
+        const shortName = h ? h.short : prettyWorkerId(pid);
+        const showOnMap = pState === "sleeping" || pState === "waking";
+        nodes[matchKey] = {
+          key: matchKey,
+          name: `${shortName} · ${pState === "waking" ? "Waking (WoL)" : pState === "sleeping" ? "Sleeping (WoL)" : (pn.state || "Power")}`,
+          short: shortName,
+          kind: "gpu",
+          mode: "single",
+          state: pState === "waking" ? "waking" : pState === "sleeping" ? "sleeping" : "offline",
+          statusText: pState === "waking" ? "Waking via Wake-on-LAN..." : pState === "sleeping" ? "Sleeping (WoL ready)" : String(pn.state || "Standby"),
+          workerStatus: pState,
+          gpus: [{ idx: 0, label: h ? h.model : "GPU", model: h ? h.model : "GPU", totalGb: null, usedGb: null, util: 0, frac: null, tempC: null, thermal: false }],
+          gpuCount: 1, linked: false, coCompute: false, badge: "WoL",
+          vramFrac: null, vramUsed: null, vramTotal: null, util: 0,
+          capabilities: [], jobs: [], running: 0, flow: false, workerIds: wid ? [wid] : [],
+          micro: pState === "waking" ? "Waking (WoL)" : "Sleeping (WoL)",
+          pulse: "",
+          power: pn,
+          onMap: showOnMap,
+        };
+        if (!entryOrder.includes(matchKey)) entryOrder.push(matchKey);
+      }
+    });
+
+    return { fresh, builtAt: now, jobsOnline: Boolean(jobsData && jobsData.online), nodes, order: entryOrder };
   }
 
   function publishFleetTopo() {
@@ -1271,11 +1333,134 @@ export function createFleetView(ctx) {
 
   /* v27 REQ-16: read-only NUC vitals + spend/CU guardrails, fed through F0 so the ribbon,
    * the Node Inspector and the 3D NUC hub all read one snapshot. */
+  let lastPowerFetchAt = 0;
+  let powerBusyNode = "";
+  let powerNotice = null;
+
+  function fmtPowerSecs(s) {
+    const n = fleetNum(s);
+    if (n === null || n <= 0) return "";
+    if (n < 60) return `${Math.round(n)}s`;
+    return `${Math.round(n / 60)}m`;
+  }
+
+  async function loadFleetPower(force = false) {
+    if (!state.authenticated) return;
+    if (!force && Date.now() - lastPowerFetchAt < 4000) return;
+    lastPowerFetchAt = Date.now();
+    try {
+      const { ok, data } = await api("/api/fleet/power");
+      if (ok && data) {
+        telemetryStore.publish("fleetPower", data);
+        if (state.status) telemetryStore.publish("fleetTopo", buildFleetTopo());
+        renderPowerPanel();
+      }
+    } catch {}
+  }
+
+  async function runFleetPowerAction(act, nodeId) {
+    if (!nodeId || powerBusyNode) return;
+    powerBusyNode = nodeId;
+    powerNotice = null;
+    renderPowerPanel();
+    const map = {
+      wake: ["/api/fleet/power/wake", { node: nodeId, reason: "Interactive session", wait: false }],
+      lease: ["/api/fleet/power/lease", { node: nodeId, mins: 60, reason: "Operator 60m lease" }],
+      unpin: ["/api/fleet/power/unpin", { node: nodeId, reason: "Operator released lease" }],
+      sleep: ["/api/fleet/power/sleep", { node: nodeId, reason: "Operator graceful sleep" }],
+    };
+    const spec = map[act];
+    if (!spec) { powerBusyNode = ""; return; }
+    try {
+      const res = await api(spec[0], { method: "POST", body: spec[1] });
+      if (res && res.ok) {
+        const msg = `${act.toUpperCase()} sent for ${nodeId}.`;
+        powerNotice = { tone: "ok", text: msg };
+        showToast(msg);
+        await loadFleetPower(true);
+      } else {
+        const msg = res && res.status === 423
+          ? "HALT is active (423). Release HALT before changing rig power."
+          : res && res.status === 403
+            ? "Operator PIN session required (403) for power actions."
+            : ((res && res.data && (res.data.message || res.data.error)) || `Power action (${act}) failed.`);
+        powerNotice = { tone: "error", text: msg };
+        showToast(msg, true);
+      }
+    } catch {
+      powerNotice = { tone: "error", text: `Power action (${act}) failed.` };
+      showToast(`Power action (${act}) failed.`, true);
+    } finally {
+      powerBusyNode = "";
+      renderPowerPanel();
+    }
+  }
+
+  function renderPowerPanel() {
+    const el = $("fleet-power-panel");
+    if (!el) return;
+    const p = telemetryStore.get("fleetPower");
+    const halted = Boolean(state.status && state.status.halted);
+    if (!p || !Array.isArray(p.nodes) || !p.nodes.length) {
+      el.innerHTML = `<div class="fp-head"><span class="hud-section-label">Power &amp; Wake-on-LAN</span><span class="pill mono">${p && p.online === false ? "Powerd offline" : "Checking powerd..."}</span></div>`;
+      return;
+    }
+    const cards = p.nodes.map((n) => {
+      const nid = String(n.id || "");
+      const st = String(n.state || "unknown").toLowerCase();
+      const tone = st === "sleeping" ? "amber" : st === "waking" ? "cyan" : (st === "idle" || st === "awake" || st === "online" || st === "busy") ? "emerald" : "muted";
+      const leaseTxt = fmtPowerSecs(n.lease_remaining_secs);
+      const idleTxt = fmtPowerSecs(n.idle_remaining_secs);
+      const metaBits = [n.power_mode || "", leaseTxt ? `Lease ${leaseTxt}` : "", idleTxt ? `Idle ${idleTxt}` : "", n.last_wake_reason ? `Last: ${n.last_wake_reason}` : ""].filter(Boolean);
+      const dis = halted || powerBusyNode === nid;
+      return `<div class="fp-card" data-state="${esc(st)}">
+        <div class="fp-card-top">
+          <span class="fp-node-name">${esc(nid.toUpperCase())}</span>
+          <span class="mc-badge is-${tone} mono">${esc(st.toUpperCase())}</span>
+        </div>
+        <div class="fp-card-meta mono">${esc(metaBits.join(" · ") || "Managed node")}</div>
+        <div class="fp-card-actions">
+          ${n.can_wake || st === "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-fp-act="wake" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Wake Rig</button>` : ""}
+          ${n.can_lease && st !== "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="lease" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Hold 60m</button>` : ""}
+          ${Number(n.lease_remaining_secs || 0) > 0 ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="unpin" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Release Lease</button>` : ""}
+          ${n.can_sleep && st !== "sleeping" ? `<button type="button" class="hw-btn hw-btn-sm" data-fp-act="sleep" data-fp-node="${esc(nid)}" ${dis ? "disabled" : ""}>Graceful Sleep</button>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+    const auditRows = (Array.isArray(p.audit) ? p.audit : []).slice(0, 8).map((a) => `<div class="fp-audit-row mono">
+      <span class="fp-audit-node">${esc(a.node || a.target || "--")}</span>
+      <span class="fp-audit-act">${esc(a.action || a.event || "--")}</span>
+      <span class="fp-audit-reason">${esc(a.reason || "")}</span>
+      <span class="fp-audit-res">${esc(a.result || a.outcome || "ok")}</span>
+    </div>`).join("");
+    el.innerHTML = `<div class="fp-head">
+        <div>
+          <span class="hud-section-label">Power &amp; Wake-on-LAN</span>
+          <span class="pill mono" style="margin-left:8px">${p.online ? (p.blackout_mode ? "Blackout Active" : "Powerd Online") : "Powerd Offline"}</span>
+        </div>
+        <button type="button" class="hw-btn hw-btn-sm" data-fp-refresh="1">Refresh Power</button>
+      </div>
+      ${powerNotice ? `<div class="mc-auto-flash is-${esc(powerNotice.tone)}" role="status">${esc(powerNotice.text)}</div>` : ""}
+      <div class="fp-grid">${cards}</div>
+      ${auditRows ? `<details class="mc-trace fp-audit-box"><summary class="mono">Power Audit Log (${(p.audit || []).length} events, sanitized)</summary><div class="fp-audit-list">${auditRows}</div></details>` : ""}`;
+    if (!el.__fpBound) {
+      el.__fpBound = true;
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-fp-refresh]")) { loadFleetPower(true); return; }
+        const btn = e.target.closest("[data-fp-act]");
+        if (btn) runFleetPowerAction(btn.getAttribute("data-fp-act"), btn.getAttribute("data-fp-node"));
+      });
+    }
+  }
+
+  window.addEventListener("cavalier:power-updated", () => loadFleetPower(true));
+
   async function loadFleetVitals() {
     try {
       const { ok, data } = await api("/api/fleet/vitals");
       if (ok && data && data.host) { telemetryStore.publish("fleetVitals", data); telemetryStore.publish("fleetTopo", buildFleetTopo()); }
-    } catch (_) {}
+    } catch {}
+    loadFleetPower(false);
   }
   if (typeof ResizeObserver === "function") {
     const ribbonRO = new ResizeObserver(() => syncRibbonWrap($("fleet-vitals-ribbon")));
@@ -1846,7 +2031,7 @@ export function createFleetView(ctx) {
   }
 
   return {
-    fleetNum, fleetCards, stopFleetMap, applyFleetView, loadSystem, openN8nTab, loadFleetVitals,
+    fleetNum, fleetCards, stopFleetMap, applyFleetView, loadSystem, openN8nTab, loadFleetVitals, loadFleetPower, renderPowerPanel,
     renderSystem, publishFleetTopo, renderFleetJobs, renderFleetInspector, renderFleetVitalsRibbon,
     renderRailHeartbeat, renderFleetBars, fleetAskContext, fleetDisplayName, fleetCardLabel,
     fleetNpu, setFleetView, fleetPoolSummary, copyFleetSnapshot, fleetSnapshotText, selectFleetNode,

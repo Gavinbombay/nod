@@ -10703,3 +10703,347 @@ html[data-hud="holo"] .mfd-shell.deck-resolve .holo-dock {
   html:not([data-theme="mission"]) #top-annunciator .mg-pulse-model { max-width: 48px; }
   html:not([data-theme="mission"]) #top-annunciator .ann-controls { gap: 4px !important; }
 }
+
+/* ==========================================================================
+ * v64 WAKE-ON-LAN RADAR CONTROLS & CLI AGENT MISSION RUNNER
+ * ========================================================================== */
+
+/* Sleeping / waking WoL states on 3D Holo radar labels & 2D glyphs */
+html[data-hud="holo"] .holo-node-label[data-state="sleeping"] {
+  border-color: rgba(245, 184, 65, 0.45);
+  color: #FFE4B5;
+  box-shadow: 0 0 12px -4px rgba(245, 184, 65, 0.42);
+}
+html[data-hud="holo"] .holo-node-label[data-state="sleeping"] .hnl-sub {
+  color: #F5B841;
+}
+html[data-hud="holo"] .holo-node-label[data-state="waking"] {
+  border-color: rgba(var(--holo-a-rgb), 0.72);
+  color: #E6FBFF;
+  box-shadow: 0 0 14px -2px rgba(var(--holo-a-rgb), 0.55);
+}
+html[data-hud="holo"] .holo-glyph[data-state="sleeping"] {
+  border-color: rgba(245, 184, 65, 0.72);
+  box-shadow: 0 0 18px rgba(245, 184, 65, 0.25);
+}
+
+/* Holo Right Context Wing: Node Action Card */
+html[data-hud="holo"] .hcw-node-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.32);
+  background: rgba(4, 14, 26, 0.54);
+  margin-bottom: 4px;
+}
+html[data-hud="holo"] .hcw-node-card[data-state="sleeping"] {
+  border-color: rgba(245, 184, 65, 0.48);
+}
+html[data-hud="holo"] .hcw-node-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+html[data-hud="holo"] .hcw-reason-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+html[data-hud="holo"] .hcw-reason-pill {
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.22);
+  background: rgba(4, 12, 24, 0.44);
+  color: var(--ink-secondary);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+html[data-hud="holo"] .hcw-reason-pill.is-active {
+  border-color: rgba(var(--holo-b-rgb), 0.65);
+  background: rgba(var(--holo-b-rgb), 0.16);
+  color: rgb(var(--holo-b-rgb));
+}
+html[data-hud="holo"] .hcw-lease-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+html[data-hud="holo"] .hcw-node-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+html[data-hud="holo"] .hcw-wol-alert {
+  padding: 6px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.3);
+  background: rgba(var(--holo-a-rgb), 0.1);
+  color: #E6FBFF;
+}
+html[data-hud="holo"] .hcw-wol-alert.is-error {
+  border-color: rgba(251, 113, 133, 0.48);
+  background: rgba(225, 29, 72, 0.14);
+  color: #FDA4AF;
+}
+html[data-hud="holo"] .hcw-pill[data-status="SLEEPING"] {
+  border-color: rgba(245, 184, 65, 0.48);
+  background: rgba(245, 184, 65, 0.14);
+  color: #F5B841;
+}
+html[data-hud="holo"] .hcw-pill[data-status="WAKING"] {
+  border-color: rgba(var(--holo-a-rgb), 0.55);
+  background: rgba(var(--holo-a-rgb), 0.16);
+  color: rgb(var(--holo-a-rgb));
+}
+
+/* Fleet Bay: Power & Wake-on-LAN strip + sanitized audit log */
+.fleet-power-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+}
+.fp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.fp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-bg, #161A21);
+}
+.fp-card[data-state="sleeping"] {
+  border-color: rgba(245, 184, 65, 0.42);
+}
+.fp-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fp-node-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.fp-card-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.fp-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
+.fp-audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+}
+.fp-audit-row {
+  display: grid;
+  grid-template-columns: 76px 84px minmax(0, 1fr) auto;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+.fp-audit-node { color: var(--ink); font-weight: 600; }
+.fp-audit-reason { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-muted); }
+
+/* CLI Agent Mission Runner inside #page-dispatch */
+.cli-mission-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.cli-mission-panel.is-active {
+  display: flex;
+  flex-direction: column;
+}
+.cli-runner-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 14px;
+  overflow: hidden;
+}
+.cli-launch-pane,
+.cli-runs-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.cli-form-body,
+.cli-runs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.cli-profile-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.cli-prof-btn {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.cli-prof-btn.is-active {
+  border-color: var(--mc-glass-border-hi, rgba(255, 193, 118, 0.45));
+  background: var(--mc-glass-accent-bg, #2E2419);
+  color: var(--mc-glass-accent, #FFC176);
+}
+.cli-prof-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cli-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+.cli-launch-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cli-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  flex: 0 0 auto;
+}
+.cli-detail-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cli-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cli-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cli-detail-id {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mc-glass-warm, #FFC176);
+}
+.cli-detail-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.cli-detail-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cli-prompt-echo {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.cli-log-pre,
+.cli-diff-pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 280px;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--ink);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cli-diff-add { color: #78DDB3; }
+.cli-diff-del { color: #FDA4AF; }
+.cli-diff-hunk { color: #75D8EF; }
+.cli-diff-meta { color: #FFC176; }
+
+html[data-theme="mission"] .fp-card {
+  background: #161A21;
+  border-color: #262C36;
+}
+html[data-theme="mission"] .cli-prof-btn {
+  background: #11151B;
+  border-color: #262C36;
+}
+html[data-theme="mission"] .cli-prof-btn.is-active {
+  background: #2E2419;
+  border-color: rgba(255, 193, 118, 0.4);
+  color: #FFC176;
+}
+
+@media (max-width: 959px) {
+  .cli-runner-grid {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .cli-launch-pane,
+  .cli-runs-pane {
+    overflow: visible;
+  }
+  .fp-audit-row {
+    grid-template-columns: 64px 70px minmax(0, 1fr);
+  }
+  .fp-audit-res { display: none; }
+  #cli-prompt-input,
+  #cli-agent-select,
+  #cli-workspace-select,
+  #cli-timeout-select {
+    font-size: 16px;
+  }
+}

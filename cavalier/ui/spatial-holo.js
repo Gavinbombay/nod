@@ -28,7 +28,7 @@
  * hidden), reduced motion renders single still frames on data change only, a frame-time
  * governor drops to a still frame (never a crash), context-loss fallback, and full dispose().
  */
-import * as THREE from "/vendor/three.module.js?v=63";
+import * as THREE from "/vendor/three.module.js?v=64";
 
 const DPR_CAP = 1.5;
 const SLOW_FRAME_MS = 95;
@@ -1077,7 +1077,8 @@ export function start(opts) {
   function toneColor(m, primary) {
     const st = m.state;
     if (st === "offline" || st === "stale") return C.slate;
-    if (st === "draining") return C.amber;
+    if (st === "draining" || st === "sleeping") return C.amber;
+    if (st === "waking") return C.b;
     return primary;
   }
   function recolor() {
@@ -1128,16 +1129,19 @@ export function start(opts) {
             }
           }
         });
-        P.ringA.material.color.copy(dim ? C.slate : C.a);
-        P.braidMat1.color.copy(dim ? C.slate : C.b);
-        P.braidMat2.color.copy(dim ? C.slate : C.b);
+        const sleeping = m.state === "sleeping";
+        const waking = m.state === "waking";
+        P.ringA.material.color.copy(dim ? C.slate : sleeping ? C.amber : waking ? C.b : C.a);
+        P.braidMat1.color.copy(dim ? C.slate : sleeping ? C.amber : C.b);
+        P.braidMat2.color.copy(dim ? C.slate : sleeping ? C.amber : C.b);
         P.halo.material.color.copy(col);
-        P.halo.material.opacity = dim ? 0.08 : m.state === "busy" ? 0.32 : 0.22;
+        P.halo.material.opacity = dim ? 0.08 : sleeping ? 0.16 : (m.state === "busy" || waking) ? 0.32 : 0.22;
         if (P.xdna) P.xdna.visible = true;
-        if (P.xdnaGlow) P.xdnaGlow.material.opacity = !dim && m.xdnaOn ? 0.55 : 0.1;
-        P.rimMat.opacity = !dim && m.thermal ? 0.75 : 0;
-        P.haloB.material.color.copy(!dim && m.thermal ? C.rose : C.b);
-        P.haloB.material.opacity = m.coCompute || m.state === "busy" ? 0.24 : 0.1;
+        if (P.xdnaGlow) P.xdnaGlow.material.opacity = !dim && !sleeping && m.xdnaOn ? 0.55 : 0.1;
+        P.rimMat.color.copy(sleeping ? C.amber : C.rose);
+        P.rimMat.opacity = !dim && m.thermal ? 0.75 : sleeping ? 0.52 : waking ? 0.38 : 0;
+        P.haloB.material.color.copy(!dim && m.thermal ? C.rose : sleeping ? C.amber : C.b);
+        P.haloB.material.opacity = m.coCompute || m.state === "busy" || waking ? 0.24 : 0.1;
       } else {
         const look = cloudLook(m.sku);
         const col = toneColor(m, tokenColor(look.glass));
@@ -1330,7 +1334,7 @@ export function start(opts) {
             }
           }
         }
-        liftGlow(P.halo, lit && (m.state === "busy" || isLinked), 0);
+        liftGlow(P.halo, lit && (m.state === "busy" || m.state === "waking" || isLinked), 0);
       } else {
         const k = lit ? 1 : 0;
         P.globe.rotation.y += dt * 0.4 * k;

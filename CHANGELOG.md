@@ -4,6 +4,18 @@ All notable changes to this fork are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Cavalier v1.2 (Optical Holo v64)
+
+### Added
+- **Diffuser Wake-on-LAN Radar Controls (`cavalier/ui/`, `/api/fleet/power*`)**: sleeping WoL rigs displayed as amber-rimmed dormant nodes on the 3D Optical Holo Radar with a **Holo Node Action Card** (`Wake Rig (WoL)` with reason pills, `Hold Awake 60m` lease, `Release Lease`, `Graceful Sleep`, zero cold-shutdown exposure, MAC/LAN IP scrubbed), plus a Power & Wake-on-LAN strip and sanitized audit log in `4 Fleet`.
+- **CLI Agent Mission Runner (`cavalier/ui/js/cli-agents-panel.js`, `/api/cli-agents/*`)**: catalog-driven mission launcher in `5 Deck -> Runs & Dispatch` supporting `Read-Only Deep Dive` (attachable to Living Dossiers via `case_id` / `Run CLI Deep Dive` button) and ephemeral `Isolated Worktree Patch` modes, `shell=False`, strict workspace containment, optional `Auto-Wake GPU`, secret redaction, sanitized logs, bounded `git diff` receipt viewer, and cancellation (`PIN`-only, HALT `423`).
+- **`/wake` and `/cli` slash commands** in `1 Chat` autocomplete with safe WoL confirmation cards.
+- **Expanded `cavalier_fleet` Trust allowlist (`src/server/trust.ts`)**: read-only `power_status`, `power_audit`, `cli_catalog`, `cli_runs`, `cli_run_get` allowlisted alongside existing safe fleet reads; mutating actions (`power_wake`, `power_lease`, `power_unpin`, `power_sleep`, `cli_dispatch`, `cli_cancel`) fail closed.
+- **11th public reusable skill (`skills/fleet-wol-and-cli-dispatch/SKILL.md`)**: generic, PII-free guide covering Wake-on-LAN GPU power orchestration and bounded CLI agent dispatch.
+
+### Changed
+- Synced `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, `CHANGELOG.md`, and `docs/CAPTURES.md` for Cavalier v1.2 / Optical Holo v64 (final v64 test counts, service worker stamp, and audit SHA pending verifier and security auditor closeout).
+
 ## [Unreleased] - Mission Control v62
 
 ### Added

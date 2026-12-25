@@ -1,25 +1,26 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=63";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=64";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=63";
-import { createDebrief } from "/js/debrief.js?v=63";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=63";
-import { createDiffCompare } from "/js/diff-compare.js?v=63";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=63";
-import { createMobileGlass } from "/js/mobile-glass.js?v=63";
-import { createApprovalRail } from "/js/approval-rail.js?v=63";
-import { createCommandPalette } from "/js/command-palette.js?v=63";
-import { createTimeline } from "/js/timeline.js?v=63";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=63";
-import { createDeckOverview } from "/js/deck-overview.js?v=63";
-import { createFleetView } from "/js/fleet-view.js?v=63";
-import { createSocialTriage } from "/js/social-triage.js?v=63";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=63";
-import { createChatView } from "/js/chat-view.js?v=63";
-import { createMemoryView } from "/js/memory-view.js?v=63";
-import { createHoloDeck } from "/js/holo-deck.js?v=63";
-import { createHudDirector } from "/js/hud-director.js?v=63";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=63";
-import { createSocialHub } from "/js/social-hub.js?v=63";
+import { createAppsDeck } from "/js/apps-deck.js?v=64";
+import { createDebrief } from "/js/debrief.js?v=64";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=64";
+import { createDiffCompare } from "/js/diff-compare.js?v=64";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=64";
+import { createMobileGlass } from "/js/mobile-glass.js?v=64";
+import { createApprovalRail } from "/js/approval-rail.js?v=64";
+import { createCommandPalette } from "/js/command-palette.js?v=64";
+import { createTimeline } from "/js/timeline.js?v=64";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=64";
+import { createDeckOverview } from "/js/deck-overview.js?v=64";
+import { createFleetView } from "/js/fleet-view.js?v=64";
+import { createSocialTriage } from "/js/social-triage.js?v=64";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=64";
+import { createChatView } from "/js/chat-view.js?v=64";
+import { createMemoryView } from "/js/memory-view.js?v=64";
+import { createHoloDeck } from "/js/holo-deck.js?v=64";
+import { createHudDirector } from "/js/hud-director.js?v=64";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=64";
+import { createSocialHub } from "/js/social-hub.js?v=64";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=64";
 (() => {
   "use strict";
 
@@ -741,6 +742,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
   const spatial = { on: false, core: null, stage: null, token: 0, paused: "" };
   /* v40: Optical Holo Stage controller (js/holo-deck.js), created in init(). */
   let holoDeck = null;
+  let cliAgentsPanel = null;
   let hudDirector = null;   // v41 REQ-31 Live HUD Director (js/hud-director.js)
   function holoOn() { return Boolean(holoDeck && holoDeck.isOn()); }
   /* v21 Fleet 3D map state (declared early: spatial on/off and lock reference it). */
@@ -802,7 +804,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=63");
+      mod = await import("/spatial-stage.js?v=64");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -852,7 +854,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=63");
+      mod = await import("/spatial-core.js?v=64");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1097,6 +1099,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
       loadDispatches();
       runDispatchPreflight();
       loadNodRuns();
+      if (cliAgentsPanel) cliAgentsPanel.refresh();
     }
     if (page === "chat") loadChat();
     if (page === "memory") {
@@ -1598,7 +1601,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
   });
   /* createFleetView: see /js/fleet-view.js */
   const {
-    fleetNum, fleetCards, stopFleetMap, applyFleetView, loadSystem, openN8nTab, loadFleetVitals,
+    fleetNum, fleetCards, stopFleetMap, applyFleetView, loadSystem, openN8nTab, loadFleetVitals, loadFleetPower,
     renderSystem, publishFleetTopo, renderFleetJobs, renderFleetInspector, renderFleetVitalsRibbon,
     renderRailHeartbeat, renderFleetBars, fleetAskContext, fleetDisplayName, fleetCardLabel,
     fleetNpu, setFleetView, fleetPoolSummary, copyFleetSnapshot, selectFleetNode,
@@ -1925,6 +1928,7 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
       loadSystem(false);
     }
     if (state.activePage !== "system") loadFleetVitals();
+    if (typeof loadFleetPower === "function") loadFleetPower(true);
     setLiveMode("poll");
     startLiveStream();
     if (hudDirector) hudDirector.hydrate();
@@ -4070,7 +4074,8 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
         const tab = b.getAttribute("data-runs-tab");
         runsNav.querySelectorAll("[data-runs-tab]").forEach((x) => x.classList.toggle("is-active", x === b));
         document.querySelectorAll("[data-runs-panel]").forEach((p) => p.classList.toggle("is-active", p.getAttribute("data-runs-panel") === tab));
-        if (tab !== "compose") loadNodRuns();
+        if (tab === "cli") { if (cliAgentsPanel) cliAgentsPanel.refresh(); }
+        else if (tab !== "compose") loadNodRuns();
       });
     }
     const appsNav = $("apps-submodes");
@@ -4549,6 +4554,8 @@ import { createSocialHub } from "/js/social-hub.js?v=63";
       api, openAppsTab,
     });
     holoDeck.bind();
+    cliAgentsPanel = createCliAgentsPanel({ state, $, esc, api, showToast, switchPage });
+    cliAgentsPanel.bind();
     hudDirector = createHudDirector({
       state, $, esc, api, switchPage, openSocialTab, deckOverview, getHolo: () => holoDeck, mediaLightbox,
       selectFleetNode, getFleetSelected: () => fleetMap.selected, showToast, prefersReducedMotion,

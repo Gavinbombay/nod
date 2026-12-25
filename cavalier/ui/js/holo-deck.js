@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=63";
+import { getPersona } from "/js/persona-store.js?v=64";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -33,7 +33,8 @@ const WING_TABS = [
   { id: "telemetry", label: "Telemetry", short: "Telemetry" },
 ];
 /* Node slots on the table, degrees counter-clockwise from 3 o'clock (y up), radius in R units. */
-const RIG_SLOTS = [34, -36, -144, 146];
+const RIG_SLOTS = [34, -36, -144, 146, 180, 0];
+const WOL_REASONS = ["Interactive session", "Media/Music job", "Benchmark"];
 const CLOUD_SLOTS = [96, -96, 192, -12, 64];
 const RIG_RADIUS = 0.52;
 const CLOUD_RADIUS = 0.53;
@@ -81,6 +82,7 @@ export function createHoloDeck(ctx) {
     paused: "", model: null, built: false, lastSig: "", focus: "", directorKey: "", hoverKey: "",
     layout: "stage", projectsData: null, projectsLoading: false, projectsFailedAt: 0, arenaData: null,
     autoData: null, autoLoading: false, autoFetchedAt: 0, autoFailedAt: 0, autoPulsing: false,
+    selectedNode: "", wolReason: "Interactive session", wolLease60: false, wolBusy: false, wolAlert: null, wolPollTimer: 0, wolPollLeft: 0,
   };
   try {
     const p = localStorage.getItem(HUD_KEY);
@@ -228,7 +230,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=63");
+      mod = await import("/spatial-holo.js?v=64");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -311,6 +313,7 @@ export function createHoloDeck(ctx) {
             cards: [c], coCompute: false, thermal: Boolean(c.thermal),
             pulse: stale ? "" : n.pulse || "", linked: false,
             size: 0.84, xdna: false, xdnaOn: false,
+            power: n.power || null, powerNodeId: (n.power && n.power.id) || key,
           });
         });
         return;
@@ -329,6 +332,8 @@ export function createHoloDeck(ctx) {
         size: cloud ? cloudScale(sku) : (cards.length >= 2 && n.linked ? 1 : 0.85),
         xdna: false,
         xdnaOn: false,
+        power: n.power || null,
+        powerNodeId: (n.power && n.power.id) || key,
       });
     });
     // Radial VRAM Ring Gauge: live local GPU lanes only (cloud lanes excluded).
@@ -640,6 +645,119 @@ export function createHoloDeck(ctx) {
         <span class="hcw-gpu-vals mono">${esc(nucVals)}</span>
       </button>`;
   }
+  function fmtWolSecs(sec) {
+    const n = num(sec);
+    if (n === null || n <= 0) return "";
+    return n < 60 ? `${Math.round(n)}s` : `${Math.round(n / 60)}m`;
+  }
+  function stopWolPoll() {
+    if (holo.wolPollTimer) { clearInterval(holo.wolPollTimer); holo.wolPollTimer = 0; }
+    holo.wolPollLeft = 0;
+  }
+  function startWolTransitionPoll(nodeId) {
+    stopWolPoll();
+    holo.wolPollLeft = 10;
+    holo.wolPollTimer = setInterval(() => {
+      if (!state.authenticated || !holo.wolPollLeft) { stopWolPoll(); return; }
+      holo.wolPollLeft -= 1;
+      try { window.dispatchEvent(new CustomEvent("cavalier:power-updated", { detail: { node: nodeId } })); } catch {}
+      const pd = telemetryStore.get("fleetPower");
+      const pn = pd && Array.isArray(pd.nodes) ? pd.nodes.find((x) => String(x.id || "").toLowerCase() === String(nodeId).toLowerCase()) : null;
+      const st = pn ? String(pn.state || "").toLowerCase() : "";
+      if (st === "idle" || st === "awake" || st === "online" || st === "busy") stopWolPoll();
+    }, 3000);
+  }
+  async function runHoloPowerAction(act, nodeId) {
+    if (!nodeId || holo.wolBusy || typeof api !== "function") return;
+    holo.wolBusy = true;
+    holo.wolAlert = null;
+    renderWing();
+    const reason = holo.wolReason || "Interactive session";
+    let path = "";
+    let body = {};
+    if (act === "wol-wake") {
+      path = "/api/fleet/power/wake";
+      body = { node: nodeId, reason, wait: false };
+      if (holo.wolLease60) body.lease_mins = 60;
+    } else if (act === "wol-lease") {
+      path = "/api/fleet/power/lease";
+      body = { node: nodeId, mins: 60, reason };
+    } else if (act === "wol-unpin") {
+      path = "/api/fleet/power/unpin";
+      body = { node: nodeId, reason: "Operator released lease" };
+    } else if (act === "wol-sleep") {
+      path = "/api/fleet/power/sleep";
+      body = { node: nodeId, reason };
+    }
+    try {
+      const res = await api(path, { method: "POST", body });
+      if (res && res.ok) {
+        const msg = act === "wol-wake"
+          ? `Wake-on-LAN sent to ${nodeId} (${reason}). Watching transition...`
+          : act === "wol-lease"
+            ? `Hold Awake 60m set on ${nodeId}.`
+            : act === "wol-unpin"
+              ? `Lease released on ${nodeId}.`
+              : `Graceful sleep requested for ${nodeId}.`;
+        holo.wolAlert = { tone: "ok", text: msg };
+        showToast(msg);
+        try { window.dispatchEvent(new CustomEvent("cavalier:power-updated", { detail: { node: nodeId } })); } catch {}
+        if (act === "wol-wake") startWolTransitionPoll(nodeId);
+      } else {
+        const msg = res && res.status === 423
+          ? "HALT active (423): power actions are blocked until HALT is released."
+          : res && res.status === 403
+            ? "Operator PIN session required (403) for Wake-on-LAN actions."
+            : ((res && res.data && (res.data.message || res.data.error)) || "Power request failed.");
+        holo.wolAlert = { tone: "error", text: msg };
+        showToast(msg, true);
+      }
+    } catch {
+      holo.wolAlert = { tone: "error", text: "Power request failed." };
+      showToast("Power request failed.", true);
+    } finally {
+      holo.wolBusy = false;
+      if (holo.on && holo.wing === "telemetry") renderWing();
+    }
+  }
+  function nodeActionCardHtml(focusKey, fn, modelNode, pNode) {
+    const title = (modelNode && modelNode.name) || (fn && (fn.name || fn.short)) || focusKey;
+    const nodeState = String((pNode && pNode.state) || (modelNode && modelNode.state) || (fn && fn.state) || "unknown").toLowerCase();
+    const sub = (modelNode && modelNode.statusText) || (fn && fn.statusText) || nodeState;
+    const nodeId = String((pNode && pNode.id) || (modelNode && modelNode.powerNodeId) || String(focusKey).split(":")[0]).toLowerCase();
+    const halted = Boolean(state.status && state.status.halted);
+    const leaseTxt = pNode ? fmtWolSecs(pNode.lease_remaining_secs) : "";
+    const idleTxt = pNode ? fmtWolSecs(pNode.idle_remaining_secs) : "";
+    const canWake = Boolean(pNode && (pNode.can_wake || nodeState === "sleeping"));
+    const canLease = Boolean(pNode && pNode.can_lease && nodeState !== "sleeping");
+    const canUnpin = Boolean(pNode && Number(pNode.lease_remaining_secs || 0) > 0);
+    const canSleep = Boolean(pNode && pNode.can_sleep && nodeState !== "sleeping");
+    const hasPowerControls = canWake || canLease || canUnpin || canSleep;
+    const reasonPills = hasPowerControls ? `<div class="hcw-reason-pills" role="group" aria-label="Wake reason">
+      ${WOL_REASONS.map((r) => `<button type="button" class="hcw-reason-pill mono${holo.wolReason === r ? " is-active" : ""}" data-holo-wol-reason="${esc(r)}">${esc(r)}</button>`).join("")}
+    </div>` : "";
+    const leaseToggle = canWake ? `<label class="hcw-lease-opt mono"><input type="checkbox" data-holo-wol-lease="1"${holo.wolLease60 ? " checked" : ""}><span>Attach 60m Lease on wake</span></label>` : "";
+    const dis = halted || holo.wolBusy;
+    return `<div class="hcw-focus hcw-node-card" data-node="${esc(focusKey)}" data-state="${esc(nodeState)}">
+      <div class="hcw-node-card-top">
+        <span class="hcw-eyebrow mono"><span class="hcw-focus-dot" aria-hidden="true"></span>Node Action Card</span>
+        <span class="hcw-pill mono" data-status="${esc(nodeState.toUpperCase())}">${esc(nodeState.toUpperCase())}</span>
+      </div>
+      <div class="hcw-focus-name">${esc(title)}</div>
+      <div class="hcw-focus-sub mono">${esc(sub)}${leaseTxt ? ` · Lease ${esc(leaseTxt)}` : ""}${idleTxt ? ` · Idle ${esc(idleTxt)}` : ""}</div>
+      ${holo.wolAlert ? `<div class="hcw-wol-alert is-${esc(holo.wolAlert.tone)}" role="status">${esc(holo.wolAlert.text)}</div>` : ""}
+      ${reasonPills}
+      ${leaseToggle}
+      <div class="hcw-node-actions">
+        ${canWake ? `<button type="button" class="hcw-btn is-primary" data-holo-act="wol-wake" data-holo-node-id="${esc(nodeId)}" ${dis ? "disabled" : ""}>${holo.wolBusy ? "Waking..." : "Wake Rig (WoL)"}</button>` : ""}
+        ${canLease ? `<button type="button" class="hcw-btn" data-holo-act="wol-lease" data-holo-node-id="${esc(nodeId)}" ${dis ? "disabled" : ""}>Hold Awake 60m</button>` : ""}
+        ${canUnpin ? `<button type="button" class="hcw-btn" data-holo-act="wol-unpin" data-holo-node-id="${esc(nodeId)}" ${dis ? "disabled" : ""}>Release Lease</button>` : ""}
+        ${canSleep ? `<button type="button" class="hcw-btn" data-holo-act="wol-sleep" data-holo-node-id="${esc(nodeId)}" ${dis ? "disabled" : ""}>Graceful Sleep</button>` : ""}
+        <button type="button" class="hcw-btn" data-holo-act="open-fleet">Open Fleet</button>
+        <button type="button" class="hcw-btn" data-holo-act="clear-node">Close</button>
+      </div>
+    </div>`;
+  }
   function telemetryWingHtml() {
     const topo = telemetryStore.get("fleetTopo");
     const cards = [];
@@ -661,12 +779,16 @@ export function createHoloDeck(ctx) {
           <span class="hcw-gpu-vals mono">${c.usedGb != null && c.totalGb ? `${Number(c.usedGb).toFixed(1)}/${gb(Number(c.totalGb))} GB` : "--"} · ${util !== null ? `${Math.round(util)}%` : "--"} · ${t !== null ? `${Math.round(t)} C` : "--"}</span>
         </button>`;
     }).join("");
-    const fn = holo.focus && topo && topo.nodes ? topo.nodes[holo.focus] : null;
-    const focusHtml = holo.focus ? `<div class="hcw-focus" data-node="${esc(holo.focus)}">
-        <div class="hcw-eyebrow mono"><span class="hcw-focus-dot" aria-hidden="true"></span>Cavalier focus</div>
-        <div class="hcw-focus-name">${esc(fn ? (fn.name || fn.short || holo.focus) : holo.focus)}</div>
-        <div class="hcw-focus-sub mono">${esc(fn ? (fn.statusText || fn.state || "No live state") : "Not on the table right now")}</div>
-      </div>` : "";
+    const focusKey = holo.selectedNode || holo.focus;
+    const baseKey = focusKey ? String(focusKey).split(":")[0] : "";
+    const fn = baseKey && topo && topo.nodes ? topo.nodes[baseKey] : null;
+    const modelNode = focusKey && holo.model && Array.isArray(holo.model.nodes)
+      ? holo.model.nodes.find((x) => x.key === focusKey || x.parentKey === baseKey)
+      : null;
+    const powerData = telemetryStore.get("fleetPower");
+    const powerNodes = powerData && Array.isArray(powerData.nodes) ? powerData.nodes : [];
+    const pNode = (fn && fn.power) || (modelNode && modelNode.power) || powerNodes.find((p) => String(p.id || "").toLowerCase() === baseKey) || null;
+    const focusHtml = focusKey ? nodeActionCardHtml(focusKey, fn, modelNode, pNode) : "";
     return `${focusHtml}<div class="hcw-eyebrow">Live Telemetry</div>
       ${telemetryWavesHtml(true)}
       <div class="hcw-section-label">GPUs &amp; NPUs</div>
@@ -1068,9 +1190,27 @@ export function createHoloDeck(ctx) {
         if (directorOwnsFocus()) setFocus(holo.directorKey || "");
         else setFocus("");
       });
+      wing.addEventListener("change", (e) => {
+        if (e.target && e.target.matches("[data-holo-wol-lease]")) {
+          holo.wolLease60 = Boolean(e.target.checked);
+        }
+      });
       wing.addEventListener("click", (e) => {
+        const reasonBtn = e.target.closest("[data-holo-wol-reason]");
+        if (reasonBtn) {
+          holo.wolReason = reasonBtn.getAttribute("data-holo-wol-reason") || "Interactive session";
+          renderWing();
+          return;
+        }
         const gpu = e.target.closest(".hcw-gpu[data-holo-node]");
-        if (gpu) { switchPage("system"); return; }
+        if (gpu) {
+          const gk = gpu.getAttribute("data-holo-node") || "";
+          holo.selectedNode = gk;
+          holo.wolAlert = null;
+          setFocus(gk);
+          renderWing();
+          return;
+        }
         const tab = e.target.closest("[data-holo-wing]");
         if (tab) { setWing(tab.getAttribute("data-holo-wing")); return; }
         if (e.target.closest("#holo-wing-expand-split")) {
@@ -1095,6 +1235,10 @@ export function createHoloDeck(ctx) {
         else if (act === "appr-inbox") openSocialTab("inbox");
         else if (act === "appr-studio") openSocialTab("studio");
         else if (act === "appr-comms") switchPage("comms");
+        else if (act === "wol-wake" || act === "wol-lease" || act === "wol-unpin" || act === "wol-sleep") {
+          runHoloPowerAction(act, a.getAttribute("data-holo-node-id") || "");
+        }
+        else if (act === "clear-node") { holo.selectedNode = ""; holo.wolAlert = null; setFocus(""); renderWing(); }
         else if (act === "open-fleet") switchPage("system");
         else if (act === "open-projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
         else if (act === "refresh-projects") { loadProjectsWing(true); }
@@ -1121,7 +1265,16 @@ export function createHoloDeck(ctx) {
       });
     }
     const labels = $("holo-labels");
-    if (labels) labels.addEventListener("click", (e) => { if (e.target.closest("[data-holo-node]")) switchPage("system"); });
+    if (labels) labels.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-holo-node]");
+      if (!btn) return;
+      const key = btn.getAttribute("data-holo-node") || "";
+      if (!key) return;
+      holo.selectedNode = key;
+      holo.wolAlert = null;
+      setFocus(key);
+      setWing("telemetry");
+    });
     const back = $("holo-return");
     if (back) back.addEventListener("click", () => switchPage("chat"));
     const hudRow = $("rail-hud-toggle");
@@ -1129,6 +1282,7 @@ export function createHoloDeck(ctx) {
 
     subscribe("fleetTopo", onTopo);
     subscribe("fleetVitals", onVitals);
+    subscribe("fleetPower", () => { if (holo.on && holo.wing === "telemetry") renderWing(); });
     const chatExpBtn = $("btn-holo-expand-chat");
     if (chatExpBtn) {
       chatExpBtn.addEventListener("click", () => {

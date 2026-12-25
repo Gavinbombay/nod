@@ -6,7 +6,7 @@ A plain-English operator guide covering the mental model, module map, runtime pa
 
 Three cooperating loopback services sit behind one TLS reverse proxy:
 
-1. **Cavalier Console (`cavalier/console`, default `:5845`):** Serves the 5-bay Mission Control v62 smoked-glass cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`), including the Agent Capabilities Row and GitHub Automations & Living Dossiers, manages operator PIN sessions, enforces HALT (`HTTP 423`), runs the 10-check preflight engine, stores SQLite state (`cavalier.db`), and logs quiet daily metrics snapshots.
+1. **Cavalier Console (`cavalier/console`, default `:5845`):** Serves the 5-bay Optical Holo v64 smoked-glass cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`, Cavalier v1.2), including 3D Holo Radar WoL node controls, the CLI Agent Mission Runner, `/wake` and `/cli` slash commands, the Agent Capabilities Row, and GitHub Automations & Living Dossiers, manages operator PIN sessions, enforces HALT (`HTTP 423`), runs the 10-check preflight engine, stores SQLite state (`cavalier.db`), and logs quiet daily metrics snapshots.
 2. **Hardened Nod Runtime (`src/server`, default `:5840`):** Provides the AI agent loop, model routing, tool trust evaluation, schedule gating, sandboxed local workspace tools, and skill discovery (`skills/` plus optional read-only `NOD_EXTRA_SKILLS_DIRS`).
 3. **Cavalier Bridge / MCP (`cavalier/bridge`, default `:5843`):** Exposes **8 compact `cavalier_*` MCP facade tools** (`cavalier_social`, `cavalier_hud`, `cavalier_code`, `cavalier_fleet`, `cavalier_hunts`, `cavalier_focus`, `cavalier_arena`, `cavalier_automations`) plus **52+ legacy MCP tools** (`token_split=true`), optional lazy Playwright reply-chain publishing (`/api/x/publish-reply-chain`), and safe GitHub/HF staging.
 
@@ -31,8 +31,8 @@ Across `cavalier/core`, `cavalier/console`, and `cavalier/bridge`, the Python ru
 | `cavalier/bridge/chrome_driver.py` | Lazy-loaded Playwright driver with sequential verified 1-by-1 reply-chain publishing |
 | `cavalier/bridge/github_tools.py`, `hf_tools.py`, `ops_tools.py` | Approval-gated staging using `O_NOFOLLOW | O_NONBLOCK`, `--body=` flag guards, and safe archive extraction |
 | `cavalier/console/` | Web console server, idempotent SQLite migrations, terminal-state guards, LAYA safety gate, and UI static serving |
-| `cavalier/ui/` | 5-bay Mission Control v61 ES modules (`?v=58`), unified `css/tokens.css`, 4 themes, `sw.js` (`cavalier-mfd-v61`), 3D Spatial Fleet/Memory stages, Swipe Deck, Visual Thread Rail, A/B Diff Comparator, Media Lightbox, Command Palette, and mobile thumb dock |
-| `skills/` | 10 generic, hardware-agnostic, PII-free public skills (including `task-challenge-and-dossier` and `github-heartbeat-stewardship`) |
+| `cavalier/ui/` | 5-bay Optical Holo v64 ES modules (`?v=64`), unified `css/tokens.css`, 4 themes, `sw.js` (`cavalier-mfd-v64` pending stamp), 3D Spatial Fleet Radar (sleeping WoL nodes + Node Action Card) & Memory stages, CLI Agent Mission Runner (`js/cli-agents-panel.js`), `/wake` & `/cli` slash commands, Swipe Deck, Visual Thread Rail, A/B Diff Comparator, Media Lightbox, Command Palette, and mobile thumb dock |
+| `skills/` | 11 generic, hardware-agnostic, PII-free public skills (adds `fleet-wol-and-cli-dispatch` alongside `task-challenge-and-dossier` and `github-heartbeat-stewardship`) |
 
 ## Request lifecycle
 
@@ -40,6 +40,7 @@ Across `cavalier/core`, `cavalier/console`, and `cavalier/bridge`, the Python ru
 2. **Draft & Preflight:** When the operator edits a post, reply, thread, or X Article (`1500x600` `5:2` cover + `#` single-H1 mobile indicator) in **2 Social** or Studio, `/api/preflight` runs all 10 checks against the loaded persona rules and receipts and returns expandable PASS/WARN/FAIL LED rows.
 3. **Human Approval & Publishing:** Saving a draft, triaging in the Tinder Swipe Deck, reordering in the Visual Thread Rail, or clicking **Queue in Shaker** persists locally. Locked/terminal items refuse silent mutation (`409 item_locked`). Nothing goes live until the operator explicitly approves exact text. Multi-post threads execute via `/api/x/publish-reply-chain` hop by hop: root post URL verified -> hop 2 reply on root URL verified -> hop `k` reply on hop `k-1` verified, pausing non-uniformly between hops.
 4. **Metrics Collection:** `POST /api/social/metrics/snapshot` triggers read-only collectors, writes timestamped rows to `metrics_snapshots`, computes deltas from the last confirmed numeric snapshot, marks errors as `"unavailable"`, and emits milestone alerts only when configured thresholds cross.
+5. **Wake-on-LAN & CLI Dispatch (v1.2):** `GET /api/fleet/power` merges sleeping WoL rigs onto the 3D Holo Radar (`MAC` and LAN IPs scrubbed). Operator-authenticated `POST /api/fleet/power/{wake,wake-for-job,lease,unpin,sleep}` logs reasons, enforces time-boxed leases, and allows graceful non-forced sleep only (zero cold-shutdown). `POST /api/cli-agents/dispatch` runs catalog-registered binaries with `shell=False` under strict workspace containment in `Read-Only Deep Dive` (optionally linked to a Living Dossier `case_id`) or ephemeral `Isolated Worktree Patch` mode, redacts secrets, caps output, exposes sanitized logs and bounded `git diff` receipts via `GET /api/cli-agents/runs/<id>`, and supports `POST /api/cli-agents/runs/<id>/cancel` (all mutations PIN-only and HALT `423`).
 
 ## Runtime paths and environment variables
 
@@ -60,10 +61,10 @@ Across `cavalier/core`, `cavalier/console`, and `cavalier/bridge`, the Python ru
 ## Health, logs, and verification
 
 - **Console shell and health:** `curl -fsS http://127.0.0.1:5845/api/health` (expected `200`).
-- **Service worker check:** `/sw.js` serves the active versioned cache (v62 update pending verification) with `cache-control: no-cache`, bypassing `/api/*`.
+- **Service worker check:** `/sw.js` serves the active versioned cache (`cavalier-mfd-v64` update pending verification) with `cache-control: no-cache`, bypassing `/api/*` and `/ws`.
 - **Auth boundary smoke check:** `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5845/api/status` (expected `401` without PIN session on gated deployments).
 - **Logs:** All services emit structured diagnostics to `stderr` / `journald` (never logging tokens, PINs, or cookies).
-- **Offline self-checks (v62 counts pending verifier stamp; prior v61 baseline was 240 passing):**
+- **Offline self-checks (v64 counts pending verifier stamp; prior v63b baseline was 287 passing: 265 Python + 22 Nod TS):**
   - `python3 -m py_compile $(find cavalier -name '*.py' | sort)` (exit `0`)
   - `PYTHONPATH=. python3 -m unittest discover -s cavalier/tests -v` (`211/211` OK, zero Playwright dependency)
   - `find cavalier/ui -name '*.js' ! -path '*/vendor/*' | xargs -n1 node --check` (exit `0`, all `?v=58`)

@@ -55,6 +55,9 @@ from .ops_tools import (
     arena_list_suites,
     arena_status,
     arena_trigger_run,
+    powerd_audit,
+    powerd_mutate,
+    powerd_status,
     projects_progress_report,
     read_mfd_halt_state,
     sanitize_text,
@@ -754,11 +757,45 @@ COMPACT_TOOLS = [
     },
     {
         "name": "cavalier_fleet",
-        "description": "Homelab fleet and project progress. action: status, jobs, dispatch, n8n, health, updates, progress_report(project_limit, report_limit). progress_report returns active Streamline projects and latest AGY (Antigravity) progress reports from <handoff-dir> updates reads the MFD scan. Dispatch stays on the local capability allowlist.",
+        "description": "Homelab fleet, Wake-on-LAN power, CLI agents, and project progress. Read actions: status, jobs, n8n, health, updates, progress_report, power_status, power_audit, cli_catalog, cli_runs, cli_run_get. Active/operator actions: dispatch, power_wake, power_lease, power_unpin, power_sleep, cli_dispatch, cli_cancel. Never exposes cold-shutdown.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["status", "jobs", "dispatch", "n8n", "health", "updates", "progress_report"]},
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "status",
+                        "jobs",
+                        "dispatch",
+                        "n8n",
+                        "health",
+                        "updates",
+                        "progress_report",
+                        "power_status",
+                        "power_audit",
+                        "cli_catalog",
+                        "cli_runs",
+                        "cli_run_get",
+                        "power_wake",
+                        "power_lease",
+                        "power_unpin",
+                        "power_sleep",
+                        "cli_dispatch",
+                        "cli_cancel",
+                    ],
+                },
+                "node": {"type": "string"},
+                "reason": {"type": "string"},
+                "mins": {"type": "integer"},
+                "lease_mins": {"type": "integer"},
+                "agent_id": {"type": "string"},
+                "workspace_slug": {"type": "string"},
+                "prompt": {"type": "string"},
+                "profile": {"type": "string"},
+                "run_id": {"type": "string"},
+                "case_id": {"type": "string"},
+                "auto_wake": {"type": "boolean"},
+                "timeout_secs": {"type": "integer"},
             },
             "required": ["action"],
             "additionalProperties": True,
@@ -894,6 +931,17 @@ _FACADE_ACTIONS = {
         "health": "homelab_services_health",
         "updates": "__mfd_updates__",
         "progress_report": "projects_progress_report",
+        "power_status": "__fleet_power_status__",
+        "power_audit": "__fleet_power_audit__",
+        "cli_catalog": "__fleet_cli_catalog__",
+        "cli_runs": "__fleet_cli_runs__",
+        "cli_run_get": "__fleet_cli_run_get__",
+        "power_wake": "__fleet_power_wake__",
+        "power_lease": "__fleet_power_lease__",
+        "power_unpin": "__fleet_power_unpin__",
+        "power_sleep": "__fleet_power_sleep__",
+        "cli_dispatch": "__fleet_cli_dispatch__",
+        "cli_cancel": "__fleet_cli_cancel__",
     },
     "cavalier_arena": {
         "status": "arena_status",
@@ -1115,8 +1163,84 @@ def run_whitelisted_update(target: str) -> tuple[int, dict[str, Any]]:
     return 502, {"ok": False, "error": "update_failed", "target": key, "message": "The CLI update did not finish.", "output": tail}
 
 
-DIFFUSER_URL = "http://127.0.0.1:5820"
-DIFFUSER_WORKER_CFG = Path("/etc/diffuser/fleet-worker-nuc.json")
+def _post_mfd_operator(path: str, payload: dict[str, Any], timeout: float = 15.0) -> tuple[int, dict[str, Any]]:
+    op_tok = _load_operator_token()
+    br_tok = _load_token()
+    if not op_tok or (br_tok and hmac.compare_digest(op_tok, br_tok)):
+        return 403, {"ok": False, "error": "operator_token_not_split"}
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{MFD_URL}{path}",
+        data=data,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Cavalier-Operator-Token": op_tok,
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read().decode("utf-8"))
+        except Exception:
+            err = {"ok": False, "error": f"http_{e.code}"}
+        return e.code, err
+    except Exception as exc:
+        return 503, {"ok": False, "error": f"mfd_unreachable:{type(exc).__name__}"}
+
+
+def _fleet_ext_mcp(action: str, args: dict[str, Any], auth_scope: str, halt_check: Any) -> dict[str, Any]:
+    if action == "power_status":
+        return powerd_status()
+    if action == "power_audit":
+        return powerd_audit(limit=bounded_int(args.get("limit"), 30, 1, 100))
+    if action == "cli_catalog":
+        code, data = _get_mfd_internal("/api/cli-agents/catalog")
+        return data if (code == 200 and isinstance(data, dict)) else {"ok": False, "http_status": code, "error": (data.get("error") if isinstance(data, dict) else "mfd_unreachable")}
+    if action == "cli_runs":
+        code, data = _get_mfd_internal("/api/cli-agents/runs")
+        return data if (code == 200 and isinstance(data, dict)) else {"ok": False, "http_status": code, "error": (data.get("error") if isinstance(data, dict) else "mfd_unreachable")}
+    if action == "cli_run_get":
+        rid = str(args.get("run_id") or args.get("id") or "").strip()
+        if not _SAFE_AUTO_ID_RE.match(rid):
+            return {"ok": False, "error": "invalid_run_id"}
+        code, data = _get_mfd_internal(f"/api/cli-agents/runs/{rid}")
+        return data if (code == 200 and isinstance(data, dict)) else {"ok": False, "http_status": code, "error": (data.get("error") if isinstance(data, dict) else "mfd_unreachable")}
+
+    # Operator-only fleet actions fail closed unless auth_scope == "operator"
+    if action in ("power_wake", "power_lease", "power_unpin", "power_sleep", "cli_dispatch", "cli_cancel"):
+        if auth_scope != "operator":
+            return {"ok": False, "error": "operator_required", "message": f"{action} requires operator scope."}
+        if action.startswith("power_"):
+            return powerd_mutate(action[len("power_"):], args, halt_check)
+        halted, halt_reason = halt_check()
+        if halted:
+            return {"ok": False, "error": "halt_active", "message": halt_reason}
+        if action == "cli_dispatch":
+            payload = {
+                "agent_id": str(args.get("agent_id") or "").strip(),
+                "workspace_slug": str(args.get("workspace_slug") or "").strip(),
+                "prompt": str(args.get("prompt") or "").strip(),
+                "profile": str(args.get("profile") or "read_only").strip(),
+                "auto_wake": bool(args.get("auto_wake", False)),
+                "case_id": str(args.get("case_id") or "").strip(),
+                "timeout_secs": args.get("timeout_secs"),
+            }
+            code, data = _post_mfd_operator("/api/cli-agents/dispatch", payload, timeout=20.0)
+            return data if (code in (200, 202) and isinstance(data, dict)) else {"ok": False, "http_status": code, "error": (data.get("error") if isinstance(data, dict) else "mfd_unreachable")}
+        if action == "cli_cancel":
+            rid = str(args.get("run_id") or args.get("id") or "").strip()
+            if not _SAFE_AUTO_ID_RE.match(rid):
+                return {"ok": False, "error": "invalid_run_id"}
+            code, data = _post_mfd_operator(f"/api/cli-agents/runs/{rid}/cancel", {}, timeout=15.0)
+            return data if (code == 200 and isinstance(data, dict)) else {"ok": False, "http_status": code, "error": (data.get("error") if isinstance(data, dict) else "mfd_unreachable")}
+    return {"ok": False, "error": "unknown_action"}
+
+
+DIFFUSER_URL = os.environ.get("CAVALIER_DIFFUSER_URL", "http://127.0.0.1:5820")
+DIFFUSER_WORKER_CFG = Path(os.environ.get("CAVALIER_DIFFUSER_WORKER_CFG", "")) if os.environ.get("CAVALIER_DIFFUSER_WORKER_CFG", "").strip() else None
 DIFFUSER_TOKEN_FILE = Path(os.environ.get("CAVALIER_DIFFUSER_TOKEN_FILE", "data/config/diffuser.token"))
 ALLOWED_LOCAL_CAPS = {
     "gpu.service.control/v1",
@@ -1132,7 +1256,7 @@ def _diffuser_bearer() -> str:
     try:
         if DIFFUSER_TOKEN_FILE.is_file():
             return DIFFUSER_TOKEN_FILE.read_text(encoding="utf-8").strip()
-        if DIFFUSER_WORKER_CFG.is_file():
+        if DIFFUSER_WORKER_CFG is not None and DIFFUSER_WORKER_CFG.is_file():
             return str(json.loads(DIFFUSER_WORKER_CFG.read_text(encoding="utf-8")).get("enroll_bearer") or "")
     except Exception:
         pass
@@ -2085,6 +2209,8 @@ class BridgeApp:
                 )
             elif tname.startswith("__auto_") and tname.endswith("__"):
                 out = _automations_mcp(tname[len("__auto_"):-2], args if isinstance(args, dict) else {})
+            elif tname.startswith("__fleet_") and tname.endswith("__"):
+                out = _fleet_ext_mcp(tname[len("__fleet_"):-2], args if isinstance(args, dict) else {}, auth_scope, self._is_mfd_halted)
             else:
                 return {
                     "jsonrpc": "2.0",

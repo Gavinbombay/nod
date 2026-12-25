@@ -527,6 +527,32 @@ class CavalierDB:
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS cli_agent_runs (
+                        id TEXT PRIMARY KEY,
+                        agent_id TEXT NOT NULL,
+                        workspace_slug TEXT NOT NULL DEFAULT '',
+                        profile TEXT NOT NULL DEFAULT 'read_only',
+                        prompt TEXT NOT NULL DEFAULT '',
+                        case_id TEXT NOT NULL DEFAULT '',
+                        auto_wake INTEGER NOT NULL DEFAULT 0,
+                        timeout_secs INTEGER NOT NULL DEFAULT 90,
+                        status TEXT NOT NULL DEFAULT 'QUEUED',
+                        exit_code INTEGER,
+                        stdout_excerpt TEXT NOT NULL DEFAULT '',
+                        stderr_excerpt TEXT NOT NULL DEFAULT '',
+                        diff_text TEXT NOT NULL DEFAULT '',
+                        diff_truncated INTEGER NOT NULL DEFAULT 0,
+                        summary TEXT NOT NULL DEFAULT '',
+                        error TEXT NOT NULL DEFAULT '',
+                        started_at TEXT NOT NULL DEFAULT '',
+                        finished_at TEXT NOT NULL DEFAULT '',
+                        elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_cli_runs_created_at
+                        ON cli_agent_runs(created_at DESC);
                     """
                 )
                 from ..core.metrics import SCHEMA_SQL as _METRICS_SCHEMA_SQL
@@ -2582,5 +2608,125 @@ class CavalierDB:
                     "staged_auto_replies": staged_cases,
                     "quiet_no_reply_filtered": quiet_no_reply,
                 }
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Bounded CLI Agent Runs (v1.2)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_cli_run(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "agent_id": str(row["agent_id"]),
+            "workspace_slug": str(row["workspace_slug"] or ""),
+            "profile": str(row["profile"] or "read_only"),
+            "prompt": str(row["prompt"] or ""),
+            "case_id": str(row["case_id"] or ""),
+            "auto_wake": bool(row["auto_wake"]),
+            "timeout_secs": int(row["timeout_secs"] or 90),
+            "status": str(row["status"] or "QUEUED"),
+            "exit_code": row["exit_code"],
+            "stdout_excerpt": str(row["stdout_excerpt"] or ""),
+            "stderr_excerpt": str(row["stderr_excerpt"] or ""),
+            "diff_text": str(row["diff_text"] or ""),
+            "diff_truncated": bool(row["diff_truncated"]),
+            "summary": str(row["summary"] or ""),
+            "error": str(row["error"] or ""),
+            "started_at": str(row["started_at"] or ""),
+            "finished_at": str(row["finished_at"] or ""),
+            "elapsed_ms": int(row["elapsed_ms"] or 0),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def create_cli_agent_run(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        rid = str(data.get("id") or "").strip() or f"RUN-{secrets.token_hex(4).upper()}"
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO cli_agent_runs (
+                        id, agent_id, workspace_slug, profile, prompt, case_id,
+                        auto_wake, timeout_secs, status, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        rid,
+                        str(data.get("agent_id") or "")[:64],
+                        str(data.get("workspace_slug") or "")[:64],
+                        str(data.get("profile") or "read_only")[:32],
+                        strip_dashes(str(data.get("prompt") or ""))[:2000],
+                        str(data.get("case_id") or "")[:64],
+                        1 if data.get("auto_wake") else 0,
+                        int(data.get("timeout_secs") or 90),
+                        str(data.get("status") or "QUEUED").upper()[:24],
+                        now,
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM cli_agent_runs WHERE id = ?", (rid,)).fetchone()
+                return self._row_to_cli_run(row)
+            finally:
+                conn.close()
+
+    def get_cli_agent_run(self, run_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM cli_agent_runs WHERE id = ?", (run_id,)).fetchone()
+                return self._row_to_cli_run(row) if row else None
+            finally:
+                conn.close()
+
+    def list_cli_agent_runs(self, limit: int = 40) -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 40)))
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM cli_agent_runs ORDER BY created_at DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
+                return [self._row_to_cli_run(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_cli_agent_run(self, run_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        now = utc_now()
+        allowed = {
+            "status", "exit_code", "stdout_excerpt", "stderr_excerpt",
+            "diff_text", "diff_truncated", "summary", "error",
+            "started_at", "finished_at", "elapsed_ms",
+        }
+        sets: list[str] = []
+        vals: list[Any] = []
+        for k, v in patch.items():
+            if k not in allowed:
+                continue
+            sets.append(f"{k} = ?")
+            if k == "diff_truncated":
+                vals.append(1 if v else 0)
+            elif k in ("exit_code", "elapsed_ms"):
+                vals.append(v)
+            else:
+                vals.append(strip_dashes(str(v or "")))
+        if not sets:
+            return self.get_cli_agent_run(run_id)
+        sets.append("updated_at = ?")
+        vals.append(now)
+        vals.append(run_id)
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(f"UPDATE cli_agent_runs SET {', '.join(sets)} WHERE id = ?", vals)
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                row = conn.execute("SELECT * FROM cli_agent_runs WHERE id = ?", (run_id,)).fetchone()
+                return self._row_to_cli_run(row) if row else None
             finally:
                 conn.close()

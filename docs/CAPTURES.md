@@ -1,6 +1,6 @@
 # Screenshot Captures
 
-Public screenshots stored under `docs/captures/` are captured from the **5-bay Mission Control v61/v62** cockpit (v62 refresh pending verification) (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) against a **disposable temporary SQLite database and synthetic demo persona** (`@demo_builder`, modeled on `cavalier/config/persona.example.json`). Zero live accounts, private posts, personal names, tokens, or LAN IPs appear in any capture.
+Public screenshots stored under `docs/captures/` are captured from the **5-bay Optical Holo v64 / Mission Control** cockpit (Cavalier v1.2; v64 refresh pending verification) (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) against a **disposable temporary SQLite database and synthetic demo persona** (`@demo_builder`, modeled on `cavalier/config/persona.example.json`). Zero live accounts, private posts, personal names, tokens, or LAN IPs appear in any capture.
 
 ## Capture Set
 
@@ -14,11 +14,12 @@ Public screenshots stored under `docs/captures/` are captured from the **5-bay M
 
 ## Verification Summary
 
-- Optical Holo `v63b` verification status: verified live (`sw.js` `cavalier-mfd-v63b`, `287` passing offline tests: `265` Python + `22` Nod TypeScript, audited runtime `d2c8ddd3` `CLEAN_PASS`).
+- Cavalier v1.2 / Optical Holo `v64` verification status: pending verifier/security-auditor closeout (final `v64` test count, `cavalier-mfd-v64` stamp, sleeping WoL radar / Node Action Card / CLI Mission Runner captures, and audit SHA).
+- Prior verified Optical Holo `v63b` baseline: verified live (`sw.js` `cavalier-mfd-v63b`, `287` passing offline tests: `265` Python + `22` Nod TypeScript, audited runtime `d2c8ddd3` `CLEAN_PASS`).
 - Prior verified `v61` baseline: `20/20` console endpoints matched, `7/7` compact `cavalier_*` MCP facade tools (+ `52+` legacy tools with `token_split=true`), `sw.js` `cavalier-mfd-v61` (`cache-control: no-cache`), `46/46` `?v=58` ES module references (`0` skew).
-- Current `v62` surface adds the **8th compact MCP facade** (`cavalier_automations`), **10 public skills**, **Agent Capabilities Row**, and **GitHub Automations & Living Dossiers**.
+- Current `v1.2` / `v64` surface adds **3D Holo Radar WoL controls & Node Action Card**, **CLI Agent Mission Runner** (`Read-Only Deep Dive` + `Isolated Worktree Patch`), **Living Dossier Deep Dive**, `/wake` & `/cli` slash commands, expanded `cavalier_fleet` Trust allowlist, and **11 public skills** (including `fleet-wol-and-cli-dispatch`).
 - Horizontal overflow: `0px` across all 5 desktop bays (`1440x900`) and all 5 mobile bays (`390x844`).
-- Automated offline test suite backing `docs/badges/build.svg`: pending final `v62` verifier stamp (prior `v61` baseline was `240 passing`).
+- Automated offline test suite backing `docs/badges/build.svg`: pending final `v64` verifier stamp (prior `v63b` baseline was `287 passing`).
 - Every PNG re-saved via Pillow with EXIF/metadata stripped.
 
 ## Reproduction Notes
