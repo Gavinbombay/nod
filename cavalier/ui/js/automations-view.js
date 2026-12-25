@@ -209,6 +209,7 @@ const st = {
   selectedId: "",
   caseDetail: {},
   relatedByCase: {},
+  simByRunbook: {},
   drafts: {},
   halted: false,
   loading: false,
@@ -404,13 +405,42 @@ function relatedCasesHtml(caseId) {
         ${item.title ? `<div class="mc-related-title">${esc(item.title)}</div>` : ""}
         ${item.cited_passage ? `<div class="mc-related-passage">${esc(item.cited_passage)}</div>` : ""}
       </div>
-      <button type="button" class="hw-btn hw-btn-sm mc-related-open" data-act="open-related" data-id="${esc(rid)}" data-src-type="${esc(srcType)}">Open</button>
+      <div class="mc-related-btns">
+        <button type="button" class="hw-btn hw-btn-sm mc-related-compare" data-act="compare-pair" data-left="${esc(caseId)}" data-right="${esc(rid)}">Compare</button>
+        <button type="button" class="hw-btn hw-btn-sm mc-related-open" data-act="open-related" data-id="${esc(rid)}" data-src-type="${esc(srcType)}">Open</button>
+      </div>
     </div>`;
   }).join("");
   return `<section class="mc-related-box" id="mc-related-cases" aria-label="Related Earlier Cases">
     <div class="mc-k mono">Related Earlier Cases (${list.length})</div>
     <div class="mc-related-list">${rows}</div>
   </section>`;
+}
+
+function comparePickerHtml(caseId) {
+  const seen = new Set([caseId]);
+  const opts = [];
+  const rel = Array.isArray(st.relatedByCase[caseId]) ? st.relatedByCase[caseId] : [];
+  rel.forEach((r) => {
+    const rid = String(r && r.case_id || "");
+    if (!rid || seen.has(rid)) return;
+    seen.add(rid);
+    opts.push({ id: rid, label: `${rid} (${r.source_type === "council" ? "Council" : "Related"})` });
+  });
+  (st.cases || []).forEach((other) => {
+    const oid = String(other && other.id || "");
+    if (!oid || seen.has(oid)) return;
+    seen.add(oid);
+    opts.push({ id: oid, label: `${oid} · ${String(other.title || other.repo || "Dossier").slice(0, 36)}` });
+  });
+  if (!opts.length) return "";
+  return `<div class="mc-compare-picker">
+    <label class="mc-k mono" for="mc-compare-target">Compare With</label>
+    <div class="mc-compare-picker-row">
+      <select id="mc-compare-target" class="mfd-input mono">${opts.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</select>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="compare-selected" data-id="${esc(caseId)}">Compare</button>
+    </div>
+  </div>`;
 }
 
 function caseDetailHtml() {
@@ -438,6 +468,7 @@ function caseDetailHtml() {
       ${preflightStripHtml(c.preflight)}
       <div class="mc-digest mono"><span class="mc-k">SHA-256 approval digest</span><code>${c.approval_digest ? esc(c.approval_digest) : "Not staged yet"}</code></div>
     </div>
+    ${comparePickerHtml(c.id)}
     <div class="mc-case-actions">
       <button type="button" class="hw-btn hw-btn-sm" data-act="reverify" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""}>Re-verify Evidence</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="cli-deep-dive" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Run CLI Deep Dive</button>
@@ -464,6 +495,42 @@ function dossiersHtml() {
     </div>`;
 }
 
+function simOutcomeTone(out) {
+  const s = String(out || "").toLowerCase();
+  if (s === "quiet_no_reply") return "muted";
+  if (s === "would_stage") return "cyan";
+  if (s === "interrupted") return "amber";
+  return "muted";
+}
+
+function simResultHtml(runbookId) {
+  const sim = st.simByRunbook[runbookId];
+  if (!sim) return "";
+  const out = String(sim.outcome || "quiet_no_reply");
+  const before = String(sim.digest_before || "");
+  const after = String(sim.digest_after || "");
+  const changed = Array.isArray(sim.changed_fields) ? sim.changed_fields : [];
+  const trace = Array.isArray(sim.trace) ? sim.trace : [];
+  const digestChanged = Boolean(before || after) && before !== after;
+  return `<div class="mc-sim-box" data-sim-runbook="${esc(runbookId)}">
+    <div class="mc-sim-head">
+      <div class="mc-sim-badges mono">
+        <span class="mc-badge is-${simOutcomeTone(out)}">${esc(out)}</span>
+        ${sim.zero_writes !== false ? `<span class="mc-badge is-emerald">0 DB writes</span>` : ""}
+        ${sim.elapsed_ms != null ? `<span class="mc-sim-ms">${esc(String(sim.elapsed_ms))}ms</span>` : ""}
+      </div>
+      <button type="button" class="mc-link-btn mono" data-act="dismiss-sim" data-id="${esc(runbookId)}">Dismiss</button>
+    </div>
+    <div class="mc-sim-digest mono">
+      <span>Before: <code>${esc(before ? before.slice(0, 12) : "none")}</code></span>
+      <span>After: <code>${esc(after ? after.slice(0, 12) : "none")}</code></span>
+      ${digestChanged ? `<span class="mc-badge is-amber">digest changed</span>` : `<span class="mc-badge is-muted">digest unchanged</span>`}
+    </div>
+    ${changed.length ? `<div class="mc-sim-fields mono"><span class="mc-k">Changed</span>${changed.map((f) => `<span class="mc-sim-chip">${esc(String(f))}</span>`).join("")}</div>` : ""}
+    ${trace.length ? `<ul class="mc-sim-trace mono">${trace.slice(0, 8).map((t) => `<li><strong>${esc(String(t.step || "step"))}</strong>${t.target ? ` · ${esc(String(t.target))}` : ""}${t.rule ? ` · rule:${esc(String(t.rule))}` : ""}${t.outcome ? ` · ${esc(String(t.outcome))}` : ""}${t.reason ? ` · ${esc(String(t.reason))}` : ""}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
 function runbooksHtml() {
   const ov = st.overview || {};
   const runbooks = Array.isArray(ov.runbooks) ? ov.runbooks : [];
@@ -477,9 +544,11 @@ function runbooksHtml() {
       ${r.description ? `<div class="mc-rb-desc">${esc(r.description)}</div>` : ""}
       <div class="mc-rb-meta mono">${r.schedule || r.cadence ? `<span>${esc(r.schedule || r.cadence)}</span>` : ""}${r.last_pulse_at ? `<span>Last pulse ${esc(relTime(r.last_pulse_at))}</span>` : ""}</div>
       <div class="mc-rb-actions">
+        <button type="button" class="hw-btn hw-btn-sm" data-act="simulate-runbook" data-id="${esc(id)}" ${st.busy ? "disabled" : ""} title="Zero-write dry-run simulation showing trace and approval digest diff">Simulate (Zero-Write)</button>
         <button type="button" class="hw-btn hw-btn-sm" data-act="toggle-runbook" data-id="${esc(id)}" data-on="${on ? "1" : "0"}" ${st.halted || st.busy ? "disabled" : ""}>${on ? "Pause" : "Enable"}</button>
         <button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-act="pulse" data-id="${esc(id)}" ${st.halted || st.busy ? "disabled" : ""}>Run Pulse</button>
       </div>
+      ${simResultHtml(id)}
     </div>`;
   }).join("") : `<div class="mc-empty"><strong>No runbooks</strong><span>Seeded heartbeat runbooks appear once the backend migration runs.</span></div>`;
   const logHtml = pulses.length ? `<div class="mc-table-wrap"><table class="mc-table">
@@ -562,6 +631,263 @@ function render() {
   }
 }
 
+
+let compareModal = null;
+
+function ensureCompareModal() {
+  if (compareModal) return compareModal;
+  const root = document.createElement("div");
+  root.className = "mc-compare-modal";
+  root.id = "mc-compare-modal";
+  root.hidden = true;
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-labelledby", "mc-compare-title");
+
+  const panel = document.createElement("div");
+  panel.className = "mc-compare-panel";
+
+  const head = document.createElement("div");
+  head.className = "mc-compare-head";
+  const titles = document.createElement("div");
+  titles.className = "mc-compare-titles";
+  const h = document.createElement("div");
+  h.className = "mc-compare-title mono";
+  h.id = "mc-compare-title";
+  h.textContent = "Receipt / Case Compare";
+  const sub = document.createElement("div");
+  sub.className = "mc-compare-sub mono";
+  titles.appendChild(h);
+  titles.appendChild(sub);
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "hw-btn hw-btn-sm mc-compare-close";
+  closeBtn.textContent = "Close";
+  head.appendChild(titles);
+  head.appendChild(closeBtn);
+
+  const body = document.createElement("div");
+  body.className = "mc-compare-body";
+
+  panel.appendChild(head);
+  panel.appendChild(body);
+  root.appendChild(panel);
+  document.body.appendChild(root);
+
+  let reqSeq = 0;
+  let lastFocus = null;
+
+  function onKey(e) {
+    if (e.key === "Escape" && !root.hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  }
+
+  function close() {
+    reqSeq += 1;
+    root.hidden = true;
+    body.textContent = "";
+    document.removeEventListener("keydown", onKey, true);
+    if (lastFocus && typeof lastFocus.focus === "function") {
+      try { lastFocus.focus(); } catch {}
+    }
+    lastFocus = null;
+  }
+
+  closeBtn.addEventListener("click", close);
+  root.addEventListener("click", (e) => { if (e.target === root) close(); });
+  window.addEventListener("cavalier:locked", () => { if (!root.hidden) close(); });
+
+  function addSideCard(grid, sideLabel, obj) {
+    const o = obj && typeof obj === "object" ? obj : {};
+    const card = document.createElement("div");
+    card.className = "mc-cmp-side";
+    const top = document.createElement("div");
+    top.className = "mc-cmp-side-top mono";
+    const sLbl = document.createElement("span");
+    sLbl.className = "mc-k";
+    sLbl.textContent = `${sideLabel} · ${String(o.source_type || o.kind || "item").toUpperCase()}`;
+    const idEl = document.createElement("span");
+    idEl.className = "mc-cmp-id";
+    idEl.textContent = String(o.id || o.source_id || o.case_id || o.receipt_id || "unknown");
+    top.appendChild(sLbl);
+    top.appendChild(idEl);
+    card.appendChild(top);
+
+    const ttl = document.createElement("div");
+    ttl.className = "mc-cmp-side-title";
+    ttl.textContent = String(o.title || o.summary || o.capability || "Untitled");
+    card.appendChild(ttl);
+
+    const meta = document.createElement("div");
+    meta.className = "mc-cmp-side-meta mono";
+    const outcome = String(o.outcome || o.verdict || o.status || "not recorded");
+    const dig = String(o.digest_prefix || (o.digest_sha256 ? String(o.digest_sha256).slice(0, 12) : "") || (o.approval_digest ? String(o.approval_digest).slice(0, 12) : "") || "not recorded");
+    meta.textContent = `Outcome: ${outcome} · Digest: ${dig}`;
+    card.appendChild(meta);
+    grid.appendChild(card);
+  }
+
+  async function open(leftId, rightId) {
+    if (!leftId || !rightId) return;
+    reqSeq += 1;
+    const mySeq = reqSeq;
+    if (root.hidden) {
+      lastFocus = document.activeElement;
+      root.hidden = false;
+      document.addEventListener("keydown", onKey, true);
+    }
+    sub.textContent = `${leftId} vs ${rightId}`;
+    body.textContent = "";
+    const loading = document.createElement("div");
+    loading.className = "mc-cmp-msg mono";
+    loading.setAttribute("role", "status");
+    loading.textContent = "Loading side-by-side comparison...";
+    body.appendChild(loading);
+    closeBtn.focus();
+
+    const url = `/api/automations/compare?left=${encodeURIComponent(leftId)}&right=${encodeURIComponent(rightId)}`;
+    const res = await mcFetch(url);
+    if (mySeq !== reqSeq) return;
+    body.textContent = "";
+    if (!res.ok || !res.data) {
+      const err = document.createElement("div");
+      err.className = "mc-cmp-msg is-error";
+      err.setAttribute("role", "alert");
+      err.textContent = describeError(res, "Could not compare these records.");
+      body.appendChild(err);
+      return;
+    }
+    const d = res.data;
+
+    const badges = document.createElement("div");
+    badges.className = "mc-cmp-badges mono";
+    const mkBadge = (cls, txt) => {
+      const sp = document.createElement("span");
+      sp.className = `mc-badge is-${cls}`;
+      sp.textContent = txt;
+      badges.appendChild(sp);
+    };
+    mkBadge(d.outcome_changed ? "amber" : "emerald", d.outcome_changed ? "Outcome changed" : "Outcome unchanged");
+    mkBadge(d.digest_changed ? "amber" : "emerald", d.digest_changed ? "Digest changed" : "Digest unchanged");
+    if (d.rubric_comparable) mkBadge("cyan", "Rubric comparable");
+    body.appendChild(badges);
+
+    if (d.summary) {
+      const sum = document.createElement("div");
+      sum.className = "mc-cmp-summary";
+      sum.textContent = String(d.summary);
+      body.appendChild(sum);
+    }
+
+    const grid = document.createElement("div");
+    grid.className = "mc-cmp-grid";
+    addSideCard(grid, "Left", d.left);
+    addSideCard(grid, "Right", d.right);
+    body.appendChild(grid);
+
+    const checks = Array.isArray(d.checks_diff) ? d.checks_diff : [];
+    const chkTitle = document.createElement("div");
+    chkTitle.className = "mc-k mono mc-cmp-sec-title";
+    chkTitle.textContent = `Checks Diff (${checks.length})`;
+    body.appendChild(chkTitle);
+
+    if (checks.length) {
+      const wrap = document.createElement("div");
+      wrap.className = "mc-table-wrap";
+      const tbl = document.createElement("table");
+      tbl.className = "mc-table mc-cmp-table";
+      const thead = document.createElement("thead");
+      const htr = document.createElement("tr");
+      ["Check", leftId, rightId].forEach((lbl) => {
+        const th = document.createElement("th");
+        th.className = "mono";
+        th.textContent = lbl;
+        htr.appendChild(th);
+      });
+      thead.appendChild(htr);
+      tbl.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      checks.forEach((row) => {
+        const tr = document.createElement("tr");
+        if (row && row.changed) tr.className = "is-changed";
+        const c1 = document.createElement("td");
+        c1.className = "mono";
+        c1.textContent = String((row && (row.check || row.name)) || "check");
+        const c2 = document.createElement("td");
+        c2.className = "mono";
+        c2.textContent = String((row && row.left_status) || "not recorded");
+        const c3 = document.createElement("td");
+        c3.className = "mono";
+        c3.textContent = String((row && row.right_status) || "not recorded");
+        tr.appendChild(c1);
+        tr.appendChild(c2);
+        tr.appendChild(c3);
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+      wrap.appendChild(tbl);
+      body.appendChild(wrap);
+    } else {
+      const emptyChk = document.createElement("div");
+      emptyChk.className = "mc-cmp-msg mono";
+      emptyChk.textContent = "No check entries recorded on either side.";
+      body.appendChild(emptyChk);
+    }
+
+    const rDiff = Array.isArray(d.rubric_diff) ? d.rubric_diff : [];
+    if (d.rubric_comparable && rDiff.length) {
+      const rTitle = document.createElement("div");
+      rTitle.className = "mc-k mono mc-cmp-sec-title";
+      rTitle.textContent = "Rubric Score Diff";
+      body.appendChild(rTitle);
+      const rWrap = document.createElement("div");
+      rWrap.className = "mc-table-wrap";
+      const rTbl = document.createElement("table");
+      rTbl.className = "mc-table mc-cmp-table";
+      const rHead = document.createElement("thead");
+      const rHtr = document.createElement("tr");
+      ["Axis", leftId, rightId, "Delta"].forEach((lbl) => {
+        const th = document.createElement("th");
+        th.className = "mono";
+        th.textContent = lbl;
+        rHtr.appendChild(th);
+      });
+      rHead.appendChild(rHtr);
+      rTbl.appendChild(rHead);
+      const rBody = document.createElement("tbody");
+      rDiff.forEach((row) => {
+        const tr = document.createElement("tr");
+        const lVal = row.left ?? row.left_score;
+        const rVal = row.right ?? row.right_score;
+        const dVal = row.delta;
+        if (dVal != null && Number(dVal) !== 0) tr.className = "is-changed";
+        [
+          String(row.axis || row.criterion || row.metric || row.name || "axis"),
+          lVal != null ? String(lVal) : "not recorded",
+          rVal != null ? String(rVal) : "not recorded",
+          dVal != null ? (Number(dVal) > 0 ? `+${dVal}` : String(dVal)) : "0",
+        ].forEach((txt) => {
+          const td = document.createElement("td");
+          td.className = "mono";
+          td.textContent = txt;
+          tr.appendChild(td);
+        });
+        rBody.appendChild(tr);
+      });
+      rTbl.appendChild(rBody);
+      rWrap.appendChild(rTbl);
+      body.appendChild(rWrap);
+    }
+  }
+
+  compareModal = { open, close };
+  return compareModal;
+}
+
 async function runAction(btn) {
   const act = btn.getAttribute("data-act");
   const id = btn.getAttribute("data-id") || "";
@@ -593,6 +919,23 @@ async function runAction(btn) {
       render();
       loadCase(id);
     }
+    return;
+  }
+  if (act === "dismiss-sim") {
+    delete st.simByRunbook[id];
+    render();
+    return;
+  }
+  if (act === "compare-pair") {
+    const leftId = btn.getAttribute("data-left") || "";
+    const rightId = btn.getAttribute("data-right") || "";
+    if (leftId && rightId) ensureCompareModal().open(leftId, rightId);
+    return;
+  }
+  if (act === "compare-selected") {
+    const sel = st.root && st.root.querySelector("#mc-compare-target");
+    const rightId = sel ? String(sel.value || "") : "";
+    if (id && rightId) ensureCompareModal().open(id, rightId);
     return;
   }
   if (st.busy) return;
@@ -683,6 +1026,14 @@ async function runAction(btn) {
       const r = await distillRule(id);
       if (r.ok) { flash("Rule proposed. Run a replay backtest before activating it.", "ok"); await loadOverview(); st.view = "rules"; }
       else { if (r.status === 423) st.halted = true; flash(r.error, "error"); }
+    } else if (act === "simulate-runbook") {
+      const res = await mcFetch(`/api/automations/runbooks/${encodeURIComponent(id)}/simulate`, { method: "POST", body: {} });
+      if (res.ok && res.data) {
+        st.simByRunbook[id] = res.data;
+        flash(`Simulated ${id}: ${String(res.data.outcome || "quiet_no_reply")} (0 DB writes).`, "ok");
+      } else {
+        flash(describeError(res, "Zero-write simulation failed."), "error");
+      }
     } else if (act === "pulse") {
       const body = { dry_run: true };
       if (id) body.runbook_id = id;

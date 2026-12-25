@@ -280,7 +280,7 @@ export function createMemoryView(ctx) {
     const token = ++memMap.token;
     let mod;
     try {
-      mod = await import("/spatial-memory.js?v=70");
+      mod = await import("/spatial-memory.js?v=71");
     } catch (_) {
       if (token === memMap.token) { memMap.loading = false; memoryMapFallback("load-failed"); }
       return;
