@@ -229,6 +229,35 @@ def resolve_workspace_slug(slug: str) -> tuple[Path | None, str]:
     return target, ""
 
 
+_SUBPROCESS_ENV_ALLOWLIST = (
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "LANG",
+    "LC_ALL",
+    "TERM",
+    "TZ",
+    "TMPDIR",
+    "XDG_CONFIG_HOME",
+)
+
+
+def _build_subprocess_env(agent_id: str) -> dict[str, str]:
+    """Construct a minimal allowlisted environment for child CLI/git subprocesses."""
+    env: dict[str, str] = {}
+    for key in _SUBPROCESS_ENV_ALLOWLIST:
+        val = os.environ.get(key)
+        if val is not None:
+            env[key] = val
+    env.setdefault("HOME", str(Path.home()))
+    if agent_id.startswith("codex-"):
+        codex_home = os.environ.get("CODEX_HOME")
+        if codex_home is not None:
+            env["CODEX_HOME"] = codex_home
+    return env
+
+
 def _resolve_binary(bin_spec: str) -> str | None:
     if not bin_spec:
         return None
@@ -503,9 +532,11 @@ class CliAgentEngine:
         if wt_dir is None:
             return
         if repo_path is not None:
+            git_env = _build_subprocess_env("git")
             try:
                 subprocess.run(
                     ["git", "-C", str(repo_path), "worktree", "remove", "--force", str(wt_dir)],
+                    env=git_env,
                     capture_output=True,
                     text=True,
                     timeout=15,
@@ -517,6 +548,7 @@ class CliAgentEngine:
             try:
                 subprocess.run(
                     ["git", "-C", str(repo_path), "worktree", "prune"],
+                    env=git_env,
                     capture_output=True,
                     text=True,
                     timeout=10,
@@ -580,6 +612,7 @@ class CliAgentEngine:
                             self._active[run_id]["worktree"] = tmp_root
                     wt_proc = subprocess.run(
                         ["git", "-C", str(workspace_path), "worktree", "add", "--detach", str(wt_dir), "HEAD"],
+                        env=_build_subprocess_env("git"),
                         capture_output=True,
                         text=True,
                         timeout=30,
@@ -591,8 +624,7 @@ class CliAgentEngine:
                     exec_cwd = wt_dir
 
                 argv = spec["argv_builder"](resolved_bin)
-                env = os.environ.copy()
-                env.setdefault("HOME", str(Path.home()))
+                env = _build_subprocess_env(spec["id"])
                 proc = self._popen(
                     argv,
                     cwd=str(exec_cwd) if exec_cwd else None,
@@ -642,6 +674,7 @@ class CliAgentEngine:
                 if profile == "worktree_patch" and wt_dir is not None and wt_dir.is_dir():
                     diff_proc = subprocess.run(
                         ["git", "-C", str(wt_dir), "diff"],
+                        env=_build_subprocess_env("git"),
                         capture_output=True,
                         timeout=15,
                         shell=False,

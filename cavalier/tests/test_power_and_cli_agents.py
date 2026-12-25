@@ -456,6 +456,48 @@ class TestCliAgentEngine(unittest.TestCase):
         self.assertIn("gpt-6.2-astra", seen[0])
         self.assertIn("read-only", seen[0])
 
+    def test_cli_agent_subprocess_env_excludes_secrets(self) -> None:
+        captured_envs: list[tuple[str, dict[str, str]]] = []
+        real_popen = subprocess.Popen
+
+        def spy_popen(argv, **kwargs):
+            captured_envs.append((argv[0], dict(kwargs.get("env") or {})))
+            return real_popen(argv, **kwargs)
+
+        secret_env = {
+            "CAVALIER_DUMMY_TOKEN": "SUPER_SECRET_XYZ",
+            "API_KEY": "KEY_123",
+            "POWERD_BEARER": "BEARER_456",
+            "CODEX_HOME": "/tmp/fake-codex-home",
+        }
+        with mock.patch.dict(os.environ, secret_env, clear=False):
+            engine = CliAgentEngine(self.db, popen_factory=spy_popen)
+            st1, r1 = engine.dispatch({"agent_id": "codex-luna-audit", "workspace_slug": "demo-repo", "prompt": "check"})
+            self.assertEqual(st1, 202)
+            self._wait_terminal(engine, r1["run"]["id"])
+
+            st2, r2 = engine.dispatch({"agent_id": "cursor-ultra-inspect", "workspace_slug": "demo-repo", "prompt": "check"})
+            self.assertEqual(st2, 202)
+            self._wait_terminal(engine, r2["run"]["id"])
+
+        self.assertEqual(len(captured_envs), 2)
+        codex_env = captured_envs[0][1]
+        cursor_env = captured_envs[1][1]
+
+        for env_map in (codex_env, cursor_env):
+            self.assertIn("PATH", env_map)
+            self.assertIn("HOME", env_map)
+            self.assertFalse(any(k.startswith("CAVALIER_") for k in env_map), f"CAVALIER_* leaked: {env_map.keys()}")
+            self.assertNotIn("API_KEY", env_map)
+            self.assertNotIn("POWERD_BEARER", env_map)
+            blob = json.dumps(env_map)
+            self.assertNotIn("SUPER_SECRET_XYZ", blob)
+            self.assertNotIn("KEY_123", blob)
+            self.assertNotIn("BEARER_456", blob)
+
+        self.assertEqual(codex_env.get("CODEX_HOME"), "/tmp/fake-codex-home")
+        self.assertNotIn("CODEX_HOME", cursor_env)
+
 
 class TestPowerCliHttpRoutesAndBridgeFacade(unittest.TestCase):
     def setUp(self) -> None:
