@@ -1,8 +1,9 @@
-/* Cavalier Social Queue Hygiene & Readiness Audit Modal (v77 R13-A + R13-B)
+/* Cavalier Social Queue Hygiene & Readiness Audit Modal (v78 R14-E + R13-A/B)
  * Fetches read-only GET /api/social/queue-audit?bucket=<all|queue|inbox|scout>
  * and renders interactive Status x Gate intersecting filters, allowlisted
- * privacy_leak_gate category chips, and safe remediation checklist copy strictly
- * via createElement/textContent. Zero DB writes, zero auto-post, zero secret echoes.
+ * privacy_leak_gate category chips, static actionable remediation guidance,
+ * and safe remediation checklist copy strictly via createElement/textContent.
+ * Zero DB writes, zero auto-post, zero secret or banned-term substring echoes.
  */
 
 const BUCKETS = [
@@ -38,6 +39,58 @@ const ALLOWED_PRIVACY_CATEGORIES = new Set([
   "unknown",
 ]);
 
+const GATE_REMEDIATION_GUIDE = Object.freeze({
+  privacy_leak_gate: "Remove any private network, host path, credential, or persona-restricted identifier before queuing.",
+  no_typographic_dashes: "Replace every typographic em or en dash with a comma, colon, or standard ASCII hyphen.",
+  dashes: "Replace every typographic em or en dash with a comma, colon, or standard ASCII hyphen.",
+  banned_public_phrase: "Rewrite the flagged phrasing to remove banned promotional or internal disclosure wording.",
+  ai_disclosure_gate: "Remove prohibited automated-authorship boilerplate and keep copy in direct builder voice.",
+  ai_slop_sweep: "Tighten generic filler wording into concrete technical facts and direct phrasing.",
+  ai_slop: "Tighten generic filler wording into concrete technical facts and direct phrasing.",
+  claims_receipt_sweep: "Attach a verified receipt or evidence link for every numeric claim, or trim unverified numbers.",
+  format_media_gate: "Use a single 16:9 image per post (or one 5:2 cover for X Articles) and remove extra media attachments.",
+  length_budget: "Trim text to fit the 280-character post budget or split long copy into a reply-chain thread.",
+  link_drop_cap: "Reduce external links in this draft or wait until the daily link-drop window resets.",
+  target_roster: "Check the reply target handle against your playbook roster and recent reply cadence.",
+  voice_anti_hype: "Tone down superlative or hype adjectives and state the measured result plainly.",
+  empty_draft: "Write draft body copy before queuing or archive this placeholder entry.",
+  media_missing: "Re-attach or regenerate the missing media file inside the approved media workspace.",
+  media_path_unsafe: "Select media strictly through the approved media gallery rather than external or symlinked paths.",
+  article_cover_missing: "Attach a 5:2 (1500x600) cover image before publishing this X Article.",
+  article_cover_aspect: "Replace the article cover with a clean 5:2 (1500x600) aspect-ratio image.",
+  article_h2_flattening: "Convert secondary H2 headings to top-level H1 headings so mobile X Articles render section breaks.",
+  article_missing_h1: "Add at least one top-level H1 heading to structure the X Article body.",
+  media_path: "Verify the attached media asset exists and uses a single 16:9 or 5:2 image format.",
+});
+
+const PRIVACY_CATEGORY_GUIDE = Object.freeze({
+  private_ip: "Replace any private LAN or loopback IP address with a generic placeholder or remove it.",
+  local_path: "Strip local filesystem directories and mount paths so only public repo-relative paths remain.",
+  secret_token_shape: "Remove any API key, bearer token, or credential-shaped string immediately and rotate if exposed.",
+  mac_address: "Remove hardware MAC addresses from logs, screenshots, and post copy.",
+  email_addr: "Remove personal or internal email addresses from public draft text.",
+  internal_binary_name: "Replace internal service binary names with the public project name Diffuser.",
+  persona_banned_term: "Open the draft in Studio and remove any persona-restricted private names or disallowed terms.",
+  unknown: "Inspect the draft in Studio for private identifiers or sensitive strings before queuing.",
+});
+
+const DEFAULT_GATE_GUIDE = "Open this draft in Studio and resolve the flagged preflight rule before queuing.";
+
+function getGateGuide(gate) {
+  const k = String(gate || "").trim();
+  return Object.prototype.hasOwnProperty.call(GATE_REMEDIATION_GUIDE, k)
+    ? GATE_REMEDIATION_GUIDE[k]
+    : DEFAULT_GATE_GUIDE;
+}
+
+function getPrivacyCategoryGuide(cat) {
+  const k = String(cat || "").trim().toLowerCase();
+  if (!ALLOWED_PRIVACY_CATEGORIES.has(k)) return "";
+  return Object.prototype.hasOwnProperty.call(PRIVACY_CATEGORY_GUIDE, k)
+    ? PRIVACY_CATEGORY_GUIDE[k]
+    : PRIVACY_CATEGORY_GUIDE.unknown;
+}
+
 function normalizeReadiness(draft) {
   const k = String((draft && draft.readiness) || "ready").toLowerCase();
   return Object.prototype.hasOwnProperty.call(READINESS_META, k) ? k : "ready";
@@ -72,6 +125,47 @@ function draftGates(draft) {
     if (g) set.add(g);
   }
   return set;
+}
+
+function collectPrivacyCategoriesFromDrafts(draftList) {
+  const cats = new Set();
+  for (const d of draftList) {
+    const findings = Array.isArray(d && d.findings) ? d.findings : [];
+    for (const f of findings) {
+      if (!f || typeof f !== "object") continue;
+      if (String(f.gate || "").trim() !== "privacy_leak_gate") continue;
+      for (const c of sanitizePrivacyCategories(f.categories)) cats.add(c);
+    }
+  }
+  return [...cats].sort();
+}
+
+function collectCardGuidance(findings, activeGate) {
+  const seen = new Set();
+  const rows = [];
+  for (const f of findings) {
+    if (!f || typeof f !== "object") continue;
+    const gate = String(f.gate || "").trim();
+    if (!gate) continue;
+    if (activeGate !== "all" && gate !== activeGate) continue;
+    if (gate === "privacy_leak_gate") {
+      const cats = sanitizePrivacyCategories(f.categories);
+      if (cats.length) {
+        for (const cat of cats) {
+          const key = `cat:${cat}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push({ key: cat, isCategory: true, text: getPrivacyCategoryGuide(cat) });
+        }
+        continue;
+      }
+    }
+    const key = `gate:${gate}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ key: sanitizeToken(gate, "gate"), isCategory: false, text: getGateGuide(gate) });
+  }
+  return rows;
 }
 
 function formatChecklistFinding(f) {
@@ -264,7 +358,6 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     const drafts = (Array.isArray(data && data.drafts) ? data.drafts : [])
       .filter((d) => d && typeof d === "object");
 
-    // Collect every known gate from summary.gate_counts and draft findings.
     const gateSet = new Set();
     if (sum.gate_counts && typeof sum.gate_counts === "object") {
       for (const k of Object.keys(sum.gate_counts)) {
@@ -283,7 +376,6 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       activeGate = "all";
     }
 
-    // Count unique drafts matching activeGate for Status filter pills.
     const gateMatched = activeGate === "all"
       ? drafts
       : drafts.filter((d) => draftGates(d).has(activeGate));
@@ -300,7 +392,6 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       }
     }
 
-    // Count unique drafts matching activeStatus for Gate filter chips (each draft counted once).
     const statusMatched = activeStatus === "all"
       ? drafts
       : drafts.filter((d) => normalizeReadiness(d) === activeStatus);
@@ -316,7 +407,6 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       return diff !== 0 ? diff : a.localeCompare(b);
     });
 
-    // Intersecting Status x Gate filtered draft list (each draft once).
     const filteredDrafts = drafts.filter((d) => {
       if (activeStatus !== "all" && normalizeReadiness(d) !== activeStatus) return false;
       if (activeGate !== "all" && !draftGates(d).has(activeGate)) return false;
@@ -378,6 +468,7 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
         btn.className = `qa-gate-chip${g === "privacy_leak_gate" ? " is-privacy" : ""}${isActive ? " is-active" : ""}`;
         btn.setAttribute("aria-pressed", String(isActive));
         btn.setAttribute("data-qa-gate", g);
+        btn.setAttribute("title", getGateGuide(g));
         btn.textContent = `${g} (${cnt})`;
         btn.addEventListener("click", () => {
           activeGate = activeGate === g ? "all" : g;
@@ -386,6 +477,54 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
         gateBar.appendChild(btn);
       });
       bodyEl.appendChild(gateBar);
+    }
+
+    // 2b. Static Actionable Rule Remediation Banner for the active gate filter (R14-E)
+    if (activeGate !== "all") {
+      const safeGateLabel = sanitizeToken(activeGate, "gate");
+      const banner = document.createElement("div");
+      banner.className = `qa-guide-banner${activeGate === "privacy_leak_gate" ? " is-privacy" : ""}`;
+      banner.setAttribute("role", "note");
+      banner.setAttribute("data-qa-remediation-banner", "1");
+      banner.setAttribute("data-qa-guide-gate", safeGateLabel);
+
+      const mainRow = document.createElement("div");
+      mainRow.className = "qa-guide-row";
+      const lbl = document.createElement("span");
+      lbl.className = "qa-guide-label mono";
+      lbl.textContent = `How to fix \u00b7 ${safeGateLabel}`;
+      const txt = document.createElement("span");
+      txt.className = "qa-guide-text";
+      txt.textContent = getGateGuide(activeGate);
+      mainRow.appendChild(lbl);
+      mainRow.appendChild(txt);
+      banner.appendChild(mainRow);
+
+      if (activeGate === "privacy_leak_gate") {
+        const activeCats = collectPrivacyCategoriesFromDrafts(
+          filteredDrafts.length ? filteredDrafts : gateMatched,
+        );
+        if (activeCats.length) {
+          const catList = document.createElement("div");
+          catList.className = "qa-guide-cats";
+          activeCats.forEach((cat) => {
+            const cRow = document.createElement("div");
+            cRow.className = "qa-guide-cat-row";
+            cRow.setAttribute("data-qa-guide-cat", cat);
+            const cPill = document.createElement("span");
+            cPill.className = "qa-cat-chip mono";
+            cPill.textContent = cat;
+            const cTxt = document.createElement("span");
+            cTxt.className = "qa-guide-text";
+            cTxt.textContent = getPrivacyCategoryGuide(cat);
+            cRow.appendChild(cPill);
+            cRow.appendChild(cTxt);
+            catList.appendChild(cRow);
+          });
+          banner.appendChild(catList);
+        }
+      }
+      bodyEl.appendChild(banner);
     }
 
     // 3. Filter count + Reset + Copy filtered checklist toolbar
@@ -508,6 +647,7 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
           const fTone = fSt === "failed" ? "red" : fSt === "missing_evidence" ? "cyan" : "amber";
           const chip = document.createElement("span");
           chip.className = `qa-finding-chip is-${fTone}${activeGate !== "all" && activeGate === gate ? " is-matched" : ""}`;
+          chip.setAttribute("title", getGateGuide(gate));
           const cnt = f.count != null ? ` (${Number(f.count)})` : "";
           chip.textContent = `${gate} \u00b7 ${String(f.field || "field")} \u00b7 ${fSt}${cnt}`;
           fw.appendChild(chip);
@@ -518,13 +658,34 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
               const catChip = document.createElement("span");
               catChip.className = "qa-cat-chip";
               catChip.setAttribute("data-qa-privacy-cat", cat);
-              catChip.setAttribute("title", "Safe privacy leak category (no matched text echoed)");
+              catChip.setAttribute("title", getPrivacyCategoryGuide(cat));
               catChip.textContent = cat;
               fw.appendChild(catChip);
             });
           }
         });
         card.appendChild(fw);
+
+        const guideRows = collectCardGuidance(findings, activeGate);
+        if (guideRows.length) {
+          const guideWrap = document.createElement("div");
+          guideWrap.className = "qa-card-guide";
+          guideWrap.setAttribute("data-qa-card-guide", "1");
+          guideRows.forEach((gRow) => {
+            const line = document.createElement("div");
+            line.className = "qa-card-guide-line";
+            const tag = document.createElement("span");
+            tag.className = `qa-card-guide-tag mono${gRow.isCategory ? " is-cat" : ""}`;
+            tag.textContent = `${gRow.key}:`;
+            const body = document.createElement("span");
+            body.className = "qa-card-guide-text";
+            body.textContent = gRow.text;
+            line.appendChild(tag);
+            line.appendChild(body);
+            guideWrap.appendChild(line);
+          });
+          card.appendChild(guideWrap);
+        }
       }
       list.appendChild(card);
     });
