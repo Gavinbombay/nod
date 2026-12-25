@@ -35,9 +35,11 @@ from ..core.router import _parse_content_length, drain_request_body
 from .chrome_driver import HumanChromeDriver, validate_x_status_url
 from ..core.shaker import BurstGovernor, is_nl_awake, next_post_delta_secs
 from .github_tools import (
+    _gh_owner,
     github_audit_repo_checklist,
     github_generate_chart,
     github_get_issue,
+    github_investigate_target,
     github_list_issues,
     github_list_repos,
     github_post_approved_comment,
@@ -801,6 +803,46 @@ COMPACT_TOOLS = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "cavalier_automations",
+        "description": "Living dossiers, GitHub heartbeats, and replay-gated learned rules. Read actions: list_runbooks, list_cases, get_case, list_rules. Active/staging actions: investigate, pulse_runbook, stage_case_reply, distill_rule, replay_rule. Never publishes live without operator approval.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "list_runbooks",
+                        "list_cases",
+                        "get_case",
+                        "list_rules",
+                        "investigate",
+                        "pulse_runbook",
+                        "stage_case_reply",
+                        "distill_rule",
+                        "replay_rule",
+                    ],
+                },
+                "case_id": {"type": "string"},
+                "rule_id": {"type": "string"},
+                "runbook_id": {"type": "string"},
+                "target_url": {"type": "string"},
+                "repo": {"type": "string"},
+                "number": {"type": "integer"},
+                "kind": {"type": "string"},
+                "prompt": {"type": "string"},
+                "draft_text": {"type": "string"},
+                "dry_run": {"type": "boolean"},
+                "status": {"type": "string"},
+                "target_kind": {"type": "string"},
+                "title": {"type": "string"},
+                "trigger_pattern": {"type": "string"},
+                "rule_text": {"type": "string"},
+            },
+            "required": ["action"],
+            "additionalProperties": True,
+        },
+    },
 ]
 
 _FACADE_ACTIONS = {
@@ -869,6 +911,17 @@ _FACADE_ACTIONS = {
         "add_goal": "__focus_add__",
         "complete_goal": "__focus_complete__",
     },
+    "cavalier_automations": {
+        "list_runbooks": "__auto_list_runbooks__",
+        "list_cases": "__auto_list_cases__",
+        "get_case": "__auto_get_case__",
+        "list_rules": "__auto_list_rules__",
+        "investigate": "__auto_investigate__",
+        "pulse_runbook": "__auto_pulse_runbook__",
+        "stage_case_reply": "__auto_stage_case_reply__",
+        "distill_rule": "__auto_distill_rule__",
+        "replay_rule": "__auto_replay_rule__",
+    },
 }
 
 SAFE_UPDATE_CMDS = {
@@ -895,11 +948,104 @@ def resolve_mcp_call(tname: str, args: dict[str, Any]) -> tuple[str, dict[str, A
     table = _FACADE_ACTIONS.get(tname)
     if table is None:
         return tname, args
-    action = str(args.get("action") or "").strip()
+    raw_action = args.get("action")
+    if not isinstance(raw_action, str):
+        return None
+    action = raw_action.strip()
+    if not action:
+        return None
     legacy = table.get(action)
     if not legacy:
         return None
     return legacy, args
+
+
+_SAFE_AUTO_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def _automations_mcp(action: str, args: dict[str, Any]) -> dict[str, Any]:
+    if action == "list_runbooks":
+        code, data = _get_mfd_internal("/api/automations/overview")
+        if code == 200 and isinstance(data, dict):
+            return {"ok": True, "runbooks": data.get("runbooks") or [], "kpis": data.get("kpis") or {}}
+    elif action == "list_cases":
+        qs_parts: list[str] = []
+        st = str(args.get("status") or "").strip()
+        tk = str(args.get("target_kind") or "").strip()
+        if st:
+            qs_parts.append("status=" + urllib.parse.quote(st))
+        if tk:
+            qs_parts.append("target_kind=" + urllib.parse.quote(tk))
+        suffix = ("?" + "&".join(qs_parts)) if qs_parts else ""
+        code, data = _get_mfd_internal(f"/api/automations/cases{suffix}")
+        if code == 200 and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "get_case":
+        cid = str(args.get("case_id") or args.get("id") or "").strip()
+        if not _SAFE_AUTO_ID_RE.match(cid):
+            return {"ok": False, "error": "invalid_case_id"}
+        code, data = _get_mfd_internal(f"/api/automations/cases/{cid}")
+        if code == 200 and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "list_rules":
+        code, data = _get_mfd_internal("/api/automations/overview")
+        if code == 200 and isinstance(data, dict):
+            return {"ok": True, "rules": data.get("rules") or []}
+    elif action == "investigate":
+        payload = {
+            "target_url": str(args.get("target_url") or "").strip(),
+            "repo": str(args.get("repo") or "").strip(),
+            "number": args.get("number"),
+            "kind": str(args.get("kind") or "issue").strip(),
+            "prompt": str(args.get("prompt") or "").strip(),
+            "mode": str(args.get("mode") or "investigate").strip(),
+            "runbook_id": str(args.get("runbook_id") or "").strip(),
+        }
+        code, data = _post_mfd_internal("/api/automations/investigate", payload, timeout=50.0)
+        if code in (200, 201) and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "pulse_runbook":
+        payload = {
+            "runbook_id": str(args.get("runbook_id") or "").strip() or None,
+            "dry_run": bool(args.get("dry_run", True)),
+            "max_items": bounded_int(args.get("max_items"), 5, 1, 20),
+        }
+        code, data = _post_mfd_internal("/api/automations/pulse", payload, timeout=30.0)
+        if code == 200 and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "stage_case_reply":
+        cid = str(args.get("case_id") or args.get("id") or "").strip()
+        if not _SAFE_AUTO_ID_RE.match(cid):
+            return {"ok": False, "error": "invalid_case_id"}
+        payload: dict[str, Any] = {}
+        if "draft_text" in args:
+            payload["draft_text"] = str(args.get("draft_text") or "")
+        code, data = _post_mfd_internal(f"/api/automations/cases/{cid}/stage", payload)
+        if code == 200 and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "distill_rule":
+        payload = {
+            "case_id": str(args.get("case_id") or "").strip(),
+            "title": str(args.get("title") or "").strip(),
+            "scope": str(args.get("scope") or "all").strip(),
+            "trigger_pattern": str(args.get("trigger_pattern") or "").strip(),
+            "action_bias": str(args.get("action_bias") or "NO_REPLY_STAY_SILENT").strip(),
+            "rule_text": str(args.get("rule_text") or "").strip(),
+        }
+        code, data = _post_mfd_internal("/api/automations/rules/distill", payload)
+        if code in (200, 201) and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    elif action == "replay_rule":
+        rid = str(args.get("rule_id") or args.get("id") or "").strip()
+        if not _SAFE_AUTO_ID_RE.match(rid):
+            return {"ok": False, "error": "invalid_rule_id"}
+        code, data = _post_mfd_internal(f"/api/automations/rules/{rid}/replay", {})
+        if code == 200 and isinstance(data, dict):
+            return data if "ok" in data else {"ok": True, **data}
+    else:
+        return {"ok": False, "error": "unknown_action", "message": "Action is not part of this tool."}
+    err = data.get("error") if isinstance(data, dict) else "mfd_unreachable"
+    return {"ok": False, "http_status": code, "error": err, "detail": data if isinstance(data, dict) else {}}
 
 
 def _focus_mcp(action: str, args: dict[str, Any]) -> dict[str, Any]:
@@ -1845,7 +1991,7 @@ class BridgeApp:
                 raw_repo = str(args.get("repo") or "").strip().split("/")[-1]
                 num = int(args.get("number") or 0)
                 k_seg = "pull" if str(args.get("kind") or "issue").strip().lower() in ("pr", "pull", "pulls") else "issues"
-                gh_owner = (os.environ.get("CAVALIER_GITHUB_OWNER") or "").strip() or persona_github_owner(load_persona())
+                gh_owner = _gh_owner()
                 if not raw_repo or num <= 0:
                     out = {"ok": False, "error": "repo and positive number are required."}
                 elif not gh_owner:
@@ -1937,6 +2083,8 @@ class BridgeApp:
                     project_limit=bounded_int(args.get("project_limit"), 10, 1, 25),
                     report_limit=bounded_int(args.get("report_limit"), 10, 1, 25),
                 )
+            elif tname.startswith("__auto_") and tname.endswith("__"):
+                out = _automations_mcp(tname[len("__auto_"):-2], args if isinstance(args, dict) else {})
             else:
                 return {
                     "jsonrpc": "2.0",
@@ -2165,6 +2313,15 @@ def make_handler(app: BridgeApp):
                     return
                 code_u, res_u = run_whitelisted_update(str(body.get("target") or ""))
                 self._send_json(code_u, res_u)
+                return
+            if path == "/api/github/investigate":
+                res_inv = github_investigate_target(
+                    repo=str(body.get("repo") or ""),
+                    number=body.get("number"),
+                    kind=str(body.get("kind") or "issue"),
+                    query=str(body.get("query") or ""),
+                )
+                self._send_json(HTTPStatus.OK if res_inv.get("ok") else HTTPStatus.BAD_REQUEST, res_inv)
                 return
             if path == "/api/github/comment":
                 code_gh, res_gh = github_post_approved_comment(

@@ -1,6 +1,6 @@
-import { getPersona, xStatusUrl } from "/js/persona-store.js?v=61";
-import { createMetricsPanel } from "/js/metrics-panel.js?v=61";
-import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=61";
+import { getPersona, xStatusUrl } from "/js/persona-store.js?v=62";
+import { createMetricsPanel } from "/js/metrics-panel.js?v=62";
+import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=62";
 /* Cavalier MFD: Multi-Platform Social Hub (v45 REQ-35)
  *
  * Platform switcher (X | GitHub | Hugging Face | Hunts) for the Social page, plus:
@@ -464,8 +464,10 @@ export function createSocialHub(ctx) {
       bar.innerHTML = `
         <button type="button" class="hub-seg is-active" data-gh-subtab="repos" aria-selected="true" style="height:28px;padding:0 10px;font-size:11.5px;">Repos</button>
         <button type="button" class="hub-seg" data-gh-subtab="worker" aria-selected="false" style="height:28px;padding:0 10px;font-size:11.5px;">OSS Worker</button>
+        <button type="button" class="hub-seg mc-gh-auto" data-open-automations="1" style="height:28px;padding:0 10px;font-size:11.5px;" title="Living dossiers and heartbeat runbooks">Automations</button>
       `;
       bar.addEventListener("click", (ev) => {
+        if (ev.target.closest("[data-open-automations]")) { if (switchPage) switchPage("automations"); return; }
         const btn = ev.target.closest("[data-gh-subtab]");
         if (!btn) return;
         ghSubTab = btn.getAttribute("data-gh-subtab") || "repos";

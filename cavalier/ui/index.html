@@ -12,26 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=61">
-  <link rel="stylesheet" href="/styles.css?v=61">
-  <link rel="stylesheet" href="/css/mission-control.css?v=61">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem("cavalier_theme_v2");
-        var metas = { "mission": "#0D1015", "holo": "#05080F", "nocturne-velvet": "#110C12", "obsidian-slate": "#0B0F15", "midnight-amber": "#120E0A" };
-        if (!Object.prototype.hasOwnProperty.call(metas, t)) t = "mission";
-        document.documentElement.setAttribute("data-theme", t);
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute("content", metas[t]);
-        if (localStorage.getItem("cavalier_hud_mode_v2") === "holo" && window.innerWidth >= 1180) {
-          document.documentElement.setAttribute("data-hud", "holo");
-        } else {
-          document.documentElement.removeAttribute("data-hud");
-        }
-      } catch (_) {}
-    })();
-  </script>
+  <link rel="stylesheet" href="/css/tokens.css?v=62">
+  <link rel="stylesheet" href="/styles.css?v=62">
+  <link rel="stylesheet" href="/css/mission-control.css?v=62">
 </head>
 <body>
   <!-- ATMOSPHERIC PIN LOCK HERO GATE -->
@@ -221,6 +204,13 @@
               <span class="softkey-label">Projects</span>
             </span>
             <span class="softkey-tail"><kbd class="softkey-idx mono">3</kbd></span>
+          </button>
+          <button type="button" class="softkey mc-rail-only" id="softkey-automations" data-page="automations" aria-label="Automations" title="Automations and Cases">
+            <span class="softkey-inner">
+              <svg class="softkey-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h3l2-5 4 10 2-5h5"/><circle cx="12" cy="12" r="9.5"/></svg>
+              <span class="softkey-label">Automations</span>
+            </span>
+            <span class="softkey-tail"><span class="softkey-badge mono hidden" id="badge-automations">0</span></span>
           </button>
           <div class="mc-rail-group">Operations</div>
           <button type="button" class="softkey" data-page="system" aria-label="Fleet (4)" title="Fleet (4)">
@@ -626,6 +616,8 @@
                 <span class="pill mono" id="chat-route-meta" style="font-size:10.5px">Connecting...</span>
               </div>
               <div class="ann-controls">
+                <span id="chat-budget-gauge" class="mc-budget-gauge mono" aria-live="polite"></span>
+                <button type="button" id="btn-dock-dossier" class="hw-btn hw-btn-sm mc-dock-toggle" aria-pressed="false" aria-controls="dossier-dock" title="Dock the active Living Dossier beside Chat">Dock Dossier</button>
                 <button type="button" id="btn-chat-dock" class="hw-btn hw-btn-sm dock-only dock-toggle" aria-pressed="false" aria-controls="studio-dock" title="Dock the Studio workbench beside Chat (1280px and wider)">
                   <span class="dock-glyph" aria-hidden="true"></span>
                   <span class="dock-btn-label">Dock Studio</span>
@@ -682,7 +674,10 @@
               </div>
             </div>
             <div id="chat-starters-row" class="chat-starters chat-starters-compact hidden" aria-label="Quick asks"></div>
+            <div id="chat-cap-row" class="mc-cap-row" aria-label="Agent capabilities"></div>
+            <div id="chat-url-banner" class="mc-url-banner hidden" role="status"></div>
             <form id="chat-form" class="chat-composer">
+              <div id="chat-slash-pop" class="mc-slash-pop" role="listbox" aria-label="Commands and context" hidden></div>
               <button type="button" id="btn-chat-asks" class="mg-asks-chip mono" aria-expanded="false" aria-controls="chat-starters-row" title="Quick asks">Asks</button>
               <textarea id="chat-input" class="mfd-textarea chat-input" rows="1" placeholder="Message Cavalier..."></textarea>
               <button type="submit" id="btn-chat-send" class="hw-btn hw-btn-primary">Send</button>
@@ -690,7 +685,13 @@
           </div>
           <!-- DOCKED STUDIO WORKBENCH (>= 1280px, Save and Proof only) -->
           <aside class="hud-stage studio-dock" id="studio-dock" aria-label="Docked Studio draft"></aside>
+          <aside class="mc-dossier-dock" id="dossier-dock" aria-label="Living Dossier" hidden></aside>
           </div>
+        </section>
+
+        <!-- AGENT & WORK > AUTOMATIONS & CASES (rendered by /js/automations-view.js) -->
+        <section class="mfd-page" id="page-automations" data-page="automations">
+          <div class="mc-auto-shell bay-scroll" id="mc-auto-root" aria-live="polite"></div>
         </section>
 
         <!-- APPS > MEMORY (THALADEX + NOD SKILLS) -->
@@ -1227,6 +1228,7 @@
     <div id="mfd-toast" class="mfd-toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="/app.js?v=61"></script>
+  <script type="module" src="/app.js?v=62"></script>
+  <script type="module" src="/js/automations-view.js?v=62"></script>
 </body>
 </html>

@@ -749,3 +749,264 @@ def handoff_import_media(rel_path: str, target_name: str = "") -> dict[str, Any]
         "height": h,
         "hint": f"Attach with social_update_post(item_id=..., media_files=['{fname}']).",
     }
+
+
+def _read_regular_file_nofollow(path: Path, max_bytes: int = 8192) -> str:
+    """Read a regular non-symlink file safely using O_NOFOLLOW."""
+    import stat as _stat
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        fd = os.open(str(path), flags)
+    except OSError:
+        return ""
+    try:
+        st = os.fstat(fd)
+        if not _stat.S_ISREG(st.st_mode):
+            return ""
+        with os.fdopen(fd, "rb") as fh:
+            raw = fh.read(max_bytes)
+        return raw.decode("utf-8", errors="replace")
+    except OSError:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        return ""
+
+
+def _local_repo_readonly_lookup(clean_repo: str, query: str = "") -> dict[str, Any]:
+    """Optional read-only lookup inside CAVALIER_LOCAL_REPOS_ROOT with strict realpath containment."""
+    root_raw = os.environ.get("CAVALIER_LOCAL_REPOS_ROOT", "").strip()
+    if not root_raw:
+        return {"enabled": False, "found": False, "files": [], "readme_excerpt": "", "matches": []}
+    if not REPO_NAME_RE.match(clean_repo) or ".." in clean_repo or "/" in clean_repo or "\\" in clean_repo:
+        return {"enabled": True, "found": False, "error": "invalid_repo_name", "files": [], "readme_excerpt": "", "matches": []}
+    try:
+        root = Path(root_raw).expanduser().resolve(strict=True)
+    except OSError:
+        return {"enabled": True, "found": False, "files": [], "readme_excerpt": "", "matches": []}
+    if not root.is_dir():
+        return {"enabled": True, "found": False, "files": [], "readme_excerpt": "", "matches": []}
+
+    cand_raw = root / clean_repo
+    if cand_raw.is_symlink():
+        return {"enabled": True, "found": False, "error": "symlink_rejected", "files": [], "readme_excerpt": "", "matches": []}
+    try:
+        cand = cand_raw.resolve(strict=True)
+    except OSError:
+        return {"enabled": True, "found": False, "files": [], "readme_excerpt": "", "matches": []}
+    if cand == root or not cand.is_relative_to(root) or not cand.is_dir():
+        return {"enabled": True, "found": False, "error": "path_escape_rejected", "files": [], "readme_excerpt": "", "matches": []}
+
+    files: list[str] = []
+    readme_excerpt = ""
+    try:
+        for entry in sorted(cand.iterdir(), key=lambda x: x.name.lower()):
+            if entry.name.startswith(".") or entry.is_symlink():
+                continue
+            files.append(entry.name + ("/" if entry.is_dir() else ""))
+            if len(files) >= 40:
+                break
+        for rname in ("README.md", "readme.md", "README.rst"):
+            rp = cand / rname
+            if rp.exists() and not rp.is_symlink():
+                rr = rp.resolve()
+                if rr.is_relative_to(cand):
+                    readme_excerpt = _read_regular_file_nofollow(rr, max_bytes=2048)[:2000]
+                    break
+    except OSError:
+        pass
+
+    matches: list[dict[str, str]] = []
+    terms = [t.lower() for t in re.findall(r"[A-Za-z0-9_.-]{3,32}", query or "")][:4]
+    if terms:
+        checked = 0
+        for entry in sorted(cand.iterdir(), key=lambda x: x.name.lower()):
+            if checked >= 20 or len(matches) >= 5:
+                break
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if entry.suffix.lower() not in (".md", ".py", ".ts", ".rs", ".json", ".toml", ".txt", ".yml", ".yaml"):
+                continue
+            checked += 1
+            txt = _read_regular_file_nofollow(entry, max_bytes=16384)
+            low = txt.lower()
+            for term in terms:
+                pos = low.find(term)
+                if pos != -1:
+                    lo = max(0, pos - 40)
+                    hi = min(len(txt), pos + 100)
+                    matches.append({"file": entry.name, "excerpt": txt[lo:hi].replace("\n", " ").strip()[:160]})
+                    break
+
+    return {
+        "enabled": True,
+        "found": True,
+        "files": files,
+        "readme_excerpt": readme_excerpt,
+        "matches": matches,
+    }
+
+
+def github_investigate_target(
+    repo: str,
+    number: int | None = None,
+    kind: str = "issue",
+    query: str = "",
+) -> dict[str, Any]:
+    """Read-only deep GitHub investigation for a repo, issue, or PR.
+
+    Never posts, comments, labels, merges, or pushes.
+    """
+    owner = _gh_owner()
+    if not owner:
+        return {"ok": False, "error": "github_owner_not_configured"}
+    valid, clean_repo = _validate_repo(repo, owner)
+    if not valid:
+        return {"ok": False, "error": clean_repo}
+    full = f"{owner}/{clean_repo}"
+    norm_kind = "pr" if str(kind or "issue").strip().lower() in ("pr", "pull", "pulls") else "issue"
+
+    repo_overview: dict[str, Any] = {}
+    ok_meta, out_meta, err_meta = _run_gh(
+        [
+            "repo", "view", full,
+            "--json", "name,description,visibility,url,defaultBranchRef,pushedAt,latestRelease,stargazerCount,forkCount,isArchived",
+        ],
+        timeout=15.0,
+    )
+    if ok_meta:
+        try:
+            raw_meta = json.loads(out_meta or "{}")
+            if isinstance(raw_meta, dict):
+                repo_overview = {
+                    "name": raw_meta.get("name") or clean_repo,
+                    "description": (raw_meta.get("description") or "")[:300],
+                    "visibility": raw_meta.get("visibility") or "",
+                    "url": raw_meta.get("url") or f"https://github.com/{full}",
+                    "default_branch": (raw_meta.get("defaultBranchRef") or {}).get("name") if isinstance(raw_meta.get("defaultBranchRef"), dict) else "main",
+                    "pushedAt": raw_meta.get("pushedAt") or "",
+                    "stars": raw_meta.get("stargazerCount", 0),
+                    "forks": raw_meta.get("forkCount", 0),
+                    "archived": bool(raw_meta.get("isArchived", False)),
+                }
+        except Exception:
+            pass
+
+    target_data: dict[str, Any] = {}
+    num_int: int | None = None
+    if number is not None and str(number).strip() != "":
+        try:
+            num_int = int(number)
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "invalid_issue_number"}
+        if num_int <= 0 or num_int > 99999999:
+            return {"ok": False, "error": "invalid_issue_number"}
+        ok_t, out_t, _ = _run_gh(
+            [
+                norm_kind, "view", str(num_int), "--repo", full,
+                "--json", "number,title,state,author,body,comments,labels,createdAt,updatedAt,url",
+            ],
+            timeout=15.0,
+        )
+        if ok_t:
+            try:
+                raw_t = json.loads(out_t or "{}")
+                if isinstance(raw_t, dict):
+                    raw_comments = raw_t.get("comments") if isinstance(raw_t.get("comments"), list) else []
+                    owner_low = owner.lower()
+                    owner_replied = False
+                    norm_comments: list[dict[str, Any]] = []
+                    for c in raw_comments[-15:]:
+                        if not isinstance(c, dict):
+                            continue
+                        au = c.get("author")
+                        login = str((au.get("login") if isinstance(au, dict) else au) or "").strip()
+                        if login.lower() == owner_low:
+                            owner_replied = True
+                        norm_comments.append({
+                            "author": login[:40],
+                            "createdAt": str(c.get("createdAt") or ""),
+                            "body": str(c.get("body") or "")[:1000],
+                        })
+                    target_data = {
+                        "number": int(raw_t.get("number") or num_int),
+                        "kind": norm_kind,
+                        "title": str(raw_t.get("title") or "")[:240],
+                        "state": str(raw_t.get("state") or "OPEN").upper(),
+                        "author": str(((raw_t.get("author") or {}).get("login") if isinstance(raw_t.get("author"), dict) else raw_t.get("author")) or "")[:40],
+                        "body": str(raw_t.get("body") or "")[:4000],
+                        "createdAt": str(raw_t.get("createdAt") or ""),
+                        "updatedAt": str(raw_t.get("updatedAt") or raw_t.get("createdAt") or ""),
+                        "url": str(raw_t.get("url") or f"https://github.com/{full}/{'pull' if norm_kind == 'pr' else 'issues'}/{num_int}"),
+                        "comment_count": len(raw_comments),
+                        "owner_replied": owner_replied,
+                        "comments": norm_comments,
+                    }
+            except Exception:
+                pass
+
+    recent_commits: list[dict[str, str]] = []
+    ok_c, out_c, _ = _run_gh(["api", f"repos/{full}/commits?per_page=10"], timeout=15.0)
+    if ok_c:
+        try:
+            raw_c = json.loads(out_c or "[]")
+            if isinstance(raw_c, list):
+                for cm in raw_c[:10]:
+                    if not isinstance(cm, dict):
+                        continue
+                    c_obj = cm.get("commit") if isinstance(cm.get("commit"), dict) else {}
+                    msg = str(c_obj.get("message") or "").splitlines()[0][:160] if c_obj.get("message") else ""
+                    dt = str(((c_obj.get("author") or {}).get("date") if isinstance(c_obj.get("author"), dict) else "") or "")
+                    recent_commits.append({
+                        "sha": str(cm.get("sha") or "")[:12],
+                        "message": msg,
+                        "date": dt,
+                    })
+        except Exception:
+            pass
+
+    duplicate_hits: list[dict[str, Any]] = []
+    raw_search = str(query or target_data.get("title") or "").strip()
+    clean_search = re.sub(r"[\x00-\x1f\x7f\"'`$;&|<>]", " ", raw_search).lstrip("-").strip()[:100]
+    if clean_search:
+        ok_d, out_d, _ = _run_gh(
+            [
+                "issue", "list", "--repo", full, "--state", "all",
+                "--search", clean_search, "--limit", "6",
+                "--json", "number,title,state,url,updatedAt",
+            ],
+            timeout=12.0,
+        )
+        if ok_d:
+            try:
+                rows_d = json.loads(out_d or "[]")
+                if isinstance(rows_d, list):
+                    for d in rows_d[:6]:
+                        if isinstance(d, dict):
+                            duplicate_hits.append({
+                                "number": d.get("number"),
+                                "title": str(d.get("title") or "")[:180],
+                                "state": str(d.get("state") or "").upper(),
+                                "url": str(d.get("url") or "")[:240],
+                                "updatedAt": str(d.get("updatedAt") or ""),
+                            })
+            except Exception:
+                pass
+
+    local_repo = _local_repo_readonly_lookup(clean_repo, query=clean_search)
+    any_ok = bool(ok_meta or target_data or recent_commits or local_repo.get("found"))
+    return {
+        "ok": any_ok,
+        "owner": owner,
+        "repo": clean_repo,
+        "full_name": full,
+        "kind": norm_kind,
+        "number": num_int,
+        "repo_overview": repo_overview,
+        "target": target_data,
+        "recent_commits": recent_commits,
+        "duplicate_hits": duplicate_hits,
+        "local_repo": local_repo,
+        "error": "" if any_ok else (err_meta.strip()[:200] or "github_investigate_failed"),
+    }

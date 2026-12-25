@@ -1,0 +1,640 @@
+/* Cavalier Automations & Cases workbench (v62)
+ * Living dossiers, quiet heartbeat runbooks, and replay-gated learned rules.
+ * Every write is human-gated: Stage computes a byte-bound SHA-256 approval digest and
+ * Approve only marks APPROVED_STAGED (dispatch_live=false). Nothing is posted from here.
+ */
+
+const KPI_DEFS = [
+  { key: "active_runbooks", label: "Active Runbooks", view: "runbooks", tone: "cyan" },
+  { key: "open_dossiers", label: "Open Dossiers", view: "dossiers", tone: "amber" },
+  { key: "staged_auto_replies", label: "Staged Auto-Replies", view: "dossiers", filter: "STAGED", tone: "violet" },
+  { key: "quiet_no_reply_filtered", label: "Quiet NO_REPLY Filtered", view: "runbooks", tone: "emerald" },
+];
+
+const VIEWS = [
+  { id: "dossiers", label: "Living Dossiers & Auto-Replies" },
+  { id: "runbooks", label: "Heartbeat Runbooks" },
+  { id: "rules", label: "Learned Rules & Replay Gate" },
+];
+
+const VERDICT_LABEL = {
+  REPLY_WITH_RECEIPTS: "Reply with receipts",
+  ASK_CLARIFYING_QUESTION: "Ask clarifying question",
+  NO_REPLY_STAY_SILENT: "No reply, stay silent",
+};
+
+export function esc(v) {
+  return String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const SAFE_TARGET_RE = /^https:\/\/(?:www\.)?(?:github\.com|x\.com|twitter\.com)\/[A-Za-z0-9_./-]+$/;
+
+export function safeHttpsUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s || !SAFE_TARGET_RE.test(s)) return "";
+  try {
+    const u = new URL(s);
+    if (u.protocol !== "https:" || u.username || u.password || u.port) return "";
+    return u.href;
+  } catch {
+    return "";
+  }
+}
+
+export function parseMaybe(v, fallback = null) {
+  if (v === null || v === undefined || v === "") return fallback;
+  if (typeof v === "object") return v;
+  try { return JSON.parse(String(v)); } catch { return fallback; }
+}
+
+export async function mcFetch(path, opts = {}) {
+  const init = { method: opts.method || "GET", credentials: "same-origin", headers: { Accept: "application/json" } };
+  if (opts.body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(opts.body);
+  }
+  let resp;
+  try {
+    resp = await fetch(path, init);
+  } catch {
+    return { ok: false, status: 0, data: { error: "network_error", message: "Network error. Check the Cavalier console." } };
+  }
+  let data = {};
+  try { data = await resp.json(); } catch { data = {}; }
+  return { ok: resp.ok && data.ok !== false, status: resp.status, data: data || {} };
+}
+
+export function describeError(res, fallback = "Request failed.") {
+  const d = (res && res.data) || {};
+  const code = String(d.error || "");
+  if (res && res.status === 423) return "HALT is active. Release HALT before staging, approving, or running pulses.";
+  if (res && res.status === 401) return "Session locked. Unlock Cavalier with your PIN to continue.";
+  if (res && res.status === 403) return "Operator authorization required for this action.";
+  if (code === "stale_or_modified_approval") return "Approval digest is stale or the draft changed. Re-verify and stage again before approving.";
+  if (code === "preflight_failed") return "Preflight blocked this draft. Fix the failing checks and stage again.";
+  if (code === "replay_required") return "Run a Replay Backtest before activating this rule.";
+  if (res && res.status === 409) return d.message || "Conflict: the case changed. Refresh and try again.";
+  if (res && res.status === 400) return d.message || "Invalid request. Only github.com and x.com target URLs are allowed.";
+  if (res && res.status === 0) return d.message || "Network error.";
+  return d.message || fallback;
+}
+
+function caseOf(data) {
+  if (!data) return null;
+  const c = data.case || data.item || (data.id || data.case_id ? data : null);
+  if (!c) return null;
+  return normalizeCase(c);
+}
+
+export function normalizeCase(c) {
+  if (!c) return null;
+  return {
+    ...c,
+    id: String(c.id || c.case_id || ""),
+    challenge: parseMaybe(c.challenge ?? c.challenge_json, null),
+    council: parseMaybe(c.council ?? c.council_json, null),
+    tool_trace: parseMaybe(c.tool_trace ?? c.tool_trace_json, []) || [],
+    preflight: parseMaybe(c.preflight ?? c.preflight_json, null),
+    evidence_diff: parseMaybe(c.evidence_diff ?? c.evidence_diff_json, null),
+    budget: parseMaybe(c.budget ?? c.budget_json, null),
+  };
+}
+
+function relTime(iso) {
+  const t = Date.parse(String(iso || ""));
+  if (!Number.isFinite(t)) return "";
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return `${Math.max(0, s)}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+function statusTone(st) {
+  const s = String(st || "").toUpperCase();
+  if (s.includes("APPROVED")) return "emerald";
+  if (s === "STAGED") return "violet";
+  if (s === "NO_REPLY" || s === "SILENCED") return "muted";
+  if (s === "ERROR" || s === "FAILED") return "red";
+  return "amber";
+}
+
+export function verdictBadgeHtml(v) {
+  const key = String(v || "").toUpperCase();
+  if (!key) return "";
+  const tone = key === "REPLY_WITH_RECEIPTS" ? "emerald" : key === "ASK_CLARIFYING_QUESTION" ? "cyan" : key === "NO_REPLY_STAY_SILENT" ? "muted" : "amber";
+  return `<span class="mc-badge is-${tone} mono" title="${esc(key)}">${esc(VERDICT_LABEL[key] || key)}</span>`;
+}
+
+export function preflightStripHtml(pf) {
+  const p = parseMaybe(pf, null);
+  const checks = p ? (Array.isArray(p.checks) ? p.checks : (Array.isArray(p.leds) ? p.leds : [])) : [];
+  if (!checks.length) return `<div class="mc-pf-strip is-empty mono">Preflight not run yet</div>`;
+  const chips = checks.map((c) => {
+    const st = String(c.status || (c.passed === false ? "FAIL" : "PASS")).toUpperCase();
+    const tone = st === "FAIL" ? "red" : st === "WARN" ? "amber" : "emerald";
+    return `<span class="mc-pf-chip is-${tone} mono" title="${esc(c.detail || st)}"><i aria-hidden="true"></i>${esc(c.label || c.id || "check")}</span>`;
+  }).join("");
+  const passed = p.passed !== undefined ? Boolean(p.passed) : (p.ok !== undefined ? Boolean(p.ok) : !checks.some((c) => String(c.status || "").toUpperCase() === "FAIL" || c.passed === false));
+  return `<div class="mc-pf-strip"><span class="mc-badge is-${passed ? "emerald" : "red"} mono">${passed ? "Preflight pass" : "Preflight blocked"}</span>${chips}</div>`;
+}
+
+export function evidenceDiffHtml(diff) {
+  const d = parseMaybe(diff, null);
+  if (!d) return "";
+  const nc = Number(d.new_comments || 0);
+  const nm = Number(d.new_commits || 0);
+  const parts = [];
+  if (nc) parts.push(`${nc} new comment${nc === 1 ? "" : "s"}`);
+  if (nm) parts.push(`${nm} new commit${nm === 1 ? "" : "s"}`);
+  if (d.source_updated_at_changed) parts.push("target updated");
+  if (d.already_answered) {
+    return `<div class="mc-diff-banner is-warn" role="status"><strong>Already answered upstream.</strong> ${esc(parts.join(", ") || "A maintainer reply landed since this dossier was built.")} Consider staying silent.</div>`;
+  }
+  if (parts.length) {
+    return `<div class="mc-diff-banner is-warn" role="status"><strong>Target changed since investigation:</strong> ${esc(parts.join(", "))}. Stage again before approving.</div>`;
+  }
+  return `<div class="mc-diff-banner is-ok" role="status">Evidence unchanged since last check${d.checked_at ? ` (${esc(relTime(d.checked_at))})` : ""}.</div>`;
+}
+
+export function toolTraceHtml(trace, open = false) {
+  const rows = (Array.isArray(trace) ? trace : []).slice(0, 24);
+  if (!rows.length) return "";
+  const body = rows.map((t, i) => {
+    const st = String(t.status || "ok").toLowerCase();
+    const tone = st === "ok" || st === "done" || st === "success" ? "emerald" : st === "skipped" ? "muted" : "red";
+    const ms = Number(t.ms ?? t.elapsed_ms);
+    return `<li class="mc-trace-row">
+      <span class="mc-trace-step mono">${esc(t.step ?? i + 1)}</span>
+      <span class="mc-trace-tool mono">${esc(t.tool || "probe")}</span>
+      <span class="mc-trace-target">${esc(t.target || "")}</span>
+      <span class="mc-badge is-${tone} mono">${esc(st)}</span>
+      <span class="mc-trace-ms mono">${Number.isFinite(ms) ? `${Math.round(ms)} ms` : ""}</span>
+      ${t.summary ? `<span class="mc-trace-sum">${esc(t.summary)}</span>` : ""}
+    </li>`;
+  }).join("");
+  return `<details class="mc-trace"${open ? " open" : ""}><summary class="mono">Tool provenance (${rows.length} step${rows.length === 1 ? "" : "s"})</summary><ol class="mc-trace-list">${body}</ol></details>`;
+}
+
+export function renderCaseSummaryHtml(c, opts = {}) {
+  if (!c) return `<div class="mc-empty"><strong>No active dossier</strong><span>Paste a GitHub or X URL in Chat, or use /investigate.</span></div>`;
+  const href = safeHttpsUrl(c.target_url);
+  const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || "");
+  const ch = c.challenge || {};
+  return `<div class="mc-case-head">
+      <div class="mc-case-id mono">${esc(c.id)}</div>
+      <div class="mc-case-badges"><span class="mc-badge is-${statusTone(c.status)} mono">${esc(c.status || "OPEN")}</span>${verdictBadgeHtml(c.verdict)}</div>
+    </div>
+    <div class="mc-case-target">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="mono">${esc(target)}</a>` : `<span class="mono">${esc(target)}</span>`}${c.target_kind ? ` <span class="mc-muted mono">${esc(c.target_kind)}</span>` : ""}</div>
+    ${evidenceDiffHtml(c.evidence_diff)}
+    ${ch.hidden_premise ? `<div class="mc-kv"><span class="mc-k mono">Hidden premise</span><span>${esc(ch.hidden_premise)}</span></div>` : ""}
+    ${c.no_reply_reason ? `<div class="mc-kv"><span class="mc-k mono">Stay silent</span><span>${esc(c.no_reply_reason)}</span></div>` : ""}
+    ${opts.compact && c.draft_text ? `<div class="mc-draft-preview">${esc(String(c.draft_text).slice(0, 420))}</div>` : ""}
+    ${c.approval_digest ? `<div class="mc-digest mono" title="${esc(c.approval_digest)}"><span class="mc-k">SHA-256 approval digest</span><code>${esc(c.approval_digest)}</code></div>` : ""}`;
+}
+
+/* ------------------------------------------------------------------ */
+
+const st = {
+  root: null,
+  view: "dossiers",
+  caseFilter: "",
+  overview: null,
+  cases: [],
+  selectedId: "",
+  caseDetail: {},
+  drafts: {},
+  halted: false,
+  loading: false,
+  busy: "",
+  flash: null,
+  bound: false,
+};
+
+function flash(msg, tone = "info") {
+  st.flash = { msg: String(msg || ""), tone };
+  const el = st.root && st.root.querySelector("#mc-auto-flash");
+  if (el) {
+    el.className = `mc-auto-flash is-${tone}`;
+    el.textContent = st.flash.msg;
+    el.hidden = !st.flash.msg;
+  }
+}
+
+function handleFail(res, fallback) {
+  if (res && res.status === 423) st.halted = true;
+  flash(describeError(res, fallback), "error");
+  render();
+}
+
+export async function loadOverview() {
+  st.loading = true;
+  render();
+  const res = await mcFetch("/api/automations/overview");
+  st.loading = false;
+  if (res.ok) {
+    st.overview = res.data;
+    st.halted = Boolean(res.data.halt_active);
+    st.cases = (Array.isArray(res.data.cases) ? res.data.cases : []).map(normalizeCase).filter(Boolean);
+    if (!st.selectedId && st.cases.length) st.selectedId = st.cases[0].id;
+  } else {
+    flash(describeError(res, "Automations overview unavailable."), "error");
+  }
+  render();
+  if (st.selectedId) loadCase(st.selectedId);
+}
+
+async function loadCases() {
+  const q = st.caseFilter ? `?status=${encodeURIComponent(st.caseFilter)}` : "";
+  const res = await mcFetch(`/api/automations/cases${q}`);
+  if (res.ok) {
+    st.cases = (Array.isArray(res.data.cases) ? res.data.cases : []).map(normalizeCase).filter(Boolean);
+    render();
+  } else {
+    handleFail(res, "Could not load cases.");
+  }
+}
+
+export async function loadCase(id) {
+  if (!id) return null;
+  const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}`);
+  if (res.ok) {
+    const c = caseOf(res.data);
+    if (c) {
+      st.caseDetail[c.id] = c;
+      if (st.drafts[c.id] === undefined) st.drafts[c.id] = String(c.draft_text || "");
+      render();
+      return c;
+    }
+  } else {
+    handleFail(res, "Could not load case.");
+  }
+  return null;
+}
+
+export async function investigateTarget(payload) {
+  const res = await mcFetch("/api/automations/investigate", { method: "POST", body: payload });
+  if (!res.ok) return { ok: false, error: describeError(res, "Investigation failed."), status: res.status };
+  const c = caseOf(res.data);
+  if (c) {
+    st.caseDetail[c.id] = c;
+    st.drafts[c.id] = String(c.draft_text || "");
+    st.selectedId = c.id;
+  }
+  return { ok: true, case: c, caseId: c ? c.id : String(res.data.case_id || "") };
+}
+
+export async function reverifyCase(id) {
+  const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}/reverify`, { method: "POST", body: {} });
+  if (!res.ok) return { ok: false, error: describeError(res, "Re-verify failed."), status: res.status };
+  const c = caseOf(res.data) || st.caseDetail[id] || null;
+  if (c) {
+    if (res.data.evidence_diff) c.evidence_diff = parseMaybe(res.data.evidence_diff, c.evidence_diff);
+    st.caseDetail[c.id] = c;
+  }
+  return { ok: true, case: c };
+}
+
+export async function stageCase(id, draftText) {
+  const body = draftText !== undefined ? { draft_text: draftText } : {};
+  const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}/stage`, { method: "POST", body });
+  if (!res.ok) return { ok: false, error: describeError(res, "Stage failed."), status: res.status, data: res.data };
+  const c = caseOf(res.data) || st.caseDetail[id] || null;
+  if (c) {
+    if (res.data.approval_digest) c.approval_digest = res.data.approval_digest;
+    if (res.data.preflight) c.preflight = parseMaybe(res.data.preflight, c.preflight);
+    st.caseDetail[c.id] = c;
+    st.drafts[c.id] = String(c.draft_text || draftText || "");
+  }
+  return { ok: true, case: c };
+}
+
+export async function distillRule(caseId) {
+  const res = await mcFetch("/api/automations/rules/distill", { method: "POST", body: { case_id: caseId } });
+  if (!res.ok) return { ok: false, error: describeError(res, "Distill failed."), status: res.status };
+  return { ok: true, rule: res.data.rule || null };
+}
+
+export function openAutomations(caseId) {
+  if (caseId) {
+    st.selectedId = String(caseId);
+    st.view = "dossiers";
+  }
+  const btn = document.getElementById("softkey-automations");
+  if (btn) btn.click();
+}
+
+/* ------------------------------------------------------------------ */
+
+function kpiHtml() {
+  const k = (st.overview && st.overview.kpis) || {};
+  return `<div class="mc-auto-kpis">${KPI_DEFS.map((d) => {
+    const v = k[d.key];
+    const active = st.view === d.view && (d.filter ? st.caseFilter === d.filter : !st.caseFilter || d.view !== "dossiers");
+    return `<button type="button" class="mc-kpi-card${active ? " is-active" : ""}" data-act="kpi" data-view="${d.view}" data-filter="${esc(d.filter || "")}">
+      <span class="mc-kpi-label">${esc(d.label)}</span>
+      <span class="mc-kpi-num">${v === undefined || v === null ? "--" : esc(v)}</span>
+      <span class="mc-kpi-bar is-${d.tone}"></span>
+    </button>`;
+  }).join("")}</div>`;
+}
+
+function caseListHtml() {
+  const list = st.cases.filter((c) => !st.caseFilter || String(c.status || "").toUpperCase() === st.caseFilter);
+  if (!list.length) {
+    return `<div class="mc-empty"><strong>${st.caseFilter ? "No staged dossiers" : "No dossiers yet"}</strong><span>Investigate a GitHub issue or PR URL above, or run a heartbeat pulse.</span></div>`;
+  }
+  return list.map((c) => {
+    const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || c.target_kind || "");
+    return `<button type="button" class="mc-case-item${c.id === st.selectedId ? " is-active" : ""}" data-act="select-case" data-id="${esc(c.id)}">
+      <span class="mc-case-item-top"><span class="mono">${esc(c.id)}</span><span class="mc-badge is-${statusTone(c.status)} mono">${esc(c.status || "OPEN")}</span></span>
+      <span class="mc-case-item-target">${esc(target)}</span>
+      <span class="mc-case-item-meta mono">${esc(VERDICT_LABEL[String(c.verdict || "").toUpperCase()] || c.verdict || "")}${c.updated_at ? ` · ${esc(relTime(c.updated_at))}` : ""}</span>
+    </button>`;
+  }).join("");
+}
+
+function caseDetailHtml() {
+  const base = st.cases.find((c) => c.id === st.selectedId) || null;
+  const c = st.caseDetail[st.selectedId] || base;
+  if (!c) return `<div class="mc-empty"><strong>Select a dossier</strong><span>Case evidence, the premise challenge, and the staged draft appear here.</span></div>`;
+  const ch = c.challenge || {};
+  const draft = st.drafts[c.id] !== undefined ? st.drafts[c.id] : String(c.draft_text || "");
+  const edited = draft !== String(c.draft_text || "");
+  const staged = String(c.status || "").toUpperCase() === "STAGED";
+  const canApprove = staged && Boolean(c.approval_digest) && !edited && !st.halted;
+  const counter = Array.isArray(ch.counterexamples) ? ch.counterexamples : [];
+  const unknowns = Array.isArray(ch.unknowns) ? ch.unknowns : [];
+  return `<div class="mc-case-detail">
+    ${renderCaseSummaryHtml({ ...c, approval_digest: "" })}
+    ${counter.length ? `<div class="mc-kv"><span class="mc-k mono">Counterexamples</span><ul class="mc-list">${counter.map((x) => `<li>${esc(typeof x === "string" ? x : (x.text || x.summary || ""))}</li>`).join("")}</ul></div>` : ""}
+    ${unknowns.length ? `<div class="mc-kv"><span class="mc-k mono">Unknowns</span><ul class="mc-list">${unknowns.map((x) => `<li>${esc(typeof x === "string" ? x : (x.text || ""))}</li>`).join("")}</ul></div>` : ""}
+    ${ch.authentic_addition ? `<div class="mc-addition"><span class="mc-k mono">Authentic addition</span><span>${esc(ch.authentic_addition)}</span></div>` : ""}
+    ${toolTraceHtml(c.tool_trace)}
+    <div class="mc-draft-block">
+      <label class="mc-k mono" for="mc-case-draft">Draft reply (never auto-posts)</label>
+      <textarea id="mc-case-draft" class="mfd-textarea mc-case-draft" rows="6" data-id="${esc(c.id)}" maxlength="4000">${esc(draft)}</textarea>
+      <div class="mc-draft-meta mono"><span>${draft.length} chars</span>${edited ? `<span class="mc-warn-text">Edited after staging. Stage again to recompute the digest.</span>` : ""}</div>
+      ${preflightStripHtml(c.preflight)}
+      <div class="mc-digest mono"><span class="mc-k">SHA-256 approval digest</span><code>${c.approval_digest ? esc(c.approval_digest) : "Not staged yet"}</code></div>
+    </div>
+    <div class="mc-case-actions">
+      <button type="button" class="hw-btn hw-btn-sm" data-act="reverify" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""}>Re-verify Evidence</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="distill" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Distill Rule</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="stage" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Stage Draft</button>
+      <button type="button" class="hw-btn hw-btn-primary hw-btn-sm" data-act="approve" data-id="${esc(c.id)}" ${canApprove && !st.busy ? "" : "disabled"}>Approve Staged</button>
+    </div>
+    <div class="mc-note mono">Approve verifies HALT, PIN session, preflight, and the exact digest, then marks the case APPROVED_STAGED. Nothing is posted (dispatch_live=false).</div>
+  </div>`;
+}
+
+function dossiersHtml() {
+  return `<form class="mc-investigate" data-act="investigate-form">
+      <input type="url" id="mc-investigate-url" class="mfd-input mono" placeholder="https://github.com/owner/repo/issues/123 or https://x.com/handle/status/123" autocomplete="off" inputmode="url">
+      <button type="submit" class="hw-btn hw-btn-primary hw-btn-sm" ${st.halted || st.busy ? "disabled" : ""}>Investigate</button>
+    </form>
+    <div class="mc-auto-split">
+      <div class="mc-case-list" aria-label="Dossiers">
+        <div class="mc-list-head mono"><span>Dossiers</span>${st.caseFilter ? `<button type="button" class="mc-link-btn mono" data-act="clear-filter">Clear ${esc(st.caseFilter)} filter</button>` : ""}</div>
+        ${caseListHtml()}
+      </div>
+      <div class="mc-case-pane">${caseDetailHtml()}</div>
+    </div>`;
+}
+
+function runbooksHtml() {
+  const ov = st.overview || {};
+  const runbooks = Array.isArray(ov.runbooks) ? ov.runbooks : [];
+  const pulses = Array.isArray(ov.pulses) ? ov.pulses : [];
+  const rbHtml = runbooks.length ? runbooks.map((r) => {
+    const id = String(r.id || r.runbook_id || "");
+    const on = Boolean(Number(r.enabled ?? r.active ?? 0)) || r.enabled === true;
+    return `<div class="mc-rb-card">
+      <div class="mc-rb-head"><span class="mc-rb-name">${esc(r.name || r.title || id)}</span><span class="mc-badge is-${on ? "emerald" : "muted"} mono">${on ? "Enabled" : "Paused"}</span></div>
+      <div class="mc-rb-id mono">${esc(id)}</div>
+      ${r.description ? `<div class="mc-rb-desc">${esc(r.description)}</div>` : ""}
+      <div class="mc-rb-meta mono">${r.schedule || r.cadence ? `<span>${esc(r.schedule || r.cadence)}</span>` : ""}${r.last_pulse_at ? `<span>Last pulse ${esc(relTime(r.last_pulse_at))}</span>` : ""}</div>
+      <div class="mc-rb-actions">
+        <button type="button" class="hw-btn hw-btn-sm" data-act="toggle-runbook" data-id="${esc(id)}" data-on="${on ? "1" : "0"}" ${st.halted || st.busy ? "disabled" : ""}>${on ? "Pause" : "Enable"}</button>
+        <button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-act="pulse" data-id="${esc(id)}" ${st.halted || st.busy ? "disabled" : ""}>Run Pulse</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="mc-empty"><strong>No runbooks</strong><span>Seeded heartbeat runbooks appear once the backend migration runs.</span></div>`;
+  const logHtml = pulses.length ? `<div class="mc-table-wrap"><table class="mc-table">
+      <thead><tr><th>When</th><th>Runbook</th><th>Outcome</th><th>Reason</th><th>Source</th><th>Case</th></tr></thead>
+      <tbody>${pulses.slice(0, 60).map((p) => {
+        const out = String(p.outcome || "").toUpperCase();
+        const tone = out === "SURFACED" ? "amber" : out === "NO_REPLY" ? "muted" : "red";
+        const href = safeHttpsUrl(p.source_url);
+        return `<tr>
+          <td class="mono">${esc(relTime(p.created_at) || p.created_at || "")}</td>
+          <td class="mono">${esc(p.runbook_id || "")}</td>
+          <td><span class="mc-badge is-${tone} mono">${esc(out || "?")}</span></td>
+          <td>${esc(p.reason || "")}</td>
+          <td>${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="mono">Open</a>` : ""}</td>
+          <td>${p.case_id ? `<button type="button" class="mc-link-btn mono" data-act="select-case" data-id="${esc(p.case_id)}">${esc(p.case_id)}</button>` : ""}</td>
+        </tr>`;
+      }).join("")}</tbody></table></div>`
+    : `<div class="mc-empty"><strong>No pulses logged</strong><span>Run a pulse to scan read-only. Quiet NO_REPLY outcomes are logged with reasons.</span></div>`;
+  return `<div class="mc-section-head"><h3 class="mc-h3">Heartbeat Runbooks</h3><button type="button" class="hw-btn hw-btn-sm" data-act="pulse" data-id="" ${st.halted || st.busy ? "disabled" : ""}>Run All Pulses (dry run)</button></div>
+    <div class="mc-rb-grid">${rbHtml}</div>
+    <div class="mc-section-head"><h3 class="mc-h3">Pulse Log</h3><span class="mc-muted mono">${pulses.length} entries</span></div>
+    ${logHtml}`;
+}
+
+function rulesHtml() {
+  const rules = Array.isArray(st.overview && st.overview.rules) ? st.overview.rules : [];
+  if (!rules.length) {
+    return `<div class="mc-section-head"><h3 class="mc-h3">Learned Rules</h3></div><div class="mc-empty"><strong>No learned rules yet</strong><span>Distill a rule from a resolved dossier. Rules stay PROPOSED until a replay backtest runs.</span></div>`;
+  }
+  return `<div class="mc-section-head"><h3 class="mc-h3">Learned Rules</h3><span class="mc-muted mono">Promotion requires a deterministic replay backtest</span></div>
+    <div class="mc-rule-list">${rules.map((r) => {
+      const id = String(r.id || "");
+      const status = String(r.status || "PROPOSED").toUpperCase();
+      const rep = parseMaybe(r.replay_report ?? r.replay_report_json, null);
+      const tone = status === "ACTIVE" ? "emerald" : status === "RETIRED" ? "muted" : "amber";
+      return `<div class="mc-rule-card">
+        <div class="mc-rb-head"><span class="mc-rb-name">${esc(r.title || id)}</span><span class="mc-badge is-${tone} mono">${esc(status)}</span></div>
+        <div class="mc-rb-meta mono"><span>${esc(id)}</span>${r.scope ? `<span>${esc(r.scope)}</span>` : ""}${r.action_bias ? `<span>${esc(r.action_bias)}</span>` : ""}${r.source_case_id ? `<span>from ${esc(r.source_case_id)}</span>` : ""}</div>
+        ${r.trigger_pattern ? `<div class="mc-kv"><span class="mc-k mono">Trigger</span><code class="mc-code">${esc(r.trigger_pattern)}</code></div>` : ""}
+        ${r.rule_text ? `<div class="mc-rb-desc">${esc(r.rule_text)}</div>` : ""}
+        ${rep ? `<div class="mc-replay mono">
+            <span>Checked <b>${esc(rep.total_checked ?? 0)}</b></span>
+            <span>Matched <b>${esc(rep.matched_count ?? 0)}</b></span>
+            <span>Would silence <b>${esc(rep.would_silence ?? 0)}</b></span>
+            <span>Would surface <b>${esc(rep.would_surface ?? 0)}</b></span>
+            ${rep.ran_at ? `<span>${esc(relTime(rep.ran_at))}</span>` : ""}
+          </div>` : `<div class="mc-replay is-empty mono">Replay not run yet</div>`}
+        <div class="mc-rb-actions">
+          <button type="button" class="hw-btn hw-btn-sm" data-act="replay" data-id="${esc(id)}" ${st.halted || st.busy ? "disabled" : ""}>Run Replay Backtest</button>
+          <button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-act="rule-status" data-id="${esc(id)}" data-status="ACTIVE" ${status === "ACTIVE" || !rep || st.halted || st.busy ? "disabled" : ""} title="${rep ? "Activate this rule" : "Run a replay backtest first"}">Approve Rule</button>
+          <button type="button" class="hw-btn hw-btn-sm" data-act="rule-status" data-id="${esc(id)}" data-status="RETIRED" ${status === "RETIRED" || st.halted || st.busy ? "disabled" : ""}>Retire</button>
+        </div>
+      </div>`;
+    }).join("")}</div>`;
+}
+
+function render() {
+  if (!st.root) return;
+  const ta = st.root.querySelector("#mc-case-draft");
+  const hadFocus = ta && document.activeElement === ta;
+  const caret = hadFocus ? ta.selectionStart : 0;
+  const body = st.view === "runbooks" ? runbooksHtml() : st.view === "rules" ? rulesHtml() : dossiersHtml();
+  st.root.innerHTML = `<div class="mc-auto-head">
+      <div>
+        <h2 class="mc-h2">Automations &amp; Cases</h2>
+        <p class="mc-sub">Quiet heartbeats, living dossiers, and replay-gated rules. Nothing posts without your approval.</p>
+      </div>
+      <div class="mc-auto-head-actions">
+        ${st.halted ? `<span class="mc-badge is-red mono">HALT active: writes locked</span>` : ""}
+        <button type="button" class="hw-btn hw-btn-sm" data-act="refresh" ${st.loading ? "disabled" : ""}>${st.loading ? "Loading..." : "Refresh"}</button>
+      </div>
+    </div>
+    <div id="mc-auto-flash" class="mc-auto-flash is-${st.flash ? esc(st.flash.tone) : "info"}" role="status" ${st.flash && st.flash.msg ? "" : "hidden"}>${st.flash ? esc(st.flash.msg) : ""}</div>
+    ${kpiHtml()}
+    <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
+    <div class="mc-auto-body">${body}</div>`;
+  if (hadFocus) {
+    const nta = st.root.querySelector("#mc-case-draft");
+    if (nta) { nta.focus(); try { nta.setSelectionRange(caret, caret); } catch { return; } }
+  }
+}
+
+async function runAction(btn) {
+  const act = btn.getAttribute("data-act");
+  const id = btn.getAttribute("data-id") || "";
+  if (act === "refresh") { flash(""); loadOverview(); return; }
+  if (act === "view") { st.view = btn.getAttribute("data-view") || "dossiers"; render(); return; }
+  if (act === "kpi") {
+    st.view = btn.getAttribute("data-view") || "dossiers";
+    st.caseFilter = btn.getAttribute("data-filter") || "";
+    render();
+    if (st.view === "dossiers") loadCases();
+    return;
+  }
+  if (act === "clear-filter") { st.caseFilter = ""; render(); loadCases(); return; }
+  if (act === "select-case") {
+    st.selectedId = id;
+    st.view = "dossiers";
+    render();
+    loadCase(id);
+    return;
+  }
+  if (st.busy) return;
+  st.busy = act;
+  render();
+  try {
+    if (act === "reverify") {
+      const r = await reverifyCase(id);
+      if (r.ok) flash("Evidence re-verified. Review the temporal diff before staging.", "ok");
+      else { if (r.status === 423) st.halted = true; flash(r.error, "error"); }
+    } else if (act === "stage") {
+      const r = await stageCase(id, st.drafts[id]);
+      if (r.ok) flash("Draft staged with a fresh SHA-256 approval digest.", "ok");
+      else { if (r.status === 423) st.halted = true; flash(r.error, "error"); }
+    } else if (act === "approve") {
+      const c = st.caseDetail[id];
+      if (!c || !c.approval_digest) { flash("Stage the draft first to compute an approval digest.", "error"); return; }
+      const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}/approve`, {
+        method: "POST",
+        body: { approval_digest: c.approval_digest, final_text: String(c.draft_text || ""), dispatch_live: false },
+      });
+      if (res.ok) {
+        const nc = caseOf(res.data);
+        if (nc) st.caseDetail[nc.id] = nc;
+        flash("Approved and staged. Nothing was posted (dispatch_live=false).", "ok");
+        await loadOverview();
+      } else {
+        if (res.status === 423) st.halted = true;
+        flash(describeError(res, "Approve failed."), "error");
+      }
+    } else if (act === "distill") {
+      const r = await distillRule(id);
+      if (r.ok) { flash("Rule proposed. Run a replay backtest before activating it.", "ok"); await loadOverview(); st.view = "rules"; }
+      else { if (r.status === 423) st.halted = true; flash(r.error, "error"); }
+    } else if (act === "pulse") {
+      const body = { dry_run: true };
+      if (id) body.runbook_id = id;
+      const res = await mcFetch("/api/automations/pulse", { method: "POST", body });
+      if (res.ok) {
+        const n = Array.isArray(res.data.pulses) ? res.data.pulses.length : Number(res.data.count || 0);
+        flash(`Pulse complete (dry run). ${n} item${n === 1 ? "" : "s"} logged.`, "ok");
+        await loadOverview();
+      } else { if (res.status === 423) st.halted = true; flash(describeError(res, "Pulse failed."), "error"); }
+    } else if (act === "toggle-runbook") {
+      const on = btn.getAttribute("data-on") === "1";
+      const res = await mcFetch("/api/automations/runbooks", { method: "POST", body: { id, enabled: !on } });
+      if (res.ok) { flash(on ? "Runbook paused." : "Runbook enabled.", "ok"); await loadOverview(); }
+      else { if (res.status === 423) st.halted = true; flash(describeError(res, "Runbook update failed."), "error"); }
+    } else if (act === "replay") {
+      const res = await mcFetch(`/api/automations/rules/${encodeURIComponent(id)}/replay`, { method: "POST", body: {} });
+      if (res.ok) { flash("Replay backtest complete.", "ok"); await loadOverview(); }
+      else { if (res.status === 423) st.halted = true; flash(describeError(res, "Replay failed."), "error"); }
+    } else if (act === "rule-status") {
+      const status = btn.getAttribute("data-status") || "";
+      const res = await mcFetch(`/api/automations/rules/${encodeURIComponent(id)}/status`, { method: "POST", body: { status } });
+      if (res.ok) { flash(`Rule ${status.toLowerCase()}.`, "ok"); await loadOverview(); }
+      else { if (res.status === 423) st.halted = true; flash(describeError(res, "Rule update failed."), "error"); }
+    }
+  } finally {
+    st.busy = "";
+    render();
+  }
+}
+
+function bindRoot() {
+  if (!st.root || st.bound) return;
+  st.bound = true;
+  st.root.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn || !st.root.contains(btn) || btn.tagName === "FORM") return;
+    runAction(btn);
+  });
+  st.root.addEventListener("submit", async (e) => {
+    const form = e.target.closest("[data-act='investigate-form']");
+    if (!form) return;
+    e.preventDefault();
+    const inp = st.root.querySelector("#mc-investigate-url");
+    const url = String(inp ? inp.value : "").trim();
+    if (!safeHttpsUrl(url)) { flash("Only https github.com issue/PR/repo URLs and x.com status URLs can be investigated.", "error"); return; }
+    st.busy = "investigate";
+    render();
+    const r = await investigateTarget({ target_url: url });
+    st.busy = "";
+    if (r.ok) { flash(`Dossier ${r.caseId || ""} built from read-only probes.`, "ok"); await loadOverview(); }
+    else { if (r.status === 423) st.halted = true; flash(r.error, "error"); render(); }
+  });
+  st.root.addEventListener("input", (e) => {
+    const ta = e.target.closest("#mc-case-draft");
+    if (!ta) return;
+    const id = ta.getAttribute("data-id");
+    st.drafts[id] = ta.value;
+    const c = st.caseDetail[id];
+    const meta = st.root.querySelector(".mc-draft-meta");
+    const edited = c && ta.value !== String(c.draft_text || "");
+    if (meta) meta.innerHTML = `<span>${ta.value.length} chars</span>${edited ? `<span class="mc-warn-text">Edited after staging. Stage again to recompute the digest.</span>` : ""}`;
+    const ap = st.root.querySelector("[data-act='approve']");
+    if (ap && edited) ap.disabled = true;
+  });
+}
+
+function init() {
+  const page = document.getElementById("page-automations");
+  st.root = document.getElementById("mc-auto-root");
+  if (!page || !st.root) return;
+  bindRoot();
+  render();
+  const obs = new MutationObserver(() => {
+    if (page.classList.contains("is-active")) loadOverview();
+  });
+  obs.observe(page, { attributes: true, attributeFilter: ["class"] });
+  if (page.classList.contains("is-active")) loadOverview();
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+else init();

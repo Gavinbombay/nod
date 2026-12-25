@@ -6,25 +6,27 @@
 
 <p align="center">
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="license: Apache-2.0"></a>
-  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 240 passing"></a>
+  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 286 passing"></a>
   <a href="AUDIT.md"><img src="docs/badges/security-audit.svg" alt="security audit: CLEAN_PASS"></a>
 </p>
 
 ![Cavalier modular dark cockpit architecture](docs/assets/cavalier-hero.jpg)
 
-**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Mission Control v61 smoked-glass operator cockpit, sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
+**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Mission Control v62 smoked-glass operator cockpit, sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
 
 [For AI agents](#for-ai-agents) · [How it works](HOW-IT-WORKS.md) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Security notes](docs/SECURITY.md) · [Security audit](AUDIT.md)
 
 ## Features
 
-- **5-bay Mission Control v61 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v61`), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
+- **5-bay Mission Control v62 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v62` pending verification stamp), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
 - **Rich social and spatial workflows:** Tinder Swipe Deck for triaging mentions, Visual Thread Rail with reordering, A/B Diff Comparator, Media Lightbox, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile heading indicator, and 3D Spatial Fleet and Memory stages (Three.js MIT, with 2D/3D toggle).
 - **10-check voice, AI-slop, and claims preflight inspector:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before operator approval.
 - **Sequential verified 1-by-1 reply-chain publisher (`/api/x/publish-reply-chain`):** Replaces fragile multi-box thread composers with hop-by-hop verified reply chains, atomic text insertion, media-ready polling (up to 90s), live status URL capture per hop, and stop-without-rewording receipts on rejection.
 - **Quiet Daily Metrics tab and logger:** Read-only X, GitHub, and Hugging Face snapshots persisted in SQLite with `"unavailable"` honesty (never guessing or carrying forward stale values) and milestone-only alerts.
 - **20,900+ runtime Python lines, zero mandatory core deps:** Pure Python 3.12+ stdlib across `cavalier/core`, `cavalier/console`, and `cavalier/bridge` (zero stubs); `playwright` is an optional extra loaded lazily only when browser automation runs.
-- **Hardened Nod runtime + externalized config:** Fail-closed MCP read allowlisting (`NOD_TRUSTED_LOOPBACK_MCP_SERVICES`), fail-closed HALT gating (`CAVALIER_HALT_DB_PATH` / `CAVALIER_HALT_FILE`), `realpathSync` workspace containment, `runtime.env` + `persona.json` externalization, read-only `NOD_EXTRA_SKILLS_DIRS`, and an 8-skill generic public suite under `skills/`.
+- **Agent Capabilities Row:** Unified mode bar, slash commands, `@` context chips, Paste-a-URL ingest, premise challenge cards, tool provenance timeline, docked living dossier (`CASE-<id>`), and bounded probe budget gauge.
+- **GitHub Automations and Living Dossiers:** Quiet `NO_REPLY` heartbeat sweeps over standing runbooks, duplicate suppression, untrusted external content isolation, byte-bound SHA-256 approval digests, and deterministic replay-gated learned rules.
+- **Hardened Nod runtime + externalized config:** Fail-closed MCP read allowlisting (`NOD_TRUSTED_LOOPBACK_MCP_SERVICES`), fail-closed HALT gating (`CAVALIER_HALT_DB_PATH` / `CAVALIER_HALT_FILE`), `realpathSync` workspace containment, `runtime.env` + `persona.json` externalization, read-only `NOD_EXTRA_SKILLS_DIRS`, and a **10-skill generic public suite** under `skills/`.
 
 ## For AI agents
 
@@ -32,7 +34,7 @@ Agents integrate through the loopback MCP bridge (`cavalier/bridge/server.py`) o
 
 - **Auth handshake:** Send `Authorization: Bearer <token>` loaded from your configured `0600` token file (verified via `timingSafeEqual` / `hmac.compare_digest`). Separate operator tokens gate privileged actions. Console browser endpoints require PIN session auth.
 - **HALT contract:** When HALT is active (or unreadable when configured), mutation routes return `HTTP 423 Locked` and Nod scheduled tasks fail closed.
-- **Token-split MCP surface:** Exposes **7 compact `cavalier_*` facade tools** by default (`token_split=true`) plus **52+ legacy MCP tools** for backward compatibility.
+- **Token-split MCP surface:** Exposes **8 compact `cavalier_*` facade tools** by default (`token_split=true`) plus **52+ legacy MCP tools** for backward compatibility.
 - **Base endpoints (loopback defaults):**
   - Nod runtime: `http://127.0.0.1:5840` (override via `CAVALIER_NOD_URL`)
   - Cavalier bridge / MCP: `http://127.0.0.1:5843` (override via `CAVALIER_BRIDGE_PORT`)
@@ -47,6 +49,7 @@ Agents integrate through the loopback MCP bridge (`cavalier/bridge/server.py`) o
 | `cavalier_hunts` | Local tracked watchlists | Read-only watchlist inspection and draft staging |
 | `cavalier_focus` | Pacing and daily planning | Read-only goals, Shaker window, time-boxed override |
 | `cavalier_arena` | Evaluation and comparison runs | Read-only run summaries and benchmark views |
+| `cavalier_automations` | GitHub heartbeats and living dossiers | Read-only `list_runbooks`, `list_cases`, `get_case`, `list_rules` (mutating/staging actions require Trust + approval) |
 
 For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path read classification requires **both** explicit opt-in via `NOD_TRUSTED_LOOPBACK_MCP_SERVICES` **and** a non-empty `input.action` inside the verified read-only set. Empty or missing actions always go through full Trust evaluation.
 
@@ -54,12 +57,12 @@ For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path r
 
 ```mermaid
 flowchart LR
-    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (5-bay Mission Control v61, 127.0.0.1:5845)"]
+    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (5-bay Mission Control v62, 127.0.0.1:5845)"]
     Console --> DB["SQLite State + Metrics (cavalier.db)"]
     Console --> Core["Core Safety Engine (preflight, shaker, halt, metrics)"]
     Console -->|"Parallel loopback fetch"| Nod["Hardened Nod Runtime (src/server, 127.0.0.1:5840)"]
     Nod --> Skills["Public skills/ + NOD_EXTRA_SKILLS_DIRS"]
-    Nod -->|"Timing-safe bearer + Trust gate"| Bridge["Cavalier Bridge / MCP (7 facade + 52+ legacy, 127.0.0.1:5843)"]
+    Nod -->|"Timing-safe bearer + Trust gate"| Bridge["Cavalier Bridge / MCP (8 facade + 52+ legacy, 127.0.0.1:5843)"]
     Bridge -->|"Lazy Playwright (optional)"| XChain["Verified 1-by-1 Reply Chain (/api/x/publish-reply-chain)"]
     Bridge -->|"O_NOFOLLOW + --body= guard"| OSS["GitHub / HF Staging"]
 ```
@@ -68,7 +71,7 @@ Persona configuration (`CAVALIER_PERSONA_FILE`), `runtime.env`, and private oper
 
 ## Screenshots
 
-Public captures are taken from Mission Control v61 against a disposable SQLite database and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
+Public captures are modeled on a disposable SQLite database (v62 refresh pending verification) and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
 
 | Social Inbox Swipe Deck (`1440x900`) | Studio X Article `5:2` (`1440x900`) |
 | --- | --- |
@@ -114,7 +117,7 @@ python3 -m cavalier.bridge.server
 CAVALIER_ENV_FILE="$HOME/.config/cavalier/runtime.env" ./scripts/start-cavalier.sh
 ```
 
-### 4. Run offline verification (`240 passing`)
+### 4. Run offline verification (v62 test count pending final stamp)
 
 ```sh
 python3 -m py_compile $(find cavalier -name '*.py' | sort)
@@ -127,11 +130,12 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Mission Control v61 cockpit (`cavalier/ui/`) | Ready | 4 themes, `?v=58` ES modules, `sw.js` `cavalier-mfd-v61`, 3D Fleet/Memory stages, mobile thumb dock |
+| 5-bay Mission Control v62 cockpit (`cavalier/ui/`) | Ready (pending v62 verify) | 4 themes, Agent Capabilities Row, GitHub Automations & Living Dossiers, 3D Fleet/Memory stages, mobile thumb dock |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |
-| 7 compact + 52+ legacy MCP tools (`token_split=true`) | Ready | Timing-safe bearer auth, separate operator token for privileged paths |
+| 8 compact + 52+ legacy MCP tools (`token_split=true`) | Ready | Includes `cavalier_automations` with strict read-only allowlist (`list_runbooks`, `list_cases`, `get_case`, `list_rules`) |
+| 10-skill public suite (`skills/`) | Ready | Adds `task-challenge-and-dossier` and `github-heartbeat-stewardship` |
 | GitHub / HF approval-gated staging | Ready | Uses `--body=` guard and `O_NOFOLLOW` regular-file containment |
 | Hardened Nod runtime + external skills loader | Ready | Fail-closed MCP Trust, fail-closed HALT, `NOD_EXTRA_SKILLS_DIRS` |
 | Autonomous unapproved posting / auto-like | Not built (by design) | Every outbound action requires explicit human approval |

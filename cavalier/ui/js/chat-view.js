@@ -5,7 +5,8 @@
  * context banner and the shared Ask Cavalier context builder, extracted verbatim from app.js.
  * The live balloon only animates while /api/chat/live reports busy; nothing is invented.
  */
-import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=61";
+import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=62";
+import { createChatCapabilities } from "/js/chat-capabilities.js?v=62";
 
 export function createChatView(ctx) {
   const {
@@ -27,6 +28,7 @@ export function createChatView(ctx) {
    * ============================================================ */
   state.chatBusy = false;
   state.chatWaitQueue = [];
+  const caps = createChatCapabilities({ state, $, esc, showToast });
   state.chatLiveThink = null;
   state.chatThinkStartMs = 0;
   let chatThinkTimer = null;
@@ -276,7 +278,7 @@ export function createChatView(ctx) {
       const bubbleCopy = !isOp && m.content
         ? `<button type="button" class="chat-bubble-copy mono" data-bubble-copy="${idx}" aria-label="Copy reply as plain text" title="Copy reply"><span class="cbc-glyph" aria-hidden="true"></span><span class="cbc-label">Copy</span></button>`
         : "";
-      return `<div class="chat-turn ${cls}">${thinkHtml}<div class="chat-msg ${cls}">${bubbleCopy}${isOp ? timeHtml : ""}<div class="chat-msg-body">${renderChatMarkdown(m.content)}</div></div>${footHtml}</div>`;
+      return `<div class="chat-turn ${cls}">${thinkHtml}<div class="chat-msg ${cls}">${bubbleCopy}${isOp ? timeHtml : ""}<div class="chat-msg-body">${renderChatMarkdown(m.content)}</div>${isOp ? "" : caps.renderMetaHtml(m, idx)}</div>${footHtml}</div>`;
     }).join("");
 
     el.innerHTML = itemsHtml;
@@ -420,6 +422,7 @@ export function createChatView(ctx) {
     if (!ok) return;
     if (!state.chatBusy) {
       state.chatMessages = data.messages || [];
+      caps.syncFromMessages();
       renderChatMessages({ forceScroll: true });
     }
     renderChatTelemetry();
@@ -497,7 +500,7 @@ export function createChatView(ctx) {
     try {
       const { ok, data } = await api("/api/chat", {
         method: "POST",
-        body: { message: fullMsg, display_message: displayMsg, async: true },
+        body: { message: fullMsg, display_message: displayMsg, async: true, ...caps.turnPayload(fullMsg) },
       });
       if (ok && data && data.pending && data.job_id) {
         const jobId = data.job_id;
@@ -545,6 +548,7 @@ export function createChatView(ctx) {
       stopLiveThinkPoll();
       state.chatBusy = false;
       if (btn) btn.textContent = "Send";
+      caps.syncFromMessages();
       renderChatMessages();
       renderChatTelemetry();
       applyPresence();
@@ -812,6 +816,7 @@ export function createChatView(ctx) {
 
   /* v37: Chat composer, log, Jump-to-latest, Stop, Reset and context banner wiring (was inline in bindEvents). */
   function bindChatEvents() {
+    caps.bind();
     $("chat-form").addEventListener("submit", sendChat);
     $("chat-input").addEventListener("input", () => {
       const ta = $("chat-input");

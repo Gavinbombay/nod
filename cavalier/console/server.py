@@ -58,6 +58,8 @@ from . import morning_brief
 from . import updates_hub
 from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
+from .automations_hub import AutomationLoopWorker, AutomationsHub
+from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
     decide_nod_approval,
     get_nod_workspace_bundle,
@@ -578,6 +580,7 @@ class CavalierApp:
             persona=self.persona,
             markdown_log_path=(Path(os.environ["CAVALIER_METRICS_LOG_PATH"]) if os.environ.get("CAVALIER_METRICS_LOG_PATH", "").strip() else None),
         )
+        self.automations = AutomationsHub(self.db)
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
         pf = run_preflight(
@@ -983,8 +986,12 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path.startswith("/api/"):
+                auto_bridge_get = (
+                    path in ("/api/automations/overview", "/api/automations/cases", "/api/automations/rules")
+                    or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
+                )
                 bridge_get_ok = (
-                    path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates")
+                    (path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
                     and self._has_valid_bridge_token()
                 )
                 if not bridge_get_ok and not self._require_auth():
@@ -1048,6 +1055,14 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             # v46: Cavalier's focus tool may read the board and file or complete a daily goal.
             # Project lane edits and CLI upgrades stay PIN-session only.
             bridge_safe_post = bridge_safe_post or _focus_bridge_post(path)
+            # v1.1: Cavalier's automations facade may investigate, pulse, stage, distill, and replay;
+            # operator approval (/approve), rule status promotion (/status), and runbook edits stay PIN-only.
+            auto_bridge_post = (
+                path in ("/api/automations/investigate", "/api/automations/pulse", "/api/automations/rules/distill")
+                or (path.startswith("/api/automations/cases/") and path.endswith("/stage") and len([p for p in path.split("/") if p]) == 5)
+                or (path.startswith("/api/automations/rules/") and path.endswith("/replay") and len([p for p in path.split("/") if p]) == 5)
+            )
+            bridge_safe_post = bridge_safe_post or auto_bridge_post
             bridge_ok = bool(bridge_safe_post and self._has_valid_bridge_token())
             self._via_bridge = bridge_ok
             if not bridge_ok and not self._require_auth():
@@ -1375,6 +1390,32 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/dispatch":
                 self._send_json(HTTPStatus.OK, {"items": app.db.list_dispatches()})
+                return
+
+            if path == "/api/automations/overview":
+                self._send_json(HTTPStatus.OK, app.automations.overview())
+                return
+
+            if path == "/api/automations/cases":
+                st_q = (qs.get("status") or [""])[0].strip()
+                tk_q = (qs.get("target_kind") or [""])[0].strip()
+                lim_q = arg_int((qs.get("limit") or ["50"])[0], 50, 1, 200, "limit")
+                self._send_json(HTTPStatus.OK, {"ok": True, "cases": app.db.list_cases(status=st_q, target_kind=tk_q, limit=lim_q)})
+                return
+
+            if path.startswith("/api/automations/cases/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 4:
+                    case_obj = app.db.get_case(parts[3])
+                    if not case_obj:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "case_not_found"})
+                        return
+                    self._send_json(HTTPStatus.OK, {"ok": True, "case": case_obj})
+                    return
+
+            if path == "/api/automations/rules":
+                st_q = (qs.get("status") or [""])[0].strip()
+                self._send_json(HTTPStatus.OK, {"ok": True, "rules": app.db.list_rules(status=st_q)})
                 return
 
             if path == "/api/chat/live":
@@ -1980,9 +2021,15 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
                         cart = app.db.get_state("active_cartridge", "diffuser/qwen3-8b")
                         src_ref = str(item.get("source_ref") or "").strip()
+                        gh_owner = apps_deck.get_github_owner()
+                        gh_pat = (
+                            rf"^https://github\.com/{re.escape(gh_owner)}/[A-Za-z0-9][A-Za-z0-9._-]{{0,99}}/(issues|pull)/[0-9]{{1,8}}(?:/.*)?$"
+                            if gh_owner
+                            else ""
+                        )
                         is_live_gh = (
                             str(item.get("platform") or "").strip().lower() == "github"
-                            and bool(re.match(r"^https://github\.com/Operator/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/(issues|pull)/[0-9]{1,8}(?:/.*)?$", src_ref))
+                            and bool(gh_pat and re.match(gh_pat, src_ref))
                             and os.environ.get("CAVALIER_DISABLE_LIVE_GH") != "1"
                             and not bool(body.get("dry_run", False))
                         )
@@ -2160,10 +2207,131 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 if not message:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "empty_message"})
                     return
+                raw_mode = str(body.get("mode") or "direct").strip().lower()
+                mode = raw_mode if raw_mode in ("direct", "challenge", "investigate", "council") else "direct"
+                slash_cmd = str(body.get("slash_command") or "").strip().lower()
+                if not slash_cmd and message.startswith("/"):
+                    first_tok = message.split(None, 1)[0].lower()
+                    if first_tok in ("/investigate", "/challenge", "/council", "/autoreply", "/pulse", "/distill", "/brief"):
+                        slash_cmd = first_tok
+                if slash_cmd == "/investigate" or slash_cmd == "/autoreply":
+                    mode = "investigate"
+                elif slash_cmd == "/challenge":
+                    mode = "challenge"
+                elif slash_cmd == "/council":
+                    mode = "council"
+                ctx_refs = [str(r).strip()[:40] for r in (body.get("context_refs") or []) if str(r).strip()][:12] if isinstance(body.get("context_refs"), list) else []
+                explicit_url = str(body.get("target_url") or "").strip()
+
                 history = app.db.list_chat_messages(16)
                 display_msg = str(body.get("display_message") or message).strip()
-                op_msg = app.db.add_chat_message("operator", display_msg, backend="operator", model="", latency_ms=0)
+                op_meta = {"mode": mode, "slash_command": slash_cmd, "context_refs": ctx_refs}
+                op_msg = app.db.add_chat_message("operator", display_msg, backend="operator", model="", latency_ms=0, meta=op_meta)
                 cart = app.db.get_state("active_cartridge", "diffuser/qwen3-8b")
+
+                def _run_structured_chat() -> tuple[int, dict[str, Any]]:
+                    t0_s = time.monotonic()
+                    if slash_cmd == "/pulse":
+                        st_p, res_p = app.automations.run_pulse(dry_run=True, max_items=5)
+                        elapsed_p = int((time.monotonic() - t0_s) * 1000)
+                        meta_p = {
+                            "mode": mode,
+                            "slash_command": "/pulse",
+                            "context_refs": ctx_refs,
+                            "challenge": None,
+                            "council": None,
+                            "tool_trace": [{
+                                "step": 1,
+                                "tool": "automation_pulse",
+                                "target": "enabled_runbooks",
+                                "status": "ok" if st_p == 200 else "error",
+                                "ms": elapsed_p,
+                                "summary": f"surfaced={res_p.get('surfaced', 0)} no_reply={res_p.get('no_reply', 0)} deduped={res_p.get('deduped', 0)}",
+                            }],
+                            "budget": {"probes_used": 1, "max_probes": 8, "elapsed_ms": elapsed_p, "approx_tokens": 0},
+                            "case_id": "",
+                            "no_reply_reason": "quiet_pulse" if res_p.get("surfaced", 0) == 0 else "",
+                            "draft_text": "",
+                            "preflight": None,
+                            "pulse": res_p,
+                        }
+                        summary = (
+                            f"Dry-run pulse complete: surfaced={res_p.get('surfaced', 0)}, "
+                            f"no_reply={res_p.get('no_reply', 0)}, deduped={res_p.get('deduped', 0)}."
+                        )
+                        cmsg = app.db.add_chat_message("cavalier", summary, backend="investigator", model="deterministic", latency_ms=elapsed_p, meta=meta_p)
+                        return 200, {"operator_message": op_msg, "reply": cmsg, "meta": meta_p, "ok": True}
+
+                    inv_payload = {
+                        "target_url": explicit_url or (extract_allowed_urls(message)[0] if extract_allowed_urls(message) else ""),
+                        "prompt": message,
+                        "mode": mode,
+                        "context_refs": ctx_refs,
+                    }
+                    st_i, res_i = app.automations.investigate(inv_payload)
+                    if st_i != 200 or not isinstance(res_i.get("case"), dict):
+                        return st_i, res_i
+                    case_obj = res_i["case"]
+                    ch = case_obj.get("challenge") or {}
+                    meta_i = {
+                        "mode": mode,
+                        "slash_command": slash_cmd,
+                        "context_refs": ctx_refs,
+                        "challenge": ch,
+                        "council": case_obj.get("council") or {},
+                        "tool_trace": case_obj.get("tool_trace") or [],
+                        "budget": case_obj.get("budget") or {},
+                        "case_id": case_obj["id"],
+                        "no_reply_reason": str(ch.get("no_reply_reason") or ""),
+                        "draft_text": case_obj.get("draft_text") or "",
+                        "preflight": case_obj.get("preflight") or {},
+                        "approval_digest": case_obj.get("approval_digest") or "",
+                    }
+                    verdict = case_obj.get("verdict") or "REPLY_WITH_RECEIPTS"
+                    if verdict == "NO_REPLY_STAY_SILENT":
+                        content_txt = (
+                            f"Dossier {case_obj['id']} verdict: NO_REPLY_STAY_SILENT "
+                            f"({ch.get('no_reply_reason') or 'silence preferred'}). "
+                            f"Hidden premise: {ch.get('hidden_premise', '')}"
+                        ).strip()
+                    else:
+                        content_txt = (
+                            f"Dossier {case_obj['id']} verdict: {verdict}.\n"
+                            f"{case_obj.get('draft_text') or ch.get('authentic_addition') or ''}"
+                        ).strip()
+                    elapsed_i = int((time.monotonic() - t0_s) * 1000)
+                    cmsg = app.db.add_chat_message("cavalier", content_txt, backend="investigator", model=cart, latency_ms=elapsed_i, meta=meta_i)
+                    return 200, {"operator_message": op_msg, "reply": cmsg, "meta": meta_i, "case": case_obj, "ok": True}
+
+                if mode in ("challenge", "investigate", "council") or slash_cmd == "/pulse":
+                    if body.get("async"):
+                        job_id = f"CHAT-{secrets.token_hex(6).upper()}"
+                        with app.chat_jobs_lock:
+                            app.chat_jobs[job_id] = {"status": "running", "reply": None, "error": "", "degraded_fallback": False, "fallback_notice": ""}
+
+                        def _run_struct_bg() -> None:
+                            try:
+                                st_s, res_s = _run_structured_chat()
+                                with app.chat_jobs_lock:
+                                    app.chat_jobs[job_id] = {
+                                        "status": "done" if st_s == 200 else "error",
+                                        "reply": res_s.get("reply"),
+                                        "meta": res_s.get("meta"),
+                                        "error": "" if st_s == 200 else str(res_s.get("error") or "chat_error"),
+                                        "degraded_fallback": False,
+                                        "fallback_notice": "",
+                                    }
+                            except Exception as exc:
+                                with app.chat_jobs_lock:
+                                    app.chat_jobs[job_id] = {"status": "error", "reply": None, "error": str(exc)}
+
+                        threading.Thread(target=_run_struct_bg, name=f"chat-{job_id}", daemon=True).start()
+                        self._send_json(HTTPStatus.OK, {"ok": True, "pending": True, "job_id": job_id, "operator_message": op_msg})
+                        return
+                    st_s, res_s = _run_structured_chat()
+                    self._send_json(st_s, res_s)
+                    return
+
                 if body.get("async"):
                     job_id = f"CHAT-{secrets.token_hex(6).upper()}"
                     with app.chat_jobs_lock:
@@ -2177,6 +2345,19 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         try:
                             rep = call_cavalier_chat(message, history, active_cartridge=cart)
                             if rep.get("ok"):
+                                direct_meta = {
+                                    "mode": mode,
+                                    "slash_command": slash_cmd,
+                                    "context_refs": ctx_refs,
+                                    "challenge": None,
+                                    "council": None,
+                                    "tool_trace": [],
+                                    "budget": {"probes_used": 0, "max_probes": 8, "elapsed_ms": int(rep.get("latency_ms") or 0), "approx_tokens": max(1, len(rep.get("content") or "") // 4)},
+                                    "case_id": "",
+                                    "no_reply_reason": "",
+                                    "draft_text": "",
+                                    "preflight": None,
+                                }
                                 cmsg = app.db.add_chat_message(
                                     "cavalier",
                                     rep["content"],
@@ -2184,11 +2365,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                                     model=rep["model"],
                                     latency_ms=rep["latency_ms"],
                                     thinking=rep.get("thinking"),
+                                    meta=direct_meta,
                                 )
                                 with app.chat_jobs_lock:
                                     app.chat_jobs[job_id] = {
                                         "status": "done",
                                         "reply": cmsg,
+                                        "meta": direct_meta,
                                         "error": "",
                                         "degraded_fallback": bool(rep.get("degraded_fallback")),
                                         "fallback_notice": str(rep.get("fallback_notice") or ""),
@@ -2201,6 +2384,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                                     backend="error",
                                     model="",
                                     latency_ms=rep.get("latency_ms"),
+                                    meta=op_meta,
                                 )
                                 with app.chat_jobs_lock:
                                     app.chat_jobs[job_id] = {
@@ -2222,6 +2406,19 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     return
                 reply = call_cavalier_chat(message, history, active_cartridge=cart)
                 if reply["ok"]:
+                    direct_meta = {
+                        "mode": mode,
+                        "slash_command": slash_cmd,
+                        "context_refs": ctx_refs,
+                        "challenge": None,
+                        "council": None,
+                        "tool_trace": [],
+                        "budget": {"probes_used": 0, "max_probes": 8, "elapsed_ms": int(reply.get("latency_ms") or 0), "approx_tokens": max(1, len(reply.get("content") or "") // 4)},
+                        "case_id": "",
+                        "no_reply_reason": "",
+                        "draft_text": "",
+                        "preflight": None,
+                    }
                     cav_msg = app.db.add_chat_message(
                         "cavalier",
                         reply["content"],
@@ -2229,12 +2426,14 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         model=reply["model"],
                         latency_ms=reply["latency_ms"],
                         thinking=reply.get("thinking"),
+                        meta=direct_meta,
                     )
                     self._send_json(
                         HTTPStatus.OK,
                         {
                             "operator_message": op_msg,
                             "reply": cav_msg,
+                            "meta": direct_meta,
                             "ok": True,
                             "degraded_fallback": bool(reply.get("degraded_fallback")),
                             "fallback_notice": str(reply.get("fallback_notice") or ""),
@@ -2248,10 +2447,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         backend=reply["backend"],
                         model=reply["model"],
                         latency_ms=reply["latency_ms"],
+                        meta=op_meta,
                     )
                     self._send_json(
                         HTTPStatus.OK,
-                        {"operator_message": op_msg, "reply": sys_msg, "ok": False, "error": reply["error"]},
+                        {"operator_message": op_msg, "reply": sys_msg, "meta": op_meta, "ok": False, "error": reply["error"]},
                     )
                 return
 
@@ -3049,6 +3249,81 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json(st_a, data_a)
                     return
 
+            if path == "/api/automations/runbooks":
+                if self._halt_blocked("AUTOMATION_HALTED", "runbooks", "HALT is active. Release HALT before editing runbooks."):
+                    return
+                st_r, res_r = app.automations.upsert_runbook(body)
+                self._send_json(st_r, res_r)
+                return
+
+            if path == "/api/automations/pulse":
+                if self._halt_blocked("AUTOMATION_HALTED", "pulse", "HALT is active. Release HALT before running automation pulses."):
+                    return
+                st_p, res_p = app.automations.run_pulse(
+                    runbook_id=(str(body.get("runbook_id") or "").strip() or None),
+                    dry_run=bool(body.get("dry_run", True)),
+                    max_items=arg_int(body.get("max_items"), 5, 1, 20, "max_items"),
+                )
+                self._send_json(st_p, res_p)
+                return
+
+            if path == "/api/automations/investigate":
+                if self._halt_blocked("AUTOMATION_HALTED", "investigate", "HALT is active. Release HALT before running investigations."):
+                    return
+                st_i, res_i = app.automations.investigate(body)
+                self._send_json(st_i, res_i)
+                return
+
+            if path.startswith("/api/automations/cases/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] in ("reverify", "stage", "approve"):
+                    case_id = parts[3]
+                    action = parts[4]
+                    if self._halt_blocked("AUTOMATION_HALTED", case_id, "HALT is active. Release HALT before modifying dossiers."):
+                        return
+                    if action == "reverify":
+                        st_c, res_c = app.automations.reverify_case(case_id)
+                    elif action == "stage":
+                        draft_arg = body["draft_text"] if "draft_text" in body else None
+                        st_c, res_c = app.automations.stage_case(case_id, draft_text=draft_arg)
+                    else:
+                        if getattr(self, "_via_bridge", False):
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "operator_pin_required"})
+                            return
+                        final_arg = body["final_text"] if "final_text" in body else None
+                        st_c, res_c = app.automations.approve_case(
+                            case_id,
+                            approval_digest=str(body.get("approval_digest") or ""),
+                            final_text=final_arg,
+                            dispatch_live=bool(body.get("dispatch_live", False)),
+                        )
+                    self._send_json(st_c, res_c)
+                    return
+
+            if path == "/api/automations/rules/distill":
+                if self._halt_blocked("AUTOMATION_HALTED", "distill", "HALT is active. Release HALT before distilling rules."):
+                    return
+                st_d, res_d = app.automations.distill_rule(body)
+                self._send_json(st_d, res_d)
+                return
+
+            if path.startswith("/api/automations/rules/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] in ("replay", "status"):
+                    rule_id = parts[3]
+                    action = parts[4]
+                    if self._halt_blocked("AUTOMATION_HALTED", rule_id, "HALT is active. Release HALT before modifying rules."):
+                        return
+                    if action == "replay":
+                        st_rl, res_rl = app.automations.replay_rule(rule_id)
+                    else:
+                        if getattr(self, "_via_bridge", False):
+                            self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "operator_pin_required"})
+                            return
+                        st_rl, res_rl = app.automations.set_rule_status(rule_id, str(body.get("status") or ""))
+                    self._send_json(st_rl, res_rl)
+                    return
+
             if path.startswith("/api/nod/"):
                 nod_path = safe_nod_path(path)
                 if nod_path is None:
@@ -3096,6 +3371,8 @@ def main() -> int:
     shaker_worker = ShakerWorker(app.db) if not disable_workers else None
     if shaker_worker is not None:
         shaker_worker.start()
+    auto_worker = AutomationLoopWorker(app.automations, app.db)
+    auto_worker.start()
     server = ThreadingHTTPServer((host, port), make_handler(app))
     server.daemon_threads = True
 
@@ -3110,6 +3387,7 @@ def main() -> int:
     try:
         server.serve_forever()
     finally:
+        auto_worker.stop()
         if shaker_worker is not None:
             shaker_worker.stop()
         server.server_close()

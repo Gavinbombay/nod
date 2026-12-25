@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=61";
+import { getPersona } from "/js/persona-store.js?v=62";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -229,7 +229,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=61");
+      mod = await import("/spatial-holo.js?v=62");
     } catch (_) {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -610,7 +610,7 @@ export function createHoloDeck(ctx) {
       <article class="hcw-preview" aria-label="Quick preview of the latest Studio draft">
         <header class="hcw-pv-head"><img src="/cavalier-hero.jpg" alt="" width="26" height="26"><span class="hcw-pv-name">${esc(getPersona().display_name || "Operator")}</span><span class="hcw-pv-handle mono">${esc(getPersona().handle || "@operator")}</span></header>
         <div class="hcw-pv-text">${body ? esc(body) : '<span class="muted">Empty draft</span>'}</div>
-        ${media ? `<img class="hcw-pv-media" src="${esc(media)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true" data-lightbox="holo-preview" data-lightbox-name="Attached media">` : ""}
+        ${media ? `<img class="hcw-pv-media" src="${esc(media)}" alt="" loading="lazy" decoding="async" data-lightbox="holo-preview" data-lightbox-name="Attached media">` : ""}
         <footer class="hcw-pv-foot mono"><span>${len} chars</span>${age ? `<span>${esc(age)}</span>` : ""}<span class="hcw-gate">Approval required</span></footer>
       </article>
       ${stats}

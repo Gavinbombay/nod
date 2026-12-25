@@ -462,6 +462,71 @@ class CavalierDB:
                         notes TEXT NOT NULL DEFAULT '',
                         updated_at TEXT NOT NULL
                     );
+
+                    CREATE TABLE IF NOT EXISTS automation_runbooks (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        surface TEXT NOT NULL DEFAULT 'github',
+                        enabled INTEGER NOT NULL DEFAULT 1,
+                        cadence_mins INTEGER NOT NULL DEFAULT 60,
+                        config_json TEXT NOT NULL DEFAULT '{}',
+                        last_pulse_at TEXT NOT NULL DEFAULT '',
+                        last_outcome TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS automation_pulses (
+                        id TEXT PRIMARY KEY,
+                        runbook_id TEXT NOT NULL,
+                        dedupe_key TEXT UNIQUE NOT NULL,
+                        outcome TEXT NOT NULL,
+                        reason TEXT NOT NULL DEFAULT '',
+                        source_url TEXT NOT NULL DEFAULT '',
+                        case_id TEXT NOT NULL DEFAULT '',
+                        meta_json TEXT NOT NULL DEFAULT '{}',
+                        created_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_auto_pulses_runbook_ts
+                        ON automation_pulses(runbook_id, created_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS investigation_cases (
+                        id TEXT PRIMARY KEY,
+                        target_kind TEXT NOT NULL,
+                        target_url TEXT NOT NULL DEFAULT '',
+                        repo TEXT NOT NULL DEFAULT '',
+                        number INTEGER,
+                        source_updated_at TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'OPEN',
+                        verdict TEXT NOT NULL DEFAULT '',
+                        challenge_json TEXT NOT NULL DEFAULT '{}',
+                        council_json TEXT NOT NULL DEFAULT '{}',
+                        tool_trace_json TEXT NOT NULL DEFAULT '[]',
+                        draft_text TEXT NOT NULL DEFAULT '',
+                        preflight_json TEXT NOT NULL DEFAULT '{}',
+                        approval_digest TEXT NOT NULL DEFAULT '',
+                        evidence_diff_json TEXT NOT NULL DEFAULT '{}',
+                        budget_json TEXT NOT NULL DEFAULT '{}',
+                        runbook_id TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_inv_cases_status_ts
+                        ON investigation_cases(status, updated_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS learned_rules (
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        scope TEXT NOT NULL DEFAULT 'all',
+                        trigger_pattern TEXT NOT NULL DEFAULT '',
+                        action_bias TEXT NOT NULL DEFAULT 'NO_REPLY_STAY_SILENT',
+                        rule_text TEXT NOT NULL DEFAULT '',
+                        source_case_id TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'PROPOSED',
+                        replay_report_json TEXT NOT NULL DEFAULT '{}',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
                     """
                 )
                 from ..core.metrics import SCHEMA_SQL as _METRICS_SCHEMA_SQL
@@ -474,7 +539,70 @@ class CavalierDB:
                 ):
                     if cname not in soc_cols:
                         conn.execute(f"ALTER TABLE social_items ADD COLUMN {cname} {cdef}")
+                chat_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()}
+                if "meta_json" not in chat_cols:
+                    conn.execute("ALTER TABLE chat_messages ADD COLUMN meta_json TEXT NOT NULL DEFAULT ''")
                 now = utc_now()
+                seed_runbooks = (
+                    (
+                        "gh-first-responder",
+                        "GitHub First Responder",
+                        "github",
+                        1,
+                        30,
+                        json.dumps({
+                            "description": "Scan open GitHub issues/PRs lacking a maintainer reply and stage evidence-backed dossiers.",
+                            "filter": "unanswered_open",
+                            "default_mode": "investigate",
+                        }),
+                    ),
+                    (
+                        "gh-upstream-maintainer-watch",
+                        "Upstream Maintainer Watch",
+                        "github",
+                        1,
+                        60,
+                        json.dumps({
+                            "description": "Monitor upstream maintainer responses and recent commits before replying.",
+                            "filter": "upstream_watch",
+                            "default_mode": "challenge",
+                        }),
+                    ),
+                    (
+                        "gh-release-and-hygiene-radar",
+                        "Release & Hygiene Radar",
+                        "github",
+                        1,
+                        120,
+                        json.dumps({
+                            "description": "Watch repository hygiene, release readiness, and stale PRs quietly.",
+                            "filter": "release_hygiene",
+                            "default_mode": "investigate",
+                        }),
+                    ),
+                    (
+                        "x-unanswered-receipt-match",
+                        "X Unanswered Receipt Match",
+                        "x",
+                        1,
+                        45,
+                        json.dumps({
+                            "description": "Match unanswered local X scout/inbox threads against verified receipts; stay silent when low-signal.",
+                            "filter": "x_receipt_match",
+                            "default_mode": "challenge",
+                        }),
+                    ),
+                )
+                for rb_id, rb_name, rb_surf, rb_en, rb_cad, rb_cfg in seed_runbooks:
+                    conn.execute(
+                        """
+                        INSERT OR IGNORE INTO automation_runbooks (
+                            id, name, surface, enabled, cadence_mins, config_json,
+                            last_pulse_at, last_outcome, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?)
+                        """,
+                        (rb_id, rb_name, rb_surf, rb_en, rb_cad, rb_cfg, now, now),
+                    )
                 defaults = {
                     "halted": "0",
                     "halt_reason": "",
@@ -961,15 +1089,17 @@ class CavalierDB:
         model: str = "",
         latency_ms: int | None = None,
         thinking: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         now = utc_now()
         thinking_s = json.dumps(thinking) if thinking else ""
+        meta_s = json.dumps(meta) if meta else ""
         with self._lock:
             conn = self._connect()
             try:
                 cur = conn.execute(
-                    "INSERT INTO chat_messages (role, content, backend, model, latency_ms, created_at, thinking_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (role, content, backend, model, latency_ms, now, thinking_s),
+                    "INSERT INTO chat_messages (role, content, backend, model, latency_ms, created_at, thinking_json, meta_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (role, content, backend, model, latency_ms, now, thinking_s, meta_s),
                 )
                 conn.commit()
                 return {
@@ -981,6 +1111,7 @@ class CavalierDB:
                     "latency_ms": latency_ms,
                     "created_at": now,
                     "thinking": thinking or None,
+                    "meta": meta or None,
                 }
             finally:
                 conn.close()
@@ -990,17 +1121,22 @@ class CavalierDB:
             conn = self._connect()
             try:
                 rows = conn.execute(
-                    "SELECT id, role, content, backend, model, latency_ms, created_at, thinking_json FROM chat_messages ORDER BY id DESC LIMIT ?",
+                    "SELECT id, role, content, backend, model, latency_ms, created_at, thinking_json, meta_json FROM chat_messages ORDER BY id DESC LIMIT ?",
                     (limit,),
                 ).fetchall()
                 out = []
                 for r in reversed(rows):
                     d = dict(r)
                     raw_th = d.pop("thinking_json", "") or ""
+                    raw_meta = d.pop("meta_json", "") or ""
                     try:
                         d["thinking"] = json.loads(raw_th) if raw_th else None
                     except Exception:
                         d["thinking"] = None
+                    try:
+                        d["meta"] = json.loads(raw_meta) if raw_meta else None
+                    except Exception:
+                        d["meta"] = None
                     out.append(d)
                 return out
             finally:
@@ -1988,5 +2124,463 @@ class CavalierDB:
                     (project_id,),
                 ).fetchone()
                 return dict(row)
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Automations, Living Dossiers & Learned Rules (v1.1)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _parse_json_field(raw: Any, default: Any) -> Any:
+        if not raw:
+            return default
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, type(default)) else default
+        except Exception:
+            return default
+
+    def _row_to_runbook(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "name": str(row["name"]),
+            "surface": str(row["surface"]),
+            "enabled": bool(row["enabled"]),
+            "cadence_mins": int(row["cadence_mins"] or 60),
+            "config": self._parse_json_field(row["config_json"], {}),
+            "last_pulse_at": str(row["last_pulse_at"] or ""),
+            "last_outcome": str(row["last_outcome"] or ""),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def list_runbooks(self) -> list[dict[str, Any]]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute("SELECT * FROM automation_runbooks ORDER BY id ASC").fetchall()
+                return [self._row_to_runbook(r) for r in rows]
+            finally:
+                conn.close()
+
+    def get_runbook(self, runbook_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM automation_runbooks WHERE id = ?", (runbook_id,)).fetchone()
+                return self._row_to_runbook(row) if row else None
+            finally:
+                conn.close()
+
+    def upsert_runbook(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        rb_id = re.sub(r"[^a-zA-Z0-9._-]", "-", str(data.get("id") or "").strip()).strip("-")[:64]
+        if not rb_id:
+            rb_id = f"rb-{secrets.token_hex(4)}"
+        name = strip_dashes(str(data.get("name") or rb_id).strip())[:120]
+        surface = str(data.get("surface") or "github").strip().lower()
+        if surface not in ("github", "x", "all"):
+            surface = "github"
+        enabled = 1 if bool(data.get("enabled", True)) else 0
+        try:
+            cadence = max(5, min(1440, int(data.get("cadence_mins") or 60)))
+        except (TypeError, ValueError):
+            cadence = 60
+        cfg = data.get("config") if isinstance(data.get("config"), dict) else {}
+        with self._lock:
+            conn = self._connect()
+            try:
+                existing = conn.execute("SELECT * FROM automation_runbooks WHERE id = ?", (rb_id,)).fetchone()
+                if existing is None:
+                    conn.execute(
+                        """
+                        INSERT INTO automation_runbooks (
+                            id, name, surface, enabled, cadence_mins, config_json,
+                            last_pulse_at, last_outcome, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?)
+                        """,
+                        (rb_id, name, surface, enabled, cadence, json.dumps(cfg), now, now),
+                    )
+                else:
+                    merged_cfg = self._parse_json_field(existing["config_json"], {})
+                    merged_cfg.update(cfg)
+                    conn.execute(
+                        """
+                        UPDATE automation_runbooks
+                        SET name = ?, surface = ?, enabled = ?, cadence_mins = ?, config_json = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            name if "name" in data else existing["name"],
+                            surface if "surface" in data else existing["surface"],
+                            enabled if "enabled" in data else existing["enabled"],
+                            cadence if "cadence_mins" in data else existing["cadence_mins"],
+                            json.dumps(merged_cfg),
+                            now,
+                            rb_id,
+                        ),
+                    )
+                conn.commit()
+                row = conn.execute("SELECT * FROM automation_runbooks WHERE id = ?", (rb_id,)).fetchone()
+                return self._row_to_runbook(row)
+            finally:
+                conn.close()
+
+    def touch_runbook_pulse(self, runbook_id: str, outcome: str) -> None:
+        now = utc_now()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "UPDATE automation_runbooks SET last_pulse_at = ?, last_outcome = ?, updated_at = ? WHERE id = ?",
+                    (now, str(outcome or "")[:40], now, runbook_id),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    def _row_to_pulse(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "runbook_id": str(row["runbook_id"]),
+            "dedupe_key": str(row["dedupe_key"]),
+            "outcome": str(row["outcome"]),
+            "reason": str(row["reason"] or ""),
+            "source_url": str(row["source_url"] or ""),
+            "case_id": str(row["case_id"] or ""),
+            "meta": self._parse_json_field(row["meta_json"], {}),
+            "created_at": str(row["created_at"]),
+        }
+
+    def record_pulse(
+        self,
+        runbook_id: str,
+        dedupe_key: str,
+        outcome: str,
+        reason: str = "",
+        source_url: str = "",
+        case_id: str = "",
+        meta: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any], bool]:
+        now = utc_now()
+        pid = f"PLS-{secrets.token_hex(4).upper()}"
+        out_clean = str(outcome or "NO_REPLY").strip().upper()
+        if out_clean not in ("SURFACED", "NO_REPLY", "ERROR"):
+            out_clean = "NO_REPLY"
+        with self._lock:
+            conn = self._connect()
+            try:
+                existing = conn.execute(
+                    "SELECT * FROM automation_pulses WHERE dedupe_key = ?",
+                    (dedupe_key,),
+                ).fetchone()
+                if existing is not None:
+                    return self._row_to_pulse(existing), False
+                conn.execute(
+                    """
+                    INSERT INTO automation_pulses (
+                        id, runbook_id, dedupe_key, outcome, reason, source_url, case_id, meta_json, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        pid,
+                        runbook_id,
+                        dedupe_key,
+                        out_clean,
+                        strip_dashes(str(reason or ""))[:280],
+                        str(source_url or "")[:400],
+                        str(case_id or "")[:64],
+                        json.dumps(meta or {}),
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM automation_pulses WHERE id = ?", (pid,)).fetchone()
+                return self._row_to_pulse(row), True
+            finally:
+                conn.close()
+
+    def list_pulses(self, limit: int = 50, runbook_id: str = "") -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 50)))
+        with self._lock:
+            conn = self._connect()
+            try:
+                if runbook_id:
+                    rows = conn.execute(
+                        "SELECT * FROM automation_pulses WHERE runbook_id = ? ORDER BY created_at DESC LIMIT ?",
+                        (runbook_id, lim),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM automation_pulses ORDER BY created_at DESC LIMIT ?",
+                        (lim,),
+                    ).fetchall()
+                return [self._row_to_pulse(r) for r in rows]
+            finally:
+                conn.close()
+
+    def _row_to_case(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "target_kind": str(row["target_kind"]),
+            "target_url": str(row["target_url"] or ""),
+            "repo": str(row["repo"] or ""),
+            "number": row["number"],
+            "source_updated_at": str(row["source_updated_at"] or ""),
+            "status": str(row["status"]),
+            "verdict": str(row["verdict"] or ""),
+            "challenge": self._parse_json_field(row["challenge_json"], {}),
+            "council": self._parse_json_field(row["council_json"], {}),
+            "tool_trace": self._parse_json_field(row["tool_trace_json"], []),
+            "draft_text": str(row["draft_text"] or ""),
+            "preflight": self._parse_json_field(row["preflight_json"], {}),
+            "approval_digest": str(row["approval_digest"] or ""),
+            "evidence_diff": self._parse_json_field(row["evidence_diff_json"], {}),
+            "budget": self._parse_json_field(row["budget_json"], {}),
+            "runbook_id": str(row["runbook_id"] or ""),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def create_case(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        cid = str(data.get("id") or "").strip() or f"CASE-{secrets.token_hex(4).upper()}"
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO investigation_cases (
+                        id, target_kind, target_url, repo, number, source_updated_at,
+                        status, verdict, challenge_json, council_json, tool_trace_json,
+                        draft_text, preflight_json, approval_digest, evidence_diff_json,
+                        budget_json, runbook_id, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        cid,
+                        str(data.get("target_kind") or "prompt")[:40],
+                        str(data.get("target_url") or "")[:500],
+                        str(data.get("repo") or "")[:120],
+                        data.get("number"),
+                        str(data.get("source_updated_at") or "")[:64],
+                        str(data.get("status") or "OPEN").upper()[:32],
+                        str(data.get("verdict") or "")[:40],
+                        json.dumps(data.get("challenge") or {}),
+                        json.dumps(data.get("council") or {}),
+                        json.dumps(data.get("tool_trace") or []),
+                        strip_dashes(str(data.get("draft_text") or "")),
+                        json.dumps(data.get("preflight") or {}),
+                        str(data.get("approval_digest") or "")[:128],
+                        json.dumps(data.get("evidence_diff") or {}),
+                        json.dumps(data.get("budget") or {}),
+                        str(data.get("runbook_id") or "")[:64],
+                        now,
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM investigation_cases WHERE id = ?", (cid,)).fetchone()
+                return self._row_to_case(row)
+            finally:
+                conn.close()
+
+    def get_case(self, case_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM investigation_cases WHERE id = ?", (case_id,)).fetchone()
+                return self._row_to_case(row) if row else None
+            finally:
+                conn.close()
+
+    def list_cases(self, status: str = "", target_kind: str = "", limit: int = 50) -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 50)))
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status and status.upper() != "ALL":
+            clauses.append("status = ?")
+            params.append(status.upper())
+        if target_kind and target_kind.lower() != "all":
+            clauses.append("target_kind = ?")
+            params.append(target_kind.lower())
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        params.append(lim)
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    f"SELECT * FROM investigation_cases{where} ORDER BY updated_at DESC LIMIT ?",
+                    params,
+                ).fetchall()
+                return [self._row_to_case(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_case(self, case_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        now = utc_now()
+        json_cols = {
+            "challenge": "challenge_json",
+            "council": "council_json",
+            "tool_trace": "tool_trace_json",
+            "preflight": "preflight_json",
+            "evidence_diff": "evidence_diff_json",
+            "budget": "budget_json",
+        }
+        scalar_cols = {"status", "verdict", "draft_text", "approval_digest", "source_updated_at"}
+        sets: list[str] = []
+        vals: list[Any] = []
+        for k, v in patch.items():
+            if k in json_cols:
+                sets.append(f"{json_cols[k]} = ?")
+                vals.append(json.dumps(v))
+            elif k in scalar_cols:
+                sets.append(f"{k} = ?")
+                vals.append(strip_dashes(str(v or "")) if k == "draft_text" else str(v or ""))
+        if not sets:
+            return self.get_case(case_id)
+        sets.append("updated_at = ?")
+        vals.append(now)
+        vals.append(case_id)
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(f"UPDATE investigation_cases SET {', '.join(sets)} WHERE id = ?", vals)
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                row = conn.execute("SELECT * FROM investigation_cases WHERE id = ?", (case_id,)).fetchone()
+                return self._row_to_case(row) if row else None
+            finally:
+                conn.close()
+
+    def _row_to_rule(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": str(row["id"]),
+            "title": str(row["title"]),
+            "scope": str(row["scope"]),
+            "trigger_pattern": str(row["trigger_pattern"] or ""),
+            "action_bias": str(row["action_bias"]),
+            "rule_text": str(row["rule_text"] or ""),
+            "source_case_id": str(row["source_case_id"] or ""),
+            "status": str(row["status"]),
+            "replay_report": self._parse_json_field(row["replay_report_json"], {}),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def create_rule(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        rid = str(data.get("id") or "").strip() or f"RULE-{secrets.token_hex(4).upper()}"
+        title = strip_dashes(str(data.get("title") or "Learned rule").strip())[:160]
+        scope = str(data.get("scope") or "all").strip().lower()
+        if scope not in ("all", "github", "x"):
+            scope = "all"
+        bias = str(data.get("action_bias") or "NO_REPLY_STAY_SILENT").strip().upper()
+        if bias not in ("REPLY_WITH_RECEIPTS", "ASK_CLARIFYING_QUESTION", "NO_REPLY_STAY_SILENT"):
+            bias = "NO_REPLY_STAY_SILENT"
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO learned_rules (
+                        id, title, scope, trigger_pattern, action_bias, rule_text,
+                        source_case_id, status, replay_report_json, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PROPOSED', '{}', ?, ?)
+                    """,
+                    (
+                        rid,
+                        title,
+                        scope,
+                        strip_dashes(str(data.get("trigger_pattern") or "").strip())[:240],
+                        bias,
+                        strip_dashes(str(data.get("rule_text") or "").strip())[:1000],
+                        str(data.get("source_case_id") or "").strip()[:64],
+                        now,
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM learned_rules WHERE id = ?", (rid,)).fetchone()
+                return self._row_to_rule(row)
+            finally:
+                conn.close()
+
+    def get_rule(self, rule_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM learned_rules WHERE id = ?", (rule_id,)).fetchone()
+                return self._row_to_rule(row) if row else None
+            finally:
+                conn.close()
+
+    def list_rules(self, status: str = "", limit: int = 100) -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 100)))
+        with self._lock:
+            conn = self._connect()
+            try:
+                if status and status.upper() != "ALL":
+                    rows = conn.execute(
+                        "SELECT * FROM learned_rules WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
+                        (status.upper(), lim),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM learned_rules ORDER BY updated_at DESC LIMIT ?",
+                        (lim,),
+                    ).fetchall()
+                return [self._row_to_rule(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_rule(self, rule_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        now = utc_now()
+        sets: list[str] = []
+        vals: list[Any] = []
+        if "status" in patch:
+            sets.append("status = ?")
+            vals.append(str(patch["status"]).upper())
+        if "replay_report" in patch:
+            sets.append("replay_report_json = ?")
+            vals.append(json.dumps(patch["replay_report"] or {}))
+        if "title" in patch:
+            sets.append("title = ?")
+            vals.append(strip_dashes(str(patch["title"] or "").strip())[:160])
+        if "rule_text" in patch:
+            sets.append("rule_text = ?")
+            vals.append(strip_dashes(str(patch["rule_text"] or "").strip())[:1000])
+        if not sets:
+            return self.get_rule(rule_id)
+        sets.append("updated_at = ?")
+        vals.append(now)
+        vals.append(rule_id)
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(f"UPDATE learned_rules SET {', '.join(sets)} WHERE id = ?", vals)
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                row = conn.execute("SELECT * FROM learned_rules WHERE id = ?", (rule_id,)).fetchone()
+                return self._row_to_rule(row) if row else None
+            finally:
+                conn.close()
+
+    def automations_kpis(self) -> dict[str, int]:
+        with self._lock:
+            conn = self._connect()
+            try:
+                active_rb = int(conn.execute("SELECT COUNT(*) FROM automation_runbooks WHERE enabled = 1").fetchone()[0])
+                open_cases = int(conn.execute("SELECT COUNT(*) FROM investigation_cases WHERE status = 'OPEN'").fetchone()[0])
+                staged_cases = int(conn.execute("SELECT COUNT(*) FROM investigation_cases WHERE status IN ('STAGED', 'APPROVED_STAGED')").fetchone()[0])
+                quiet_no_reply = int(conn.execute("SELECT COUNT(*) FROM automation_pulses WHERE outcome = 'NO_REPLY'").fetchone()[0])
+                return {
+                    "active_runbooks": active_rb,
+                    "open_dossiers": open_cases,
+                    "staged_auto_replies": staged_cases,
+                    "quiet_no_reply_filtered": quiet_no_reply,
+                }
             finally:
                 conn.close()

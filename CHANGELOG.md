@@ -4,6 +4,19 @@ All notable changes to this fork are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Mission Control v62
+
+### Added
+- **Agent Capabilities Row (`cavalier/ui/`)**: mode bar, slash commands, `@` context chips, Paste-a-URL ingest, premise challenge cards, tool provenance timeline, docked living dossier (`CASE-<id>`), and bounded probe budget gauge.
+- **GitHub Automations & Living Dossiers**: quiet `NO_REPLY` heartbeat sweeps over standing runbooks, duplicate suppression, untrusted external content isolation, byte-bound SHA-256 approval digests, and deterministic replay promotion gate for learned rules.
+- **8th compact MCP facade (`cavalier_automations`)**: read-only Trust allowlist scoped strictly to `list_runbooks`, `list_cases`, `get_case`, and `list_rules` (mutating/staging/active actions fail closed and require Trust + operator approval).
+- **2 new public reusable skills (`skills/`, now 10 total)**:
+  - `skills/task-challenge-and-dossier/SKILL.md`: premise challenge, counterexample check, `NO_REPLY` option, bounded 3-pass investigation room, living `CASE-<id>` dossier, temporal diff re-verification, and SHA-256 approval digest binding.
+  - `skills/github-heartbeat-stewardship/SKILL.md`: quiet `NO_REPLY` heartbeats, standing runbooks, duplicate detection, untrusted external content isolation, closed learning loop with deterministic replay gate, and fail-closed human approval + HALT.
+
+### Changed
+- Updated `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, and `docs/CAPTURES.md` for Mission Control v62 (verification counts and audit SHA stamp pending verifier and security auditor closeout).
+
 ## [1.0.0] - 2026-12-24
 
 Maintained by Gavinbombay (`https://github.com/Gavinbombay/Cavalier`), custom fork of `n8n-io/nod` (`v0.10.13`, base `47407008`).

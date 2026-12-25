@@ -226,13 +226,14 @@ class TestSequentialReplyChainPublisher(unittest.TestCase):
 
 
 class TestBridgeParityMcp(unittest.TestCase):
-    def test_compact_7_tools_and_legacy_52_plus_tools(self) -> None:
-        self.assertEqual(len(bridge_server.COMPACT_TOOLS), 7)
+    def test_compact_8_tools_and_legacy_52_plus_tools(self) -> None:
+        self.assertEqual(len(bridge_server.COMPACT_TOOLS), 8)
         self.assertGreaterEqual(len(bridge_server.MCP_TOOLS), 45)
         names = {t["name"] for t in bridge_server.COMPACT_TOOLS}
         self.assertEqual(names, {
             "cavalier_hud", "cavalier_social", "cavalier_code",
-            "cavalier_fleet", "cavalier_arena", "cavalier_hunts", "cavalier_focus",
+            "cavalier_fleet", "cavalier_arena", "cavalier_hunts",
+            "cavalier_focus", "cavalier_automations",
         })
         soc = next(t for t in bridge_server.COMPACT_TOOLS if t["name"] == "cavalier_social")
         enum = set(soc["inputSchema"]["properties"]["action"]["enum"])

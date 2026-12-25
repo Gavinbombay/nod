@@ -148,6 +148,73 @@ test('trust fast-path fails closed unless service, loopback endpoint, tool, and 
   assert.equal(isReadOnlyLoopbackMcpTool('cavalier_social', { action: 'drafts' }), true);
   assert.equal(isReadOnlyLoopbackMcpTool('cavalier_social', { action: 'publish' }), false);
   assert.equal(isReadOnlyLoopbackMcpTool('memory_delete', {}), false);
+
+  for (const readAction of ['list_runbooks', 'list_cases', 'get_case', 'list_rules']) {
+    assert.equal(
+      isReadOnlyLoopbackMcpTool('cavalier_automations', { action: readAction }),
+      true,
+      `expected cavalier_automations.${readAction} to be allowlisted`,
+    );
+    assert.equal(
+      await isAllowlistedReadOnlyMcpCall({
+        action: 'CONNECTED_MCP_CALL',
+        args: {
+          connectionId: VALID_CONN_ID,
+          pathId: 'mcp-1',
+          tool: 'cavalier_automations',
+          input: { action: readAction },
+        },
+        trustedServices: trusted,
+        resolveService: async () => ({
+          service: 'cavalier',
+          endpoint: 'http://127.0.0.1:5843/mcp',
+        }),
+      }),
+      true,
+      `expected trusted loopback cavalier_automations.${readAction} to pass`,
+    );
+  }
+
+  for (const deniedInput of [
+    { action: 'investigate' },
+    { action: 'pulse_runbook' },
+    { action: 'stage_case_reply' },
+    { action: 'distill_rule' },
+    { action: 'replay_rule' },
+    { action: 'list_and_delete' },
+    { action: 'get_secret' },
+    { action: 'status' },
+    { action: 'unknown_action' },
+    { action: '' },
+    { action: '   ' },
+    { action: 123 },
+    { action: null },
+    {},
+  ]) {
+    assert.equal(
+      isReadOnlyLoopbackMcpTool('cavalier_automations', deniedInput),
+      false,
+      `expected cavalier_automations with ${JSON.stringify(deniedInput)} to fail closed`,
+    );
+    assert.equal(
+      await isAllowlistedReadOnlyMcpCall({
+        action: 'CONNECTED_MCP_CALL',
+        args: {
+          connectionId: VALID_CONN_ID,
+          pathId: 'mcp-1',
+          tool: 'cavalier_automations',
+          input: deniedInput,
+        },
+        trustedServices: trusted,
+        resolveService: async () => ({
+          service: 'cavalier',
+          endpoint: 'http://127.0.0.1:5843/mcp',
+        }),
+      }),
+      false,
+      `expected cavalier_automations full check with ${JSON.stringify(deniedInput)} to fail closed`,
+    );
+  }
   assert.equal(
     await isAllowlistedReadOnlyMcpCall({
       action: 'CONNECTED_MCP_CALL',

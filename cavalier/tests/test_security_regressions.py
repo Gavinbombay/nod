@@ -287,7 +287,7 @@ class TestSec05_06_08FullBridgeHardening(unittest.TestCase):
                     h = json.loads(c.getresponse().read())
                     c.close()
                     self.assertEqual(h["mcp_mode"], "compact")
-                    self.assertEqual(h["exposed_tool_count"], 7)
+                    self.assertEqual(h["exposed_tool_count"], 8)
                     self.assertTrue(h["token_split"])
                 finally:
                     srv.shutdown()

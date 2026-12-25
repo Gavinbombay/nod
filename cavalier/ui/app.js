@@ -1,25 +1,25 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=61";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=62";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=61";
-import { createDebrief } from "/js/debrief.js?v=61";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=61";
-import { createDiffCompare } from "/js/diff-compare.js?v=61";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=61";
-import { createMobileGlass } from "/js/mobile-glass.js?v=61";
-import { createApprovalRail } from "/js/approval-rail.js?v=61";
-import { createCommandPalette } from "/js/command-palette.js?v=61";
-import { createTimeline } from "/js/timeline.js?v=61";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=61";
-import { createDeckOverview } from "/js/deck-overview.js?v=61";
-import { createFleetView } from "/js/fleet-view.js?v=61";
-import { createSocialTriage } from "/js/social-triage.js?v=61";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=61";
-import { createChatView } from "/js/chat-view.js?v=61";
-import { createMemoryView } from "/js/memory-view.js?v=61";
-import { createHoloDeck } from "/js/holo-deck.js?v=61";
-import { createHudDirector } from "/js/hud-director.js?v=61";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=61";
-import { createSocialHub } from "/js/social-hub.js?v=61";
+import { createAppsDeck } from "/js/apps-deck.js?v=62";
+import { createDebrief } from "/js/debrief.js?v=62";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=62";
+import { createDiffCompare } from "/js/diff-compare.js?v=62";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=62";
+import { createMobileGlass } from "/js/mobile-glass.js?v=62";
+import { createApprovalRail } from "/js/approval-rail.js?v=62";
+import { createCommandPalette } from "/js/command-palette.js?v=62";
+import { createTimeline } from "/js/timeline.js?v=62";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=62";
+import { createDeckOverview } from "/js/deck-overview.js?v=62";
+import { createFleetView } from "/js/fleet-view.js?v=62";
+import { createSocialTriage } from "/js/social-triage.js?v=62";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=62";
+import { createChatView } from "/js/chat-view.js?v=62";
+import { createMemoryView } from "/js/memory-view.js?v=62";
+import { createHoloDeck } from "/js/holo-deck.js?v=62";
+import { createHudDirector } from "/js/hud-director.js?v=62";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=62";
+import { createSocialHub } from "/js/social-hub.js?v=62";
 (() => {
   "use strict";
 
@@ -241,6 +241,17 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
     if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
     return `${Math.floor(secs / 86400)}d ago`;
   }
+
+
+  /* v62: CSP-safe broken media guard (script-src 'self' blocks inline onerror). */
+  document.addEventListener("error", (ev) => {
+    const t = ev.target;
+    if (!(t instanceof HTMLImageElement)) return;
+    if (!t.classList.contains("studio-media-preview") && !t.classList.contains("hcw-pv-media")) return;
+    const wrap = t.closest(".studio-media-wrap");
+    if (wrap) wrap.hidden = true;
+    else t.hidden = true;
+  }, true);
 
   async function api(path, opts = {}) {
     const fetchOpts = {
@@ -790,7 +801,7 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=61");
+      mod = await import("/spatial-stage.js?v=62");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -840,7 +851,7 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=61");
+      mod = await import("/spatial-core.js?v=62");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1031,6 +1042,7 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
     dispatch: "Runs & Dispatch",
     memory: "Memory Inspector",
     system: "Compute Fleet",
+    automations: "Automations & Cases",
   };
 
   function dismissBriefOverlay() {
@@ -2454,7 +2466,7 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
                 </label>
                 <button type="button" class="hw-btn hw-btn-sm" data-node-gen-slide="${esc(it.id)}" title="Generate a 16:9 branded slide from this post">Generate Slide</button>
               </div>
-              ${mUrl ? `<div class="studio-media-wrap"><img src="${esc(mUrl)}" alt="Post ${idx + 1} media preview" class="studio-media-preview${isArticle ? " is-cover-5x2" : ""}" data-node-cover-img="${esc(it.id)}" onerror="this.closest('.studio-media-wrap').hidden=true">${isArticle ? `<span class="soc-chip mono studio-cover-badge" data-node-cover-badge="${esc(it.id)}">Checking 5:2...</span>` : ""}</div>` : ""}
+              ${mUrl ? `<div class="studio-media-wrap"><img src="${esc(mUrl)}" alt="Post ${idx + 1} media preview" class="studio-media-preview${isArticle ? " is-cover-5x2" : ""}" data-node-cover-img="${esc(it.id)}">${isArticle ? `<span class="soc-chip mono studio-cover-badge" data-node-cover-badge="${esc(it.id)}">Checking 5:2...</span>` : ""}</div>` : ""}
               <textarea class="thread-textarea" data-node-text="${esc(it.id)}" rows="${Math.min(10, Math.max(4, Math.ceil(body.length / 85) + 1))}" placeholder="Write Post ${idx + 1}...">${esc(body)}</textarea>
               ${charBudgetHtml(it.id, body.length, `Post ${idx + 1} of ${totalPosts}`, studioCharCap(it))}
               ${pfLeds}
@@ -3432,7 +3444,7 @@ import { createSocialHub } from "/js/social-hub.js?v=61";
           <span class="mono muted" style="font-size:11px">16:9 Image:</span>
           <select id="dock-media-select" class="studio-media-select mono" aria-label="Attached image">${mediaOpts}</select>
         </div>
-        ${mUrl ? `<img src="${esc(mUrl)}" alt="Attached 16:9 preview" class="studio-media-preview dock-media-preview" onerror="this.hidden=true">` : ""}
+        ${mUrl ? `<img src="${esc(mUrl)}" alt="Attached 16:9 preview" class="studio-media-preview dock-media-preview">` : ""}
         <textarea id="dock-editor" class="mfd-textarea dock-editor" placeholder="Write the post here, or use Apply to draft on a Cavalier reply...">${esc(body)}</textarea>
         ${notes.length ? `<div class="wb-notes-line mono">Cavalier: ${esc(notes.join(" · "))}</div>` : ""}
       </div>

@@ -1,5 +1,5 @@
-const CACHE_NAME = "cavalier-mfd-v61";
-const ASSETS = ["/", "/css/tokens.css", "/styles.css", "/css/mission-control.css", "/app.js", "/js/apps-deck.js", "/js/debrief.js", "/js/gallery-preview.js", "/js/diff-compare.js", "/js/sparklines.js", "/js/chat-markdown.js", "/js/approval-rail.js", "/js/command-palette.js", "/js/timeline.js", "/js/thread-rail.js", "/js/deck-overview.js", "/js/fleet-view.js", "/js/social-triage.js", "/js/media-lightbox.js", "/js/chat-view.js", "/js/memory-view.js", "/js/holo-deck.js", "/js/hud-director.js", "/js/hud-kinetics.js", "/js/mobile-glass.js", "/js/persona-store.js", "/js/metrics-panel.js", "/js/social-hub.js", "/js/oss-worker-panel.js", "/manifest.json", "/icon.svg", "/cavalier-hero.jpg"];
+const CACHE_NAME = "cavalier-mfd-v62";
+const ASSETS = ["/", "/css/tokens.css", "/styles.css", "/css/mission-control.css", "/app.js", "/js/apps-deck.js", "/js/debrief.js", "/js/gallery-preview.js", "/js/diff-compare.js", "/js/sparklines.js", "/js/chat-markdown.js", "/js/approval-rail.js", "/js/command-palette.js", "/js/timeline.js", "/js/thread-rail.js", "/js/deck-overview.js", "/js/fleet-view.js", "/js/social-triage.js", "/js/media-lightbox.js", "/js/chat-view.js", "/js/memory-view.js", "/js/holo-deck.js", "/js/hud-director.js", "/js/hud-kinetics.js", "/js/mobile-glass.js", "/js/persona-store.js", "/js/metrics-panel.js", "/js/chat-capabilities.js", "/js/automations-view.js", "/js/social-hub.js", "/js/oss-worker-panel.js", "/manifest.json", "/icon.svg", "/cavalier-hero.jpg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   // SECURITY: never touch API calls, the live socket, other origins or non-GET requests.
   if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
   if (url.pathname === "/ws" || url.pathname.startsWith("/ws/")) return;
-  // Network-first: always try fresh HTML/CSS/JS, refresh the v61 cache, fall back offline.
+  // Network-first: always try fresh HTML/CSS/JS, refresh the v62 cache, fall back offline.
   event.respondWith(
     fetch(event.request)
       .then((response) => {

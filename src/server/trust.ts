@@ -55,6 +55,10 @@ const READ_ONLY_FACADE_EXACT_ACTIONS = new Set([
   'check',
 ]);
 
+const CAVALIER_FACADE_READ_ACTIONS: Record<string, ReadonlySet<string>> = {
+  cavalier_automations: new Set(['list_runbooks', 'list_cases', 'get_case', 'list_rules']),
+};
+
 const FACADE_TOOL_PATTERN = /^(?:streamline|cavalier)_[a-z0-9_]+$/;
 const READ_ONLY_FACADE_PREFIX_PATTERN = /^(?:list|get|read|search)_[a-z0-9_]+$/;
 
@@ -97,6 +101,9 @@ export function isReadOnlyLoopbackMcpTool(tool: string, input: Record<string, un
   if (typeof input.action !== 'string') return false;
   const subAction = input.action.trim().toLowerCase();
   if (!subAction) return false;
+  if (Object.hasOwn(CAVALIER_FACADE_READ_ACTIONS, name)) {
+    return CAVALIER_FACADE_READ_ACTIONS[name]!.has(subAction);
+  }
   return (
     READ_ONLY_FACADE_EXACT_ACTIONS.has(subAction) || READ_ONLY_FACADE_PREFIX_PATTERN.test(subAction)
   );
