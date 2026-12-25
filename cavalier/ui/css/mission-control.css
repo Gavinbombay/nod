@@ -1471,3 +1471,48 @@ html[data-theme="mission"] .studio-media-select {
   #btn-dock-dossier { padding: 0 8px; }
 }
 .studio-media-wrap[hidden] { display: none; }
+
+/* ==========================================================================
+ * v62b EYE-CHECK POLISH: unclipped Automations tabs, clean 390px chat header
+ * ========================================================================== */
+#page-automations .mc-auto-shell > * { flex-shrink: 0; }
+#page-automations .mc-auto-tabs { min-height: 38px; align-items: stretch; }
+#page-automations .mc-auto-tab { height: auto; min-height: 32px; }
+
+html[data-theme="mission"] #page-chat .chat-log { padding-bottom: 20px !important; }
+html[data-theme="mission"] .mc-cap-row { border-top: 1px solid #1F252F; margin-top: 4px; padding-top: 8px; }
+
+@media (max-width: 640px) {
+  html[data-theme="mission"] #page-chat .chat-head-bar.hud-head {
+    height: auto;
+    min-height: 44px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 6px;
+    padding: 6px 10px 4px;
+  }
+  html[data-theme="mission"] #page-chat .chat-head-bar .ann-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+    min-width: 0;
+  }
+  html[data-theme="mission"] #page-chat #btn-holo-expand-chat { display: none; }
+  html[data-theme="mission"] #page-chat #btn-dock-dossier { height: 28px; min-height: 0; padding: 0 10px; font-size: 11px; border-radius: 999px; }
+  html[data-theme="mission"] #chat-debrief.debrief-strip:not(.hidden) {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    align-self: flex-start;
+    width: max-content;
+    max-width: calc(100% - 20px);
+    margin: 2px 10px 4px;
+  }
+  html[data-theme="mission"] #chat-debrief.mg-open { width: auto; align-self: stretch; }
+}
+
+@media (max-width: 640px) {
+  #page-automations .mc-auto-tabs { flex-wrap: wrap; overflow-x: visible; }
+  #page-automations .mc-auto-tab { flex: 1 1 auto; text-align: center; }
+}

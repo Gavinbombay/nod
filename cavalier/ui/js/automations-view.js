@@ -509,11 +509,12 @@ async function runAction(btn) {
   const act = btn.getAttribute("data-act");
   const id = btn.getAttribute("data-id") || "";
   if (act === "refresh") { flash(""); loadOverview(); return; }
-  if (act === "view") { st.view = btn.getAttribute("data-view") || "dossiers"; render(); return; }
+  if (act === "view") { st.view = btn.getAttribute("data-view") || "dossiers"; render(); st.root.scrollTop = 0; return; }
   if (act === "kpi") {
     st.view = btn.getAttribute("data-view") || "dossiers";
     st.caseFilter = btn.getAttribute("data-filter") || "";
     render();
+    st.root.scrollTop = 0;
     if (st.view === "dossiers") loadCases();
     return;
   }
@@ -630,7 +631,7 @@ function init() {
   bindRoot();
   render();
   const obs = new MutationObserver(() => {
-    if (page.classList.contains("is-active")) loadOverview();
+    if (page.classList.contains("is-active")) { st.root.scrollTop = 0; loadOverview(); }
   });
   obs.observe(page, { attributes: true, attributeFilter: ["class"] });
   if (page.classList.contains("is-active")) loadOverview();
