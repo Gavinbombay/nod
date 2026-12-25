@@ -14,7 +14,7 @@ Public screenshots stored under `docs/captures/` are captured from the **5-bay M
 
 ## Verification Summary
 
-- Mission Control `v62b` verification status: verified live (`sw.js` `cavalier-mfd-v62b`, `287` passing offline tests: `265` Python + `22` Nod TypeScript, audited runtime `d2c8ddd3` `CLEAN_PASS`).
+- Optical Holo `v63b` verification status: verified live (`sw.js` `cavalier-mfd-v63b`, `287` passing offline tests: `265` Python + `22` Nod TypeScript, audited runtime `d2c8ddd3` `CLEAN_PASS`).
 - Prior verified `v61` baseline: `20/20` console endpoints matched, `7/7` compact `cavalier_*` MCP facade tools (+ `52+` legacy tools with `token_split=true`), `sw.js` `cavalier-mfd-v61` (`cache-control: no-cache`), `46/46` `?v=58` ES module references (`0` skew).
 - Current `v62` surface adds the **8th compact MCP facade** (`cavalier_automations`), **10 public skills**, **Agent Capabilities Row**, and **GitHub Automations & Living Dossiers**.
 - Horizontal overflow: `0px` across all 5 desktop bays (`1440x900`) and all 5 mobile bays (`390x844`).

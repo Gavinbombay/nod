@@ -18,7 +18,7 @@
 
 ## Features
 
-- **5-bay Mission Control v62 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v62` pending verification stamp), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
+- **5-bay Mission Control v62 smoked-glass cockpit (`cavalier/ui/`):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=58` ES modules, `sw.js` (`cavalier-mfd-v63b` pending verification stamp), Command Palette (`Cmd/Ctrl+K`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
 - **Rich social and spatial workflows:** Tinder Swipe Deck for triaging mentions, Visual Thread Rail with reordering, A/B Diff Comparator, Media Lightbox, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile heading indicator, and 3D Spatial Fleet and Memory stages (Three.js MIT, with 2D/3D toggle).
 - **10-check voice, AI-slop, and claims preflight inspector:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before operator approval.
 - **Sequential verified 1-by-1 reply-chain publisher (`/api/x/publish-reply-chain`):** Replaces fragile multi-box thread composers with hop-by-hop verified reply chains, atomic text insertion, media-ready polling (up to 90s), live status URL capture per hop, and stop-without-rewording receipts on rejection.
@@ -130,7 +130,7 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Mission Control v62 cockpit (`cavalier/ui/`) | Ready (v62b `CLEAN_PASS`) | 4 themes, Agent Capabilities Row, GitHub Automations & Living Dossiers, 3D Fleet/Memory stages, mobile thumb dock |
+| 5-bay Mission Control v62 cockpit (`cavalier/ui/`) | Ready (v63b `CLEAN_PASS`) | Default Optical Holo first-stop 3D Stage (Mission Control secondary toggle), Automations dock + Dossiers right wing, Agent Capabilities Row, 3D Fleet/Memory stages, mobile thumb dock |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |

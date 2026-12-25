@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Status | `CLEAN_PASS` (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation; `1` Informational note) |
-| Audited Runtime Commit | `d2c8ddd3c80a8060e40377ab4b8634383bddc084` (`d2c8ddd3`; Cavalier v1.1 / Mission Control v62b) |
+| Audited Runtime Commit | `6e06d8e81e6f2eb5ea9bbd25cdedbc3da8263b82` (`6e06d8e8`; Optical Holo v63 / v63b on top of `d2c8ddd3`) |
 | Fork Delta Base | `47407008` (upstream `n8n-io/nod`) |
 | Full-Parity Runtime Integration | `3dfaf0d860da5ebcac0d492df07b3ea0f36fe16b` (`3dfaf0d8`) |
 | Parity Remediation Commit | `d727db71d13b843f40463a0e76a8616246c370a5` (`d727db71`) |
@@ -82,3 +82,10 @@ These controls live outside repository source and must be enforced by the deploy
 - **Closure Verdict (`d2c8ddd3`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational, `0` Needs Validation).
 - **Validators (`v62-luna-close/`)**: `validate-findings.cjs` -> `PASS: 0 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 2 coverage units valid`.
 - **Offline Test Suite**: `287` passing (`265` Python + `22` Nod TypeScript).
+
+## Optical Holo v63 / v63b UI Delta Audit (`bc363494..6e06d8e8`)
+
+- **Scope**: `cavalier/ui/` (`index.html`, `app.js`, `js/holo-deck.js`, `js/chat-view.js`, `js/automations-view.js`, `styles.css`, `css/mission-control.css`, `sw.js` `cavalier-mfd-v63b`, and `?v=63` module bumps).
+- **Verified Controls**: default Optical Holo Flight Deck hero PIN gate and first-stop 3D Stage (`cavalier_theme_v3`, `cavalier_hud_mode_v3`, safe allowlisted `localStorage` handling), `0` DOM XSS sinks across new Dossiers wing / video preview pill / Automations dock templates, `0` inline `<script>` / `on*=` handlers / `eval`, strict `sw.js` `/api/` and `/ws` bypass intact, and `0` hygiene issues.
+- **Verdict (`6e06d8e8`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational, `0` Needs Validation).
+- **Validators (`v63-luna-ui-delta/`)**: `validate-findings.cjs` -> `PASS: 0 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 2 coverage units valid`.

@@ -15,7 +15,7 @@ and versions adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
   - `skills/github-heartbeat-stewardship/SKILL.md`: quiet `NO_REPLY` heartbeats, standing runbooks, duplicate detection, untrusted external content isolation, closed learning loop with deterministic replay gate, and fail-closed human approval + HALT.
 
 ### Changed
-- Updated `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, `CHANGELOG.md`, `docs/CAPTURES.md`, and `AUDIT.md` for Mission Control v62 / v62b (`287` passing offline tests: `265` Python + `22` Nod TypeScript; runtime `d2c8ddd3` `CLEAN_PASS`).
+- Updated `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, `CHANGELOG.md`, `docs/CAPTURES.md`, and `AUDIT.md` for Optical Holo v63 / v63b (Mission Control toggle) (`287` passing offline tests: `265` Python + `22` Nod TypeScript; runtime `d2c8ddd3` `CLEAN_PASS`).
 
 ## [1.0.0] - 2026-12-24
 
