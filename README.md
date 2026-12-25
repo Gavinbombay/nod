@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="license: Apache-2.0"></a>
-  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 286 passing"></a>
+  <a href="#quickstart"><img src="docs/badges/build.svg" alt="tests: 287 passing"></a>
   <a href="AUDIT.md"><img src="docs/badges/security-audit.svg" alt="security audit: CLEAN_PASS"></a>
 </p>
 

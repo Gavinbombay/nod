@@ -950,6 +950,32 @@ class TestAutomationsHubAndRoutes(unittest.TestCase):
         self.assertNotIn("\u2013", blob)
         self.assertNotIn("confidence", blob.lower())
 
+    def test_probe_exception_does_not_leak_secret_into_tool_trace_or_db(self) -> None:
+        def exploding_probe(**kw):
+            raise RuntimeError("Upstream failed with Authorization token=FAKE_SECRET_123")
+
+        res = run_investigation(
+            target_url="https://github.com/acme/demo/issues/99",
+            prompt="Check secret isolation",
+            probes={"github": exploding_probe},
+        )
+        trace_blob = json.dumps(res["tool_trace"])
+        self.assertIn("probe_failed:RuntimeError", trace_blob)
+        self.assertNotIn("FAKE_SECRET_123", trace_blob)
+        self.assertNotIn("token=", trace_blob)
+
+        # Also verify via AutomationsHub persistence in SQLite investigation_cases.tool_trace_json
+        hub = AutomationsHub(self.app.db, github_probe=exploding_probe)
+        st, inv = hub.investigate({"target_url": "https://github.com/acme/demo/issues/99"})
+        self.assertEqual(st, 200)
+        cid = inv["case"]["id"]
+        persisted = self.app.db.get_case(cid)
+        self.assertIsNotNone(persisted)
+        persisted_blob = json.dumps(persisted["tool_trace"])
+        self.assertIn("probe_failed:RuntimeError", persisted_blob)
+        self.assertNotIn("FAKE_SECRET_123", persisted_blob)
+        self.assertNotIn("token=", persisted_blob)
+
 
 if __name__ == "__main__":
     unittest.main()

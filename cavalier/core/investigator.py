@@ -550,7 +550,7 @@ def run_investigation(
                 "target": _strip_dashes(target_label)[:140],
                 "status": "error",
                 "ms": elapsed,
-                "summary": _strip_dashes(f"{type(exc).__name__}: {str(exc)[:100]}"),
+                "summary": f"probe_failed:{type(exc).__name__}",
             })
             return None
 
