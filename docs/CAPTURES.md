@@ -1,25 +1,25 @@
 # Screenshot Captures
 
-Public screenshots stored under `docs/captures/` are captured from **Optical Holo v76** (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) using **synthetic `@demo_builder` mock data only** (zero live accounts, private posts, personal names, tokens, MAC addresses, or LAN IPs). Every PNG is stripped of all metadata chunks (`tEXt`, `iTXt`, `zTXt`, `eXIf`; verified `meta_chunks=[]`).
+Public screenshots stored under `docs/captures/` are captured from **Optical Holo v78** (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`, Cavalier v1.14) using **synthetic `@demo_builder` mock data only** (zero live accounts, private posts, personal names, tokens, MAC addresses, or LAN IPs). Every PNG is stripped of all metadata chunks (`tEXt`, `iTXt`, `zTXt`, `eXIf`; verified `meta_chunks=[]`).
 
-## Optical Holo v76 Capture Set (Current)
+## Optical Holo v78 Capture Set (Current)
 
 | File | Viewport | Surface | Description |
 | --- | --- | --- | --- |
-| `docs/captures/holo-queue-audit-v76.png` | `1440x900` | Social Queue Audit Modal | Read-only `GET /api/social/queue-audit` modal with `Ready`/`Warning`/`Missing Evidence`/`Failed` pills, `Zero writes / Read-only · 0.6ms`, finding chips (`gate · field · status (count)`), and `Open in Studio` buttons |
-| `docs/captures/holo-cli-templates-v76.png` | `1440x900` | CLI Agent Mission Runner | Compact `28px` `MISSION_TEMPLATES` pill bar (`Audit Diff`, `Check Tests`, `Fleet Probe`, `Blinded Council`), form-fill-only notice, launch buttons above fold, and `Load into Form` replay control |
+| `docs/captures/holo-remediation-guide-v78.png` | `1440x900` | Queue Audit Remediation Guide | Read-only `#queue-audit-modal` with intersecting Status x Gate filters (`claims_receipt_sweep`, `privacy_leak_gate`), allowlisted category chips (`local_path`, `persona_banned_term`), static inline remediation guidance, and `Copy filtered checklist` |
 
 ## Archived Earlier Captures
 
+- **Optical Holo v76:** `holo-queue-audit-v76.png`, `holo-cli-templates-v76.png` (`meta_chunks=[]`).
 - **Optical Holo v73:** `holo-stage-ops-v73.png`, `holo-command-palette-v73.png`, `holo-compare-sim-v73.png` (`meta_chunks=[]`).
 - **Optical Holo v66:** `holo-stage-v66.png`, `holo-cli-council-v66.png`, `holo-automations-v66.png`, `holo-mobile-v66.png` (`meta_chunks=[]`).
 - **Optical Holo v61/v62:** `engage-desk.png`, `studio-article-5x2.png`, `studio-reply-chain.png`, `operations-2d.png`, `mobile-engage.png`.
 
 ## Verification Summary
 
-- Cavalier baseline checks (`AUDIT.md`): **`430` Cavalier checks** (`363` Python `unittest` + `22` Nod TS + `7` `diffuser-powerd` + `38` JS `node --check`, `oxlint 0/0` across all `10` core files).
-- Rounds 9 to 11 Codex Luna delta audits (`60ec1b07..73710b6d`): **`CLEAN_PASS`** (`0/0/0/0/0/0`). Round 12 UI (`6b2d5e9a`, `R12-B` Winner Fork B `32e68ca4`): pending `r12-luna-delta`.
-- Zero PNG metadata chunks (`meta_chunks=[]`) and manual pixel inspection verified on both v76 captures.
+- Cavalier baseline checks (`AUDIT.md`): **`432` Cavalier checks** (`365` Python `unittest` + `22` Nod TS + `7` `diffuser-powerd` + `38` JS `node --check`, `oxlint 0/0` across all `10` core files).
+- Rounds 12 to 14 Codex Luna delta audits (`73710b6d..4a0dcbee`): **R12 `CLEAN_PASS`** (`6b2d5e9a` / docs `044f49be`), **R13 `CLEAN_PASS`** (`76f28326`), **R14 `CLEAN_PASS`** (`4a0dcbee`), all `0/0/0/0/0/0` with `validators_passed: true`.
+- Zero PNG metadata chunks (`meta_chunks=[]`) and manual pixel inspection verified on `holo-remediation-guide-v78.png`.
 
 ## Reproduction Notes
 

@@ -154,3 +154,19 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Audited Runtime SHA (pending `r12-luna-delta`):** `6b2d5e9a` (`32e68ca4` backend + Optical Holo v76 `Queue Audit` modal `js/queue-audit-modal.js`, `sw.js` `cavalier-mfd-v76`, `38/38` cached assets).
 - **Docs HEAD SHA:** The commit immediately following `6b2d5e9a` containing only docs, metadata-stripped synthetic v76 captures, and skill parity updates (`git diff 6b2d5e9a..HEAD -- cavalier/ src/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`430` checks):** `363` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across all `10` core UI files).
+
+## Rounds 12 to 14 Delta Audit Receipts (`73710b6d..4a0dcbee`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R12 | `r12-luna-delta` | `73710b6d..044f49be` | `6b2d5e9a` (docs `044f49be`) | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Read-only `GET /api/social/queue-audit`, `O_NOFOLLOW` media checks, v76 modal; empty runtime diff to `044f49be` |
+| R13 | `r13-luna-delta` | `044f49be..76f28326` | `76f28326` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Closed `privacy_leak_gate` category allowlist, Status x Gate intersecting filters, safe checklist copy |
+| R14 | `r14-luna-delta` | `76f28326..4a0dcbee` | `4a0dcbee` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Static inline Queue Audit remediation guide (`createElement`/`textContent`, zero draft/banned-term echoes), `cavalier-mfd-v78` |
+
+## Round 15 Milestone Consolidation (`4a0dcbee`, Cavalier v1.14 / Optical Holo v78)
+
+- **Audited Runtime SHA:** `4a0dcbee` (`r14-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `4a0dcbee` containing only docs, metadata-stripped synthetic v78 capture (`holo-remediation-guide-v78.png`), and skill parity updates (`git diff 4a0dcbee..HEAD -- cavalier/ src/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`432` checks):** `365` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across all `10` core UI files).
