@@ -11029,11 +11029,21 @@ html[data-theme="mission"] .cli-prof-btn.is-active {
 
 @media (max-width: 959px) {
   .cli-runner-grid {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
+    padding-bottom: 18px;
   }
   .cli-launch-pane,
   .cli-runs-pane {
+    flex: 0 0 auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .cli-form-body,
+  .cli-runs-body {
+    flex: 0 0 auto;
     overflow: visible;
   }
   .fp-audit-row {
@@ -11252,4 +11262,163 @@ html[data-hud="holo"] .hcw-rcpt-check:hover:not(:disabled) {
 }
 @media (prefers-reduced-motion: reduce) {
   .cli-tail-live i { animation: none; }
+}
+
+/* ==========================================================================
+ * v66 ROUND 2 POLISH & BLINDED ADVERSARIAL COUNCIL UI
+ * ========================================================================== */
+
+/* Eye-check polish 1: Holo left chat wing bottom clearance above quick-prompt pills */
+@media (min-width: 1180px) {
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-log {
+    padding-bottom: 22px !important;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters {
+    padding-top: 6px;
+    padding-bottom: 4px;
+  }
+}
+
+/* Eye-check polish 2: Tighten CLI Mission Runner left form so Launch Mission sits above 1440x900 fold */
+.cli-launch-pane .hud-head,
+.cli-runs-pane .hud-head {
+  padding: 10px 14px;
+}
+.cli-form-body {
+  padding: 10px 14px 12px;
+  gap: 8px;
+}
+.cli-form-body .field-group {
+  gap: 4px;
+  margin-bottom: 0;
+}
+.cli-form-body .field-label {
+  font-size: 11px;
+}
+.cli-meta-row-3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px minmax(92px, 122px);
+  gap: 8px;
+}
+.cli-launch-foot {
+  gap: 8px;
+}
+
+/* R2-B: Blinded Adversarial Council (Luna vs Astra) Viewer */
+.cli-right-seg {
+  display: inline-flex;
+  gap: 6px;
+}
+.cli-right-seg .cli-prof-btn {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+.cli-wave-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cli-wave-step {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  color: var(--ink-muted);
+  font-size: 10.5px;
+}
+.cli-wave-step.is-now {
+  border-color: rgba(117, 216, 239, 0.55);
+  background: rgba(117, 216, 239, 0.14);
+  color: #75D8EF;
+}
+.cli-wave-step.is-done {
+  border-color: rgba(120, 221, 179, 0.45);
+  background: rgba(120, 221, 179, 0.12);
+  color: #78DDB3;
+}
+.cli-council-mount {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cli-verdict-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(117, 216, 239, 0.36);
+  background: rgba(117, 216, 239, 0.08);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.cli-prop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cli-prop-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  min-width: 0;
+}
+.cli-prop-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cli-prop-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mc-glass-accent, #75D8EF);
+}
+.cli-prop-body {
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cli-rubric-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: auto;
+}
+.cli-rubric-chip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: rgba(4, 12, 24, 0.45);
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.cli-dissent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(245, 184, 65, 0.42);
+  border-left: 3px solid #F5B841;
+  background: rgba(245, 184, 65, 0.08);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+@media (max-width: 959px) {
+  .cli-meta-row-3,
+  .cli-prop-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #cli-case-id-input {
+    font-size: 16px;
+  }
 }

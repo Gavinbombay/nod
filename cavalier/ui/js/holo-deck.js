@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=65";
+import { getPersona } from "/js/persona-store.js?v=66";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -231,7 +231,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=65");
+      mod = await import("/spatial-holo.js?v=66");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;

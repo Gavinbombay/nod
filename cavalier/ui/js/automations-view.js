@@ -393,6 +393,7 @@ function caseDetailHtml() {
     <div class="mc-case-actions">
       <button type="button" class="hw-btn hw-btn-sm" data-act="reverify" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""}>Re-verify Evidence</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="cli-deep-dive" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Run CLI Deep Dive</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="blinded-council" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Blinded Council</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="distill" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Distill Rule</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="stage" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Stage Draft</button>
       <button type="button" class="hw-btn hw-btn-primary hw-btn-sm" data-act="approve" data-id="${esc(c.id)}" ${canApprove && !st.busy ? "" : "disabled"}>Approve Staged</button>
@@ -590,6 +591,33 @@ async function runAction(btn) {
       } else {
         if (res.status === 423) st.halted = true;
         flash(describeError(res, "CLI deep dive dispatch failed."), "error");
+      }
+    } else if (act === "blinded-council") {
+      const c = st.caseDetail[id] || st.cases.find((x) => x.id === id) || {};
+      const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || id);
+      let wsSlug = "";
+      try {
+        const cat = await mcFetch("/api/cli-agents/catalog");
+        if (cat.ok && cat.data && Array.isArray(cat.data.workspaces) && cat.data.workspaces.length) {
+          const list = cat.data.workspaces.map((w) => (typeof w === "string" ? w : String(w.slug || w.id || ""))).filter(Boolean);
+          const repoLeaf = c.repo ? String(c.repo).split("/").pop().toLowerCase() : "";
+          wsSlug = list.find((s) => repoLeaf && s.toLowerCase().includes(repoLeaf)) || list[0] || "";
+        }
+      } catch { wsSlug = ""; }
+      const body = {
+        case_id: id,
+        prompt: `Run a 2-wave blinded adversarial council (Luna vs Astra) for Living Dossier ${id} (${target}). Score proposals on correctness, security, minimal diff, and rollback safety.`,
+      };
+      if (wsSlug) body.workspace_slug = wsSlug;
+      const res = await mcFetch("/api/cli-agents/council", { method: "POST", body });
+      if (res.ok) {
+        const co = res.data.council || res.data || {};
+        const cid = String(co.council_id || co.id || "");
+        flash(`Blinded Council ${cid || "started"} linked to ${id}. Receipt attaches on completion.`, "ok");
+        await loadCase(id);
+      } else {
+        if (res.status === 423) st.halted = true;
+        flash(describeError(res, "Blinded Council launch failed."), "error");
       }
     } else if (act === "distill") {
       const r = await distillRule(id);

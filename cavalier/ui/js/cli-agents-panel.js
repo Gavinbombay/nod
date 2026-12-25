@@ -1,9 +1,9 @@
-/* Cavalier CLI Agent Mission Runner (v65)
+/* Cavalier CLI Agent Mission Runner & Blinded Council (v66)
  * Bounded dispatch UI for read-only CLI deep dives, isolated git worktree patch diffs,
- * and Diffuser capability probes with 1.5s live redacted tail and safe DOM unified diff viewer.
+ * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=65";
+import { renderUnifiedDiff } from "./diff-compare.js?v=66";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -12,7 +12,7 @@ const FALLBACK_AGENTS = [
   { id: "diffuser-fleet-probe", label: "Diffuser Capability Probe", description: "Bounded Diffuser fleet capability check with optional auto-wake", profiles: ["read_only"], available: true, supports_auto_wake: true },
 ];
 
-const ACTIVE_STATUSES = new Set(["queued", "running", "waking", "starting"]);
+const ACTIVE_STATUSES = new Set(["queued", "running", "waking", "starting", "wave1", "wave1_running", "wave2", "wave2_arbitrating", "arbitrating"]);
 const POLL_MS = 1500;
 
 function defaultEsc(v) {
@@ -36,8 +36,8 @@ function relAge(ts) {
 
 function statusTone(st) {
   const s = String(st || "").toLowerCase();
-  if (s === "completed" || s === "ok" || s === "succeeded") return "emerald";
-  if (s === "running" || s === "queued" || s === "waking") return "cyan";
+  if (s === "completed" || s === "ok" || s === "succeeded" || s === "settled") return "emerald";
+  if (ACTIVE_STATUSES.has(s)) return "cyan";
   if (s === "cancelled" || s === "canceled") return "amber";
   if (s === "failed" || s === "timed_out" || s === "error") return "red";
   return "muted";
@@ -81,6 +81,109 @@ function runDiffText(run) {
   return String(run.diff_text ?? run.diff ?? run.git_diff ?? run.patch_diff ?? "");
 }
 
+const RUBRIC_LABELS = {
+  evidence_citations: "Evidence",
+  specificity: "Specificity",
+  risk_awareness: "Risk",
+  completeness: "Completeness",
+};
+
+function normalizeCouncil(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const cid = String(raw.council_id || raw.id || "");
+  if (!cid) return null;
+  const stLow = String(raw.status || "queued").toLowerCase();
+  const isDone = stLow === "completed" || stLow === "succeeded" || stLow === "settled";
+  const revealMap = isDone && raw.blind_reveal && typeof raw.blind_reveal === "object" ? raw.blind_reveal : {};
+  const rawProps = Array.isArray(raw.proposals)
+    ? raw.proposals
+    : [raw.proposal_a, raw.proposal_b].filter(Boolean);
+  const proposals = rawProps.slice(0, 2).map((p, idx) => {
+    const o = typeof p === "string" ? { summary: p } : (p || {});
+    const slot = String(o.slot || (idx === 0 ? "A" : "B"));
+    const rawRubric = o.rubric || o.scores || {};
+    const criteria = {};
+    let sum = 0;
+    let count = 0;
+    Object.keys(rawRubric).forEach((k) => {
+      if (k === "total" || k === "total_score") return;
+      const num = Number(rawRubric[k]);
+      if (Number.isFinite(num)) {
+        criteria[k] = num;
+        sum += num;
+        count += 1;
+      }
+    });
+    const total = rawRubric.total ?? o.total_score ?? o.score ?? (count > 0 ? sum : null);
+    return {
+      slot,
+      label: String(o.label || (slot === "B" ? "Proposal B" : "Proposal A")),
+      status: String(o.status || ""),
+      revealedAgent: revealMap[slot] ? String(revealMap[slot]) : "",
+      summary: String(o.summary || o.excerpt || o.content || o.output || ""),
+      blindText: String(o.redacted_blind_text || ""),
+      scores: criteria,
+      total: total != null && Number.isFinite(Number(total)) ? Number(total) : null,
+      citations: Array.isArray(o.citations) ? o.citations : (Array.isArray(o.evidence) ? o.evidence : []),
+    };
+  });
+
+  const arb = raw.arbiter && typeof raw.arbiter === "object" ? raw.arbiter : null;
+  let verdictTitle = "";
+  let verdictRationale = "";
+  if (arb) {
+    const wLbl = String(arb.winner_label || (arb.winner_slot === "TIE" ? "Tie" : (arb.winner_slot ? `Proposal ${arb.winner_slot}` : "")));
+    const delta = arb.score_delta != null ? ` (delta ${arb.score_delta})` : "";
+    const mode = arb.mode ? ` · ${arb.mode}` : "";
+    verdictTitle = wLbl ? `Winner: ${wLbl}${delta}${mode}` : "";
+    verdictRationale = String(arb.rationale || raw.summary || "");
+  } else {
+    verdictTitle = String(raw.verdict || raw.winner || raw.recommendation || "");
+    verdictRationale = String(raw.summary || "");
+  }
+
+  const dissentObj = raw.minority_dissent ?? raw.dissent ?? null;
+  const dissentText = typeof dissentObj === "string"
+    ? dissentObj
+    : (dissentObj && (dissentObj.summary || dissentObj.text || dissentObj.reason)) || "";
+  const dissentLabel = dissentObj && typeof dissentObj === "object" && dissentObj.label ? String(dissentObj.label) : "";
+  const dissentPoints = dissentObj && typeof dissentObj === "object" && Array.isArray(dissentObj.points)
+    ? dissentObj.points
+    : [];
+  const dissentCites = dissentObj && typeof dissentObj === "object"
+    ? (Array.isArray(dissentObj.evidence_citations)
+        ? dissentObj.evidence_citations
+        : (Array.isArray(dissentObj.citations) ? dissentObj.citations : (Array.isArray(dissentObj.evidence) ? dissentObj.evidence : [])))
+    : (Array.isArray(raw.dissent_citations) ? raw.dissent_citations : []);
+  const dissentPresent = Boolean(
+    (dissentObj && typeof dissentObj === "object" && dissentObj.present)
+    || dissentText
+    || dissentPoints.length
+    || dissentCites.length
+  );
+
+  const w1 = raw.wave1_runs && typeof raw.wave1_runs === "object" ? raw.wave1_runs : null;
+
+  return {
+    ...raw,
+    council_id: cid,
+    status: String(raw.status || "QUEUED"),
+    wave: String(raw.wave || raw.stage || ""),
+    proposals,
+    arbiter: arb,
+    verdictTitle: String(verdictTitle || ""),
+    verdictRationale: String(verdictRationale || ""),
+    dissentPresent,
+    dissentLabel,
+    dissentText: String(dissentText || ""),
+    dissentPoints,
+    dissentCites,
+    wave1Runs: w1,
+    digest: String(raw.digest_sha256 || raw.sha256_digest || raw.receipt_sha256 || raw.sha256 || ""),
+    case_id: String(raw.case_id || ""),
+  };
+}
+
 export function createCliAgentsPanel(ctx) {
   const { state, $, api, showToast, switchPage } = ctx;
   const esc = ctx.esc || defaultEsc;
@@ -92,9 +195,14 @@ export function createCliAgentsPanel(ctx) {
     runs: [],
     details: {},
     selectedRunId: "",
+    councils: [],
+    councilDetails: {},
+    selectedCouncilId: "",
+    rightMode: "runs",
     selectedAgent: "codex-luna-audit",
     profile: "read_only",
     workspace: "",
+    caseIdInput: "",
     autoWake: false,
     timeoutSecs: 120,
     prompt: "",
@@ -113,7 +221,7 @@ export function createCliAgentsPanel(ctx) {
 
   function syncBadge() {
     const el = $("cnt-cli-runs");
-    if (el) el.textContent = String(st.runs.length);
+    if (el) el.textContent = String(st.runs.length + st.councils.length);
   }
 
   function currentAgentObj() {
@@ -130,12 +238,19 @@ export function createCliAgentsPanel(ctx) {
   }
 
   function ensurePoll() {
-    const hasActive = st.runs.some((r) => ACTIVE_STATUSES.has(String(r.status || "").toLowerCase()));
-    if (!hasActive) { stopPoll(); return; }
+    const hasActive = () =>
+      st.runs.some((r) => ACTIVE_STATUSES.has(String(r.status || "").toLowerCase()))
+      || st.councils.some((c) => ACTIVE_STATUSES.has(String(c.status || "").toLowerCase()));
+    if (!hasActive()) { stopPoll(); return; }
     if (st.pollTimer) return;
     st.pollTimer = setInterval(() => {
       if (!state.authenticated || document.hidden) return;
-      loadRuns({ silent: true });
+      if (st.runs.some((r) => ACTIVE_STATUSES.has(String(r.status || "").toLowerCase()))) {
+        loadRuns({ silent: true });
+      }
+      if (st.councils.some((c) => ACTIVE_STATUSES.has(String(c.status || "").toLowerCase()))) {
+        loadCouncils({ silent: true });
+      }
     }, POLL_MS);
   }
 
@@ -198,6 +313,40 @@ export function createCliAgentsPanel(ctx) {
     return null;
   }
 
+  async function loadCouncilDetail(id, opts = {}) {
+    if (!id || !state.authenticated) return null;
+    const res = await api(`/api/cli-agents/councils/${encodeURIComponent(id)}`);
+    if (res && res.ok && res.data) {
+      const co = normalizeCouncil(res.data.council || res.data);
+      if (co) {
+        st.councilDetails[co.council_id] = co;
+        if (!opts.silent) render();
+        return co;
+      }
+    }
+    return null;
+  }
+
+  async function loadCouncils(opts = {}) {
+    if (!state.authenticated) return;
+    const res = await api("/api/cli-agents/councils?limit=25");
+    if (res && res.ok && res.data) {
+      const rawList = Array.isArray(res.data.councils) ? res.data.councils : (Array.isArray(res.data.items) ? res.data.items : []);
+      st.councils = rawList.map(normalizeCouncil).filter(Boolean);
+      syncBadge();
+      if (!st.selectedCouncilId && st.councils.length) st.selectedCouncilId = st.councils[0].council_id;
+      st.councils.forEach((c) => { st.councilDetails[c.council_id] = c; });
+      ensurePoll();
+      if (st.selectedCouncilId) {
+        const cur = st.councils.find((c) => c.council_id === st.selectedCouncilId);
+        if (cur && ACTIVE_STATUSES.has(String(cur.status || "").toLowerCase())) {
+          await loadCouncilDetail(st.selectedCouncilId, { silent: true });
+        }
+      }
+      if (!opts.silent || st.rightMode === "councils") render();
+    }
+  }
+
   async function dispatchRun() {
     if (st.busy) return;
     const prompt = String(st.prompt || "").trim();
@@ -216,7 +365,10 @@ export function createCliAgentsPanel(ctx) {
       timeout_secs: Number(st.timeoutSecs) || 120,
     };
     if (st.workspace) body.workspace_slug = st.workspace;
+    const cid = String(st.caseIdInput || "").trim();
+    if (cid) body.case_id = cid;
     st.busy = true;
+    st.rightMode = "runs";
     setFlash("Launching bounded CLI mission...", "info");
     render();
     try {
@@ -249,6 +401,50 @@ export function createCliAgentsPanel(ctx) {
     }
   }
 
+  async function dispatchCouncil() {
+    if (st.busy) return;
+    const prompt = String(st.prompt || "").trim();
+    if (!prompt) {
+      setFlash("Enter a prompt for the Blinded Council (Luna vs Astra).", "error");
+      render();
+      return;
+    }
+    const body = { prompt, timeout_secs: Number(st.timeoutSecs) || 120 };
+    if (st.workspace) body.workspace_slug = st.workspace;
+    const cid = String(st.caseIdInput || "").trim();
+    if (cid) body.case_id = cid;
+    st.busy = true;
+    st.rightMode = "councils";
+    setFlash("Reserving 2 slots for Wave 1 Blinded Council (Luna vs Astra)...", "info");
+    render();
+    try {
+      const res = await api("/api/cli-agents/council", { method: "POST", body });
+      if (res && res.ok && res.data) {
+        const c = normalizeCouncil(res.data.council || res.data);
+        if (c) {
+          st.selectedCouncilId = c.council_id;
+          st.councilDetails[c.council_id] = c;
+          if (!st.councils.some((x) => x.council_id === c.council_id)) st.councils.unshift(c);
+          syncBadge();
+          ensurePoll();
+        }
+        st.prompt = "";
+        setFlash(`Blinded Council ${c ? c.council_id : "started"} launched (Wave 1: Luna + Astra).`, "ok");
+        if (showToast) showToast(`Blinded Council ${c ? c.council_id : ""} launched.`);
+        await loadCouncils({ silent: true });
+      } else {
+        const msg = describeCliError(res, "Blinded Council launch failed.");
+        setFlash(msg, "error");
+        if (showToast) showToast(msg, true);
+      }
+    } catch {
+      setFlash("Blinded Council launch failed.", "error");
+    } finally {
+      st.busy = false;
+      render();
+    }
+  }
+
   async function cancelRun(id) {
     if (!id || st.busy) return;
     st.busy = true;
@@ -271,14 +467,40 @@ export function createCliAgentsPanel(ctx) {
     }
   }
 
+  async function cancelCouncil(id) {
+    if (!id || st.busy) return;
+    st.busy = true;
+    render();
+    try {
+      const res = await api(`/api/cli-agents/councils/${encodeURIComponent(id)}/cancel`, { method: "POST", body: {} });
+      if (res && res.ok) {
+        setFlash(`Atomic cancel requested for ${id}.`, "ok");
+        if (showToast) showToast(`Cancelled council ${id}.`);
+        await loadCouncils({ silent: true });
+      } else {
+        const msg = describeCliError(res, "Council cancel failed.");
+        setFlash(msg, "error");
+        if (showToast) showToast(msg, true);
+      }
+    } finally {
+      st.busy = false;
+      render();
+    }
+  }
+
   function selectedRun() {
     const summary = st.runs.find((r) => String(r.id || r.run_id || "") === st.selectedRunId) || null;
     return st.details[st.selectedRunId] || summary;
   }
 
+  function selectedCouncil() {
+    const summary = st.councils.find((c) => c.council_id === st.selectedCouncilId) || null;
+    return st.councilDetails[st.selectedCouncilId] || summary;
+  }
+
   function runDetailHtml(run) {
     if (!run) {
-      return `<div class="mc-empty"><strong>No CLI mission selected</strong><span>Launch a bounded read-only deep dive or isolated worktree patch to inspect live redacted logs and unified diffs here.</span></div>`;
+      return `<div class="mc-empty"><strong>No CLI mission selected</strong><span>Launch a bounded read-only deep dive, isolated worktree patch, or Blinded Council on the left.</span></div>`;
     }
     const rid = String(run.id || run.run_id || "");
     const status = String(run.status || "unknown");
@@ -324,6 +546,201 @@ export function createCliAgentsPanel(ctx) {
     </div>`;
   }
 
+  function councilDetailHtml(c) {
+    if (!c) {
+      return `<div class="mc-empty"><strong>No Blinded Council yet</strong><span>Launch a 2-wave Luna vs Astra council to inspect randomized Proposal A/B rubrics, minority dissent, and SHA-256 receipts.</span></div>`;
+    }
+    const status = String(c.status || "QUEUED");
+    const stLow = status.toLowerCase();
+    const active = ACTIVE_STATUSES.has(stLow);
+    const w2Active = stLow === "wave2_arbitrating" || stLow === "wave2" || stLow === "arbitrating";
+    const w2Done = stLow === "completed" || stLow === "succeeded" || stLow === "settled";
+    const w1Done = w2Active || w2Done;
+    const halted = Boolean(state.status && state.status.halted);
+    return `<div class="cli-detail-card" id="cli-council-detail">
+      <div class="cli-detail-head">
+        <div>
+          <div class="cli-detail-id mono">${esc(c.council_id)}</div>
+          <div class="cli-detail-meta mono">2-Wave Blinded Council (Luna vs Astra · read-only)${c.workspace_slug ? ` · ${esc(c.workspace_slug)}` : ""}</div>
+        </div>
+        <div class="cli-detail-badges">
+          ${active ? `<span class="cli-tail-live mono"><i aria-hidden="true"></i>Running</span>` : ""}
+          <span class="mc-badge is-${statusTone(status)} mono">${esc(status.toUpperCase())}</span>
+          ${c.case_id ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="open-case" data-id="${esc(c.case_id)}">Dossier ${esc(c.case_id)}</button>` : ""}
+          ${active ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-council" data-id="${esc(c.council_id)}" ${halted || st.busy ? "disabled" : ""}>Cancel Council</button>` : ""}
+        </div>
+      </div>
+      <div class="cli-wave-bar mono" aria-label="Council wave progress">
+        <span class="cli-wave-step ${w1Done ? "is-done" : active ? "is-now" : ""}">1. Wave 1 · Luna + Astra</span>
+        <span class="cli-wave-step ${w2Done ? "is-done" : w2Active ? "is-now" : ""}">2. Wave 2 · Blinded A/B Rubric</span>
+        <span class="cli-wave-step ${w2Done ? "is-done" : ""}">3. SHA-256 Receipt</span>
+      </div>
+      ${c.digest ? `<div class="udiff-head mono"><span class="mc-k">Receipt Digest</span><span class="udiff-sha" title="${esc(c.digest)}">${esc(c.council_id)} · sha256:${esc(c.digest.slice(0, 16))}</span></div>` : ""}
+      <div id="cli-council-mount" class="cli-council-mount"></div>
+    </div>`;
+  }
+
+  function hydrateCouncilDom(c) {
+    const mount = $("cli-council-mount");
+    if (!mount || !c) return;
+    mount.textContent = "";
+
+    if (c.error) {
+      const eb = document.createElement("div");
+      eb.className = "cli-dissent-box";
+      const ek = document.createElement("span");
+      ek.className = "mc-k mono";
+      ek.textContent = "Council Error";
+      const et = document.createElement("div");
+      et.textContent = String(c.error);
+      eb.appendChild(ek);
+      eb.appendChild(et);
+      mount.appendChild(eb);
+    }
+
+    if (c.wave1Runs && (c.wave1Runs.luna || c.wave1Runs.astra)) {
+      const strip = document.createElement("div");
+      strip.className = "cli-rubric-grid mono";
+      [["Luna", c.wave1Runs.luna], ["Astra", c.wave1Runs.astra]].forEach(([name, r]) => {
+        if (!r) return;
+        const chip = document.createElement("span");
+        chip.className = "cli-rubric-chip";
+        const rSt = String(r.status || "QUEUED").toUpperCase();
+        const rId = r.id || r.run_id ? ` (${r.id || r.run_id})` : "";
+        chip.textContent = `Wave 1 ${name}: ${rSt}${rId}`;
+        strip.appendChild(chip);
+      });
+      if (strip.childNodes.length) mount.appendChild(strip);
+    }
+
+    if (c.verdictTitle || c.verdictRationale) {
+      const vb = document.createElement("div");
+      vb.className = "cli-verdict-box";
+      const vk = document.createElement("span");
+      vk.className = "mc-k mono";
+      vk.textContent = "Blinded Arbiter Verdict";
+      vb.appendChild(vk);
+      if (c.verdictTitle) {
+        const vh = document.createElement("div");
+        vh.className = "mono";
+        vh.textContent = c.verdictTitle;
+        vb.appendChild(vh);
+      }
+      if (c.verdictRationale) {
+        const vt = document.createElement("div");
+        vt.textContent = c.verdictRationale;
+        vb.appendChild(vt);
+      }
+      mount.appendChild(vb);
+    }
+
+    if (c.proposals.length) {
+      const grid = document.createElement("div");
+      grid.className = "cli-prop-grid";
+      c.proposals.forEach((p) => {
+        const card = document.createElement("div");
+        card.className = "cli-prop-card";
+        const top = document.createElement("div");
+        top.className = "cli-prop-top";
+        const lbl = document.createElement("span");
+        lbl.className = "cli-prop-label mono";
+        lbl.textContent = p.revealedAgent ? `${p.label} (${p.revealedAgent})` : p.label;
+        top.appendChild(lbl);
+        if (p.total != null) {
+          const sc = document.createElement("span");
+          sc.className = "mc-badge is-cyan mono";
+          sc.textContent = `${p.total}/20`;
+          top.appendChild(sc);
+        }
+        card.appendChild(top);
+
+        const body = document.createElement("div");
+        body.className = "cli-prop-body";
+        body.textContent = p.summary || "Awaiting Wave 1 output...";
+        card.appendChild(body);
+
+        const scoreKeys = Object.keys(p.scores || {});
+        if (scoreKeys.length) {
+          const rg = document.createElement("div");
+          rg.className = "cli-rubric-grid mono";
+          scoreKeys.forEach((k) => {
+            const chip = document.createElement("span");
+            chip.className = "cli-rubric-chip";
+            const nice = RUBRIC_LABELS[k] || k;
+            chip.textContent = `${nice}: ${p.scores[k]}/5`;
+            rg.appendChild(chip);
+          });
+          card.appendChild(rg);
+        }
+
+        if (p.citations.length) {
+          const ul = document.createElement("ul");
+          ul.className = "mc-list mono";
+          p.citations.slice(0, 4).forEach((cite) => {
+            const li = document.createElement("li");
+            li.textContent = typeof cite === "string" ? cite : String(cite.ref || cite.file || cite.text || "");
+            ul.appendChild(li);
+          });
+          card.appendChild(ul);
+        }
+
+        if (p.blindText && p.blindText !== p.summary) {
+          const det = document.createElement("details");
+          det.className = "mc-trace";
+          const sum = document.createElement("summary");
+          sum.className = "mono";
+          sum.textContent = `Redacted Blinded Proposal (${p.blindText.length} chars)`;
+          const pre = document.createElement("pre");
+          pre.className = "cli-log-pre mono";
+          pre.textContent = p.blindText;
+          det.appendChild(sum);
+          det.appendChild(pre);
+          card.appendChild(det);
+        }
+
+        grid.appendChild(card);
+      });
+      mount.appendChild(grid);
+    }
+
+    if (c.dissentPresent) {
+      const db = document.createElement("div");
+      db.className = "cli-dissent-box";
+      const dk = document.createElement("span");
+      dk.className = "mc-k mono";
+      dk.textContent = c.dissentLabel
+        ? `Minority Dissent · ${c.dissentLabel}`
+        : "Minority Dissent & Verifiable Evidence";
+      db.appendChild(dk);
+      if (c.dissentText) {
+        const dt = document.createElement("div");
+        dt.textContent = c.dissentText;
+        db.appendChild(dt);
+      }
+      if (c.dissentPoints.length) {
+        const pl = document.createElement("ul");
+        pl.className = "mc-list";
+        c.dissentPoints.slice(0, 5).forEach((pt) => {
+          const li = document.createElement("li");
+          li.textContent = String(pt || "");
+          pl.appendChild(li);
+        });
+        db.appendChild(pl);
+      }
+      if (c.dissentCites.length) {
+        const ul = document.createElement("ul");
+        ul.className = "mc-list mono";
+        c.dissentCites.slice(0, 6).forEach((cite) => {
+          const li = document.createElement("li");
+          li.textContent = typeof cite === "string" ? cite : String(cite.ref || cite.file || cite.text || "");
+          ul.appendChild(li);
+        });
+        db.appendChild(ul);
+      }
+      mount.appendChild(db);
+    }
+  }
+
   function hydrateDetailDom(run, prevScroll) {
     if (!run) return;
     const logEl = $("cli-live-log");
@@ -362,6 +779,7 @@ export function createCliAgentsPanel(ctx) {
     const canWorktree = agentSupportsWorktree(ag);
     const halted = Boolean(state.status && state.status.halted);
     const curRun = selectedRun();
+    const curCouncil = selectedCouncil();
     const wsOptions = [
       `<option value="">${st.workspaces.length ? "None (fleet probe / default)" : "No configured workspaces"}</option>`,
       ...st.workspaces.map((w) => `<option value="${esc(w.slug)}"${w.slug === st.workspace ? " selected" : ""}>${esc(w.label)}</option>`),
@@ -377,12 +795,21 @@ export function createCliAgentsPanel(ctx) {
       </button>`;
     }).join("") : `<div class="mc-empty"><strong>No missions yet</strong><span>Choose an agent lane on the left and launch a bounded mission.</span></div>`;
 
+    const councilsHtml = st.councils.length ? st.councils.map((c) => {
+      const age = relAge(c.created_at);
+      return `<button type="button" class="mc-case-item${c.council_id === st.selectedCouncilId ? " is-active" : ""}" data-cli-act="select-council" data-id="${esc(c.council_id)}">
+        <span class="mc-case-item-top"><span class="mono">${esc(c.council_id)}</span><span class="mc-badge is-${statusTone(c.status)} mono">${esc(c.status.toUpperCase())}</span></span>
+        <span class="mc-case-item-target">${esc(c.verdictTitle || c.prompt || "Luna vs Astra Blinded Council")}</span>
+        <span class="mc-case-item-meta mono">${c.case_id ? `${esc(c.case_id)} · ` : ""}${c.digest ? `sha256:${esc(c.digest.slice(0, 10))}` : "pending"}${age ? ` · ${esc(age)}` : ""}</span>
+      </button>`;
+    }).join("") : `<div class="mc-empty"><strong>No blinded councils yet</strong><span>Click Blinded Council (Luna vs Astra) on the left to start a 2-wave adversarial review.</span></div>`;
+
     root.innerHTML = `<div class="cli-runner-grid">
       <div class="hud-stage cli-launch-pane">
         <div class="hud-head">
           <div>
             <h2 class="hud-title serif">CLI Agent Mission Runner</h2>
-            <div class="hud-stage-sub mono">Bounded shell=False lanes · Live 1.5s redacted tail &amp; worktree diff</div>
+            <div class="hud-stage-sub mono">Bounded shell=False lanes · Live 1.5s tail &amp; Blinded Council</div>
           </div>
           <button type="button" class="hw-btn hw-btn-sm" data-cli-act="refresh">Refresh</button>
         </div>
@@ -402,7 +829,7 @@ export function createCliAgentsPanel(ctx) {
               <button type="button" role="radio" class="cli-prof-btn${st.profile === "worktree_patch" ? " is-active" : ""}" aria-checked="${st.profile === "worktree_patch"}" data-cli-profile="worktree_patch" ${canWorktree ? "" : "disabled"} title="${canWorktree ? "Runs inside an ephemeral detached git worktree and captures a bounded git diff" : "Selected lane is read-only"}">Isolated Worktree Patch</button>
             </div>
           </div>
-          <div class="form-row-2">
+          <div class="cli-meta-row-3">
             <div class="field-group">
               <label class="field-label" for="cli-workspace-select">Workspace</label>
               <select id="cli-workspace-select" class="mfd-input mono">${wsOptions}</select>
@@ -415,6 +842,10 @@ export function createCliAgentsPanel(ctx) {
                 <option value="240"${Number(st.timeoutSecs) === 240 ? " selected" : ""}>240s</option>
               </select>
             </div>
+            <div class="field-group">
+              <label class="field-label" for="cli-case-id-input">Dossier (opt)</label>
+              <input type="text" id="cli-case-id-input" class="mfd-input mono" value="${esc(st.caseIdInput)}" placeholder="CASE-...">
+            </div>
           </div>
           <label class="cli-check-row">
             <input type="checkbox" id="cli-autowake"${st.autoWake ? " checked" : ""}>
@@ -422,31 +853,33 @@ export function createCliAgentsPanel(ctx) {
           </label>
           <div class="field-group">
             <label class="field-label" for="cli-prompt-input">Mission Prompt</label>
-            <textarea id="cli-prompt-input" class="mfd-textarea" rows="5" placeholder="Audit the Wake-on-LAN boundary or propose a focused worktree patch...">${esc(st.prompt)}</textarea>
+            <textarea id="cli-prompt-input" class="mfd-textarea" rows="3" placeholder="Audit the Wake-on-LAN boundary or launch a blinded Luna vs Astra council...">${esc(st.prompt)}</textarea>
           </div>
           <div class="cli-launch-foot">
             <button type="button" id="btn-cli-launch" class="hw-btn hw-btn-primary" data-cli-act="launch" ${halted || st.busy ? "disabled" : ""}>${st.busy ? "Launching..." : "Launch Mission"}</button>
-            <span class="mc-note mono">${halted ? "HALT active: dispatch blocked (423)" : "Operator PIN enforced · Max 2 concurrent runs"}</span>
+            <button type="button" id="btn-cli-council" class="hw-btn" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt">Blinded Council (Luna vs Astra)</button>
           </div>
+          <div class="mc-note mono">${halted ? "HALT active: dispatch blocked (423)" : "Operator PIN enforced · Max 2 concurrent runs · Human-gated"}</div>
         </div>
       </div>
 
       <div class="hud-stage cli-runs-pane">
         <div class="hud-head">
-          <div>
-            <h2 class="hud-title serif">Missions &amp; Receipts</h2>
-            <div class="hud-stage-sub mono">${st.runs.length} recorded run${st.runs.length === 1 ? "" : "s"}</div>
+          <div class="cli-right-seg" role="tablist" aria-label="Mission runner views">
+            <button type="button" role="tab" class="cli-prof-btn${st.rightMode === "runs" ? " is-active" : ""}" aria-selected="${st.rightMode === "runs"}" data-cli-right="runs">Missions (${st.runs.length})</button>
+            <button type="button" role="tab" class="cli-prof-btn${st.rightMode === "councils" ? " is-active" : ""}" aria-selected="${st.rightMode === "councils"}" data-cli-right="councils">Blinded Councils (${st.councils.length})</button>
           </div>
           <button type="button" class="hw-btn hw-btn-sm" data-cli-act="refresh">Sync</button>
         </div>
         <div class="bay-scroll hud-stage-body cli-runs-body">
-          <div class="cli-runs-list">${runsHtml}</div>
-          <div class="cli-detail-wrap">${runDetailHtml(curRun)}</div>
+          <div class="cli-runs-list">${st.rightMode === "councils" ? councilsHtml : runsHtml}</div>
+          <div class="cli-detail-wrap">${st.rightMode === "councils" ? councilDetailHtml(curCouncil) : runDetailHtml(curRun)}</div>
         </div>
       </div>
     </div>`;
 
-    hydrateDetailDom(curRun, prevScroll);
+    if (st.rightMode === "councils") hydrateCouncilDom(curCouncil);
+    else hydrateDetailDom(curRun, prevScroll);
   }
 
   function bind() {
@@ -469,8 +902,16 @@ export function createCliAgentsPanel(ctx) {
     });
     root.addEventListener("input", (e) => {
       if (e.target.id === "cli-prompt-input") st.prompt = e.target.value;
+      else if (e.target.id === "cli-case-id-input") st.caseIdInput = e.target.value;
     });
     root.addEventListener("click", (e) => {
+      const rTab = e.target.closest("[data-cli-right]");
+      if (rTab) {
+        st.rightMode = rTab.getAttribute("data-cli-right") === "councils" ? "councils" : "runs";
+        render();
+        if (st.rightMode === "councils") loadCouncils({ silent: true });
+        return;
+      }
       const prof = e.target.closest("[data-cli-profile]");
       if (prof && !prof.disabled) {
         st.profile = prof.getAttribute("data-cli-profile");
@@ -482,9 +923,12 @@ export function createCliAgentsPanel(ctx) {
       const act = actEl.getAttribute("data-cli-act");
       const id = actEl.getAttribute("data-id") || "";
       if (act === "launch") dispatchRun();
-      else if (act === "refresh") { loadCatalog(); loadRuns(); }
+      else if (act === "launch-council") dispatchCouncil();
+      else if (act === "refresh") { loadCatalog(); loadRuns(); loadCouncils({ silent: true }); }
       else if (act === "select-run") { st.selectedRunId = id; st.lastLogLen = 0; render(); loadRunDetail(id); }
+      else if (act === "select-council") { st.selectedCouncilId = id; render(); loadCouncilDetail(id); }
       else if (act === "cancel-run") cancelRun(id);
+      else if (act === "cancel-council") cancelCouncil(id);
       else if (act === "open-case") {
         if (typeof switchPage === "function") switchPage("automations");
         try { window.dispatchEvent(new CustomEvent("cavalier:open-case", { detail: { caseId: id } })); } catch {}
@@ -495,10 +939,23 @@ export function createCliAgentsPanel(ctx) {
       if (typeof switchPage === "function") switchPage("dispatch");
       const cliTab = document.querySelector('#runs-submodes [data-runs-tab="cli"]');
       if (cliTab) cliTab.click();
+      st.rightMode = "runs";
       if (rid) { st.selectedRunId = rid; st.lastLogLen = 0; }
       loadCatalog();
       loadRuns();
+      loadCouncils({ silent: true });
       if (rid) loadRunDetail(rid);
+    });
+    window.addEventListener("cavalier:open-council", (e) => {
+      const cid = e && e.detail && e.detail.councilId ? String(e.detail.councilId) : "";
+      if (typeof switchPage === "function") switchPage("dispatch");
+      const cliTab = document.querySelector('#runs-submodes [data-runs-tab="cli"]');
+      if (cliTab) cliTab.click();
+      st.rightMode = "councils";
+      if (cid) st.selectedCouncilId = cid;
+      loadCatalog();
+      loadCouncils();
+      if (cid) loadCouncilDetail(cid);
     });
     render();
   }
@@ -506,7 +963,8 @@ export function createCliAgentsPanel(ctx) {
   function refresh() {
     loadCatalog();
     loadRuns();
+    loadCouncils({ silent: true });
   }
 
-  return { bind, refresh, render, loadRuns, loadCatalog };
+  return { bind, refresh, render, loadRuns, loadCatalog, loadCouncils };
 }

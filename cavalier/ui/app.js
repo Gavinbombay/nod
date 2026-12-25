@@ -1,26 +1,26 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=65";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=66";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=65";
-import { createDebrief } from "/js/debrief.js?v=65";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=65";
-import { createDiffCompare } from "/js/diff-compare.js?v=65";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=65";
-import { createMobileGlass } from "/js/mobile-glass.js?v=65";
-import { createApprovalRail } from "/js/approval-rail.js?v=65";
-import { createCommandPalette } from "/js/command-palette.js?v=65";
-import { createTimeline } from "/js/timeline.js?v=65";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=65";
-import { createDeckOverview } from "/js/deck-overview.js?v=65";
-import { createFleetView } from "/js/fleet-view.js?v=65";
-import { createSocialTriage } from "/js/social-triage.js?v=65";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=65";
-import { createChatView } from "/js/chat-view.js?v=65";
-import { createMemoryView } from "/js/memory-view.js?v=65";
-import { createHoloDeck } from "/js/holo-deck.js?v=65";
-import { createHudDirector } from "/js/hud-director.js?v=65";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=65";
-import { createSocialHub } from "/js/social-hub.js?v=65";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
+import { createAppsDeck } from "/js/apps-deck.js?v=66";
+import { createDebrief } from "/js/debrief.js?v=66";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=66";
+import { createDiffCompare } from "/js/diff-compare.js?v=66";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=66";
+import { createMobileGlass } from "/js/mobile-glass.js?v=66";
+import { createApprovalRail } from "/js/approval-rail.js?v=66";
+import { createCommandPalette } from "/js/command-palette.js?v=66";
+import { createTimeline } from "/js/timeline.js?v=66";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=66";
+import { createDeckOverview } from "/js/deck-overview.js?v=66";
+import { createFleetView } from "/js/fleet-view.js?v=66";
+import { createSocialTriage } from "/js/social-triage.js?v=66";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=66";
+import { createChatView } from "/js/chat-view.js?v=66";
+import { createMemoryView } from "/js/memory-view.js?v=66";
+import { createHoloDeck } from "/js/holo-deck.js?v=66";
+import { createHudDirector } from "/js/hud-director.js?v=66";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=66";
+import { createSocialHub } from "/js/social-hub.js?v=66";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=66";
 (() => {
   "use strict";
 
@@ -804,7 +804,7 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=65");
+      mod = await import("/spatial-stage.js?v=66");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -854,7 +854,7 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=65");
+      mod = await import("/spatial-core.js?v=66");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -3022,6 +3022,8 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
     { key: "2", page: "social", label: "Social" },
     { key: "3", page: "system", label: "Fleet" },
     { key: "4", page: "apps", label: "Apps" },
+    { key: "6", page: "automations", label: "Automations" },
+    { key: "7", page: "dispatch", label: "Deck / CLI Runner" },
   ];
   // Sub-views keep their own pages and DOM IDs; nav highlights the parent tab.
   const SUB_BAYS = [
@@ -3154,6 +3156,8 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
 
   let gChordAt = 0;
   function handleAuthedKeydown(e) {
+    const pinGate = $("pin-gate");
+    if (!state.authenticated || (pinGate && !pinGate.classList.contains("hidden"))) return;
     const key = e.key;
     const mod = e.metaKey || e.ctrlKey;
     if (mod && !e.altKey && (key === "k" || key === "K")) {
@@ -3227,6 +3231,10 @@ import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=65";
       e.preventDefault();
       deckOverview.close(false);
       switchPage(bay.page);
+      if (bay.key === "7") {
+        const cliTab = document.querySelector('#runs-submodes [data-runs-tab="cli"]');
+        if (cliTab) cliTab.click();
+      }
       return;
     }
     if (state.activePage === "social") {
