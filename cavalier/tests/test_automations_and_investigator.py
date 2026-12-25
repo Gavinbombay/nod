@@ -557,14 +557,23 @@ class TestAutomationsHubAndRoutes(unittest.TestCase):
             self.app.db.set_halted(False, "")
 
     def test_pulse_dedupe_and_quiet_no_reply(self) -> None:
-        st1, p1 = self._req("POST", "/api/automations/pulse", {"runbook_id": "gh-first-responder", "dry_run": True})
+        # Dry-run pulse performs zero DB writes while reporting NO_REPLY
+        before_pulses = len(self.app.db.list_pulses(limit=50))
+        st_dry, p_dry = self._req("POST", "/api/automations/pulse", {"runbook_id": "gh-first-responder", "dry_run": True})
+        self.assertEqual(st_dry, 200)
+        self.assertTrue(p_dry.get("zero_writes"))
+        self.assertEqual(p_dry["no_reply"], 1)
+        self.assertEqual(p_dry["pulses"][0]["outcome"], "NO_REPLY")
+        self.assertEqual(len(self.app.db.list_pulses(limit=50)), before_pulses)
+
+        # Non-dry-run pulse records once and immediate repeat dedupes cleanly instead of spamming duplicate rows
+        st1, p1 = self._req("POST", "/api/automations/pulse", {"runbook_id": "gh-first-responder", "dry_run": False})
         self.assertEqual(st1, 200)
         self.assertEqual(p1["no_reply"], 1)
         self.assertEqual(p1["deduped"], 0)
         self.assertEqual(p1["pulses"][0]["outcome"], "NO_REPLY")
 
-        # Immediate second pulse dedupes cleanly instead of spamming duplicate rows
-        st2, p2 = self._req("POST", "/api/automations/pulse", {"runbook_id": "gh-first-responder", "dry_run": True})
+        st2, p2 = self._req("POST", "/api/automations/pulse", {"runbook_id": "gh-first-responder", "dry_run": False})
         self.assertEqual(st2, 200)
         self.assertEqual(p2["deduped"], 1)
         self.assertTrue(p2["pulses"][0]["deduped"])

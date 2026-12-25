@@ -1141,6 +1141,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     path in (
                         "/api/automations/overview",
                         "/api/automations/cases",
+                        "/api/automations/compare",
                         "/api/automations/rules",
                         "/api/fleet/power",
                         "/api/power/status",
@@ -1601,6 +1602,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/automations/overview":
                 self._send_json(HTTPStatus.OK, app.automations.overview())
+                return
+
+            if path == "/api/automations/compare":
+                left_q = (qs.get("left") or [""])[0].strip()
+                right_q = (qs.get("right") or [""])[0].strip()
+                st_cmp, res_cmp = app.evidence_composer.compare_records(left_q, right_q)
+                self._send_json(st_cmp, res_cmp)
                 return
 
             if path == "/api/automations/cases":

@@ -56,6 +56,8 @@ _GH_PR_TEXT_RE = re.compile(
 )
 _CASE_ID_MENTION_RE = re.compile(r"\b(CASE-[A-Za-z0-9._-]{2,24})\b", re.IGNORECASE)
 _COUNCIL_ID_MENTION_RE = re.compile(r"\b(COUNCIL-[A-Za-z0-9._-]{2,24})\b", re.IGNORECASE)
+_COMPARE_ID_RE = re.compile(r"^(CASE|COUNCIL|RCPT)-[A-Za-z0-9._-]{1,48}$", re.IGNORECASE)
+_RUBRIC_AXES = ("evidence_citations", "specificity", "risk_awareness", "completeness", "total")
 
 
 def scrub_evidence_text(value: Any, max_chars: int = 600) -> str:
@@ -551,4 +553,223 @@ class EvidenceComposer:
             "ok": True,
             "case_id": str(target.get("id") or cid_raw),
             "related": ordered[:lim],
+        }
+
+    # ------------------------------------------------------------------
+    # R7-B: Read-Only Side-by-Side Receipt / Case Comparison
+    # ------------------------------------------------------------------
+    def _load_comparable_side(self, raw_id: str) -> tuple[dict[str, Any] | None, dict[str, int] | None]:
+        """Load and normalize a CASE-*, COUNCIL-*, or RCPT-* record with strictly scrubbed fields."""
+        clean_id = str(raw_id or "").strip()
+        m = _COMPARE_ID_RE.match(clean_id)
+        if not m:
+            return None, None
+        prefix = m.group(1).upper()
+
+        if prefix == "CASE":
+            rec = self.db.get_case(clean_id)
+            if not rec:
+                return None, None
+            digest = _case_digest(rec)
+            checks: dict[str, str] = {}
+            pf = rec.get("preflight") if isinstance(rec.get("preflight"), dict) else {}
+            if pf:
+                if pf.get("ok") is True:
+                    checks["preflight"] = "pass"
+                elif pf.get("blocked") or pf.get("ok") is False:
+                    checks["preflight"] = "blocked"
+                else:
+                    checks["preflight"] = "warn"
+            ap_dig = str(rec.get("approval_digest") or "").strip().lower()
+            if len(ap_dig) == 64 and all(c in "0123456789abcdef" for c in ap_dig):
+                checks["approval_digest"] = "recorded"
+            if str(rec.get("verdict") or "").strip():
+                checks["verdict"] = scrub_evidence_text(rec.get("verdict"), 40)
+            cits_count = 0
+            for tr in (rec.get("tool_trace") or [])[:12]:
+                if not isinstance(tr, dict):
+                    continue
+                tname = scrub_evidence_text(tr.get("tool") or "", 48)
+                tstat = scrub_evidence_text(tr.get("status") or "", 24)
+                if tname and tstat:
+                    checks[f"tool:{tname}"] = tstat
+                cits_count += 1
+            return {
+                "id": str(rec.get("id") or clean_id),
+                "source_type": "case",
+                "title": _case_display_title(rec, 140),
+                "status": scrub_evidence_text(rec.get("status") or "OPEN", 32).upper(),
+                "outcome": scrub_evidence_text(rec.get("verdict") or rec.get("status") or "", 48),
+                "digest_sha256": digest,
+                "digest_prefix": digest[:12],
+                "updated_at": str(rec.get("updated_at") or rec.get("created_at") or ""),
+                "citations_count": cits_count,
+                "checks": checks,
+            }, None
+
+        if prefix == "COUNCIL":
+            rec = self.db.get_cli_council(clean_id)
+            if not rec:
+                return None, None
+            digest = str(rec.get("digest_sha256") or "").strip().lower()
+            if len(digest) != 64:
+                digest = ""
+            arb = rec.get("arbiter") if isinstance(rec.get("arbiter"), dict) else {}
+            dissent = rec.get("minority_dissent") if isinstance(rec.get("minority_dissent"), dict) else {}
+            checks = {}
+            checks["blinded_arbiter"] = scrub_evidence_text(rec.get("status") or "QUEUED", 24).upper()
+            luna_id = str(rec.get("luna_run_id") or "")
+            astra_id = str(rec.get("astra_run_id") or "")
+            if luna_id:
+                lr = self.db.get_cli_agent_run(luna_id)
+                if lr:
+                    checks["wave1_luna"] = scrub_evidence_text(lr.get("status") or "", 24).upper()
+            if astra_id:
+                ar = self.db.get_cli_agent_run(astra_id)
+                if ar:
+                    checks["wave1_astra"] = scrub_evidence_text(ar.get("status") or "", 24).upper()
+            if dissent:
+                checks["minority_dissent"] = "present" if dissent.get("present") else "none"
+            if digest:
+                checks["canonical_digest"] = "recorded"
+
+            cits_count = 0
+            winner_slot = str(arb.get("winner_slot") or "").strip().upper()
+            winning_rubric: dict[str, int] | None = None
+            props = rec.get("proposals") if isinstance(rec.get("proposals"), list) else []
+            for p in props:
+                if not isinstance(p, dict):
+                    continue
+                cits_count += len(p.get("citations") or [])
+                rb = p.get("rubric") if isinstance(p.get("rubric"), dict) else None
+                if rb and all(isinstance(rb.get(ax), (int, float)) for ax in _RUBRIC_AXES):
+                    if winning_rubric is None or str(p.get("slot") or "").upper() == winner_slot:
+                        winning_rubric = {ax: int(rb[ax]) for ax in _RUBRIC_AXES}
+
+            if str(rec.get("status") or "").upper() != "COMPLETED":
+                winning_rubric = None
+
+            return {
+                "id": str(rec.get("id") or clean_id),
+                "source_type": "council",
+                "title": scrub_evidence_text(rec.get("prompt") or rec.get("summary") or clean_id, 140),
+                "status": scrub_evidence_text(rec.get("status") or "QUEUED", 32).upper(),
+                "outcome": scrub_evidence_text(arb.get("winner_label") or rec.get("status") or "", 48),
+                "digest_sha256": digest,
+                "digest_prefix": digest[:12] if digest else "",
+                "updated_at": str(rec.get("finished_at") or rec.get("updated_at") or rec.get("created_at") or ""),
+                "citations_count": cits_count,
+                "checks": checks,
+            }, winning_rubric
+
+        # prefix == "RCPT"
+        rec = self.db.get_fleet_receipt(clean_id)
+        if not rec:
+            return None, None
+        art_sha = str(rec.get("artifact_sha256") or "").strip().lower()
+        if len(art_sha) != 64:
+            art_sha = ""
+        checks = {
+            "fleet_status": scrub_evidence_text(rec.get("status") or "outcome_unknown", 32),
+        }
+        if int(rec.get("http_status") or 0) > 0:
+            checks["http_status"] = f"HTTP {int(rec['http_status'])}"
+        if str(rec.get("idempotency_key") or "").strip():
+            checks["idempotency_key"] = "recorded"
+        if art_sha:
+            checks["artifact_digest"] = "recorded"
+        return {
+            "id": str(rec.get("receipt_id") or clean_id),
+            "source_type": "receipt",
+            "title": scrub_evidence_text(f"{rec.get('source') or 'fleet'}: {rec.get('capability') or clean_id}", 140),
+            "status": scrub_evidence_text(rec.get("status") or "outcome_unknown", 32).upper(),
+            "outcome": scrub_evidence_text(rec.get("status") or "outcome_unknown", 48),
+            "digest_sha256": art_sha,
+            "digest_prefix": art_sha[:12] if art_sha else "",
+            "updated_at": str(rec.get("updated_at") or rec.get("created_at") or ""),
+            "citations_count": 1 if art_sha else 0,
+            "checks": checks,
+        }, None
+
+    def compare_records(self, left_id: str, right_id: str) -> tuple[int, dict[str, Any]]:
+        """Read-only comparison of two CASE-*, COUNCIL-*, or RCPT-* records."""
+        lid = str(left_id or "").strip()
+        rid = str(right_id or "").strip()
+        if not lid or not rid or not _COMPARE_ID_RE.match(lid) or not _COMPARE_ID_RE.match(rid):
+            return 400, {
+                "ok": False,
+                "error": "invalid_compare_ids",
+                "message": "Both left and right must be valid CASE-*, COUNCIL-*, or RCPT-* identifiers.",
+            }
+        if lid.upper() == rid.upper():
+            return 400, {
+                "ok": False,
+                "error": "same_compare_ids",
+                "message": "Provide two distinct identifiers to compare.",
+            }
+
+        left_obj, left_rubric = self._load_comparable_side(lid)
+        if left_obj is None:
+            return 404, {"ok": False, "error": "compare_target_not_found", "missing": "left", "id": lid}
+        right_obj, right_rubric = self._load_comparable_side(rid)
+        if right_obj is None:
+            return 404, {"ok": False, "error": "compare_target_not_found", "missing": "right", "id": rid}
+
+        l_checks = left_obj.pop("checks", {})
+        r_checks = right_obj.pop("checks", {})
+        all_check_names = sorted(set(l_checks.keys()) | set(r_checks.keys()))
+        checks_diff: list[dict[str, Any]] = []
+        diff_count = 0
+        for cname in all_check_names:
+            ls = str(l_checks.get(cname) or "not recorded")
+            rs = str(r_checks.get(cname) or "not recorded")
+            chg = ls != rs
+            if chg:
+                diff_count += 1
+            checks_diff.append({
+                "check": cname,
+                "left_status": ls,
+                "right_status": rs,
+                "changed": chg,
+            })
+
+        outcome_changed = str(left_obj["outcome"]).lower() != str(right_obj["outcome"]).lower()
+        digest_changed = str(left_obj["digest_sha256"]) != str(right_obj["digest_sha256"])
+
+        rubric_comparable = (
+            left_obj["source_type"] == "council"
+            and right_obj["source_type"] == "council"
+            and left_rubric is not None
+            and right_rubric is not None
+        )
+        rubric_diff: list[dict[str, Any]] = []
+        if rubric_comparable and left_rubric is not None and right_rubric is not None:
+            for ax in _RUBRIC_AXES:
+                lv = int(left_rubric[ax])
+                rv = int(right_rubric[ax])
+                rubric_diff.append({"axis": ax, "left": lv, "right": rv, "delta": rv - lv})
+
+        summary_bits: list[str] = []
+        if outcome_changed:
+            summary_bits.append(f"Outcome changed ({left_obj['outcome'] or 'none'} -> {right_obj['outcome'] or 'none'}).")
+        else:
+            summary_bits.append(f"Outcome matched ({left_obj['outcome'] or 'none'}).")
+        summary_bits.append("Digest changed." if digest_changed else "Digest matched.")
+        if all_check_names:
+            summary_bits.append(f"{diff_count} of {len(all_check_names)} checks differ.")
+        if rubric_comparable and rubric_diff:
+            tot = rubric_diff[-1]
+            sign = "+" if tot["delta"] > 0 else ""
+            summary_bits.append(f"Rubric total {tot['left']}/20 vs {tot['right']}/20 ({sign}{tot['delta']}).")
+
+        return 200, {
+            "ok": True,
+            "left": left_obj,
+            "right": right_obj,
+            "outcome_changed": outcome_changed,
+            "digest_changed": digest_changed,
+            "checks_diff": checks_diff,
+            "rubric_comparable": rubric_comparable,
+            "rubric_diff": rubric_diff,
+            "summary": scrub_evidence_text(" ".join(summary_bits), 240),
         }

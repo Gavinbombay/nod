@@ -507,6 +507,42 @@ class AutomationsHub:
         no_reply = 0
         deduped = 0
 
+        if dry_run:
+            # Astra Fork A polish: dry_run=True routes cleanly through zero-write simulate_runbook().
+            simulations: list[dict[str, Any]] = []
+            for rb in targets:
+                rb_id = rb["id"]
+                _, sim = self.simulate_runbook(rb_id, {"max_items": lim})
+                simulations.append(sim)
+                for step in (sim.get("trace") or []):
+                    is_stage = step.get("outcome") == "would_stage"
+                    out_label = "SURFACED" if is_stage else "NO_REPLY"
+                    if is_stage:
+                        surfaced += 1
+                    else:
+                        no_reply += 1
+                    pulses_out.append({
+                        "id": f"SIM-{rb_id[:12]}-{step.get('step', 1)}",
+                        "runbook_id": rb_id,
+                        "outcome": out_label,
+                        "reason": str(step.get("reason") or ""),
+                        "source_url": str(step.get("target") or "") if str(step.get("target") or "").startswith("http") else "",
+                        "case_id": "",
+                        "deduped": False,
+                        "simulated": True,
+                        "meta": {"dry_run": True, "zero_writes": True, "rule": str(step.get("rule") or "")},
+                    })
+            return 200, {
+                "ok": True,
+                "dry_run": True,
+                "zero_writes": True,
+                "surfaced": surfaced,
+                "no_reply": no_reply,
+                "deduped": 0,
+                "pulses": pulses_out,
+                "simulations": simulations,
+            }
+
         for rb in targets:
             rb_id = rb["id"]
             surface = rb["surface"]
