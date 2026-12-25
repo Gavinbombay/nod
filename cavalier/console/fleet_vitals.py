@@ -27,6 +27,9 @@ COLUMBUS_LEDGER_PATHS = (
 )
 COLAB_CU_FLOOR = 200
 SLOW_TTL_SECS = 15.0
+STALE_SAMPLE_SECS = 45.0
+THERMAL_CAUTION_C = 80
+THERMAL_HOT_C = 92
 COLUMBUS_TTL_SECS = 30.0
 
 _lock = threading.Lock()
@@ -592,6 +595,15 @@ def _gpu_thermals_from(diff: dict[str, Any]) -> list[dict[str, Any]]:
             g_util = _int_num(g.get("gpu_util_pct"))
             if g_util is None:
                 g_util = _int_num(g.get("util_pct"))
+            g_used = _int_num(g.get("vram_used_mb"))
+            g_total = _int_num(g.get("vram_total_mb"))
+            g_free = _int_num(
+                g.get("vram_free_mb")
+                if g.get("vram_free_mb") is not None
+                else (g.get("live_vram_free") if g.get("live_vram_free") is not None else g.get("free_vram_mb"))
+            )
+            if g_free is None and g_total is not None and g_used is not None and g_total >= g_used:
+                g_free = max(0, g_total - g_used)
             gpus.append({
                 "uuid": str(g.get("uuid") or "")[:18],
                 "name": str(g.get("name") or "")[:64],
@@ -600,8 +612,9 @@ def _gpu_thermals_from(diff: dict[str, Any]) -> list[dict[str, Any]]:
                 "power_cap_w": _float1(g.get("power_cap_w")),
                 "fan_pct": _int_num(g.get("fan_pct")),
                 "clock_mhz": _int_num(g.get("clock_mhz")),
-                "vram_used_mb": _int_num(g.get("vram_used_mb")),
-                "vram_total_mb": _int_num(g.get("vram_total_mb")),
+                "vram_used_mb": g_used,
+                "vram_total_mb": g_total,
+                "vram_free_mb": g_free,
                 "gpu_util_pct": g_util,
                 "gpus_linked_active": linked_active,
             })
@@ -647,6 +660,7 @@ def _flat_gpus_from(thermals: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "clock_mhz": g.get("clock_mhz"),
                 "vram_used_mb": g.get("vram_used_mb"),
                 "vram_total_mb": g.get("vram_total_mb"),
+                "vram_free_mb": g.get("vram_free_mb"),
                 "gpu_util_pct": g.get("gpu_util_pct"),
                 "gpus_linked_active": linked_active,
             })
@@ -773,6 +787,165 @@ def reset_npu() -> None:
         _npu_svc.update(at=0.0, value=None)
 
 
+def classify_readiness(
+    *,
+    observed_state: str,
+    temp_c: float | None,
+    sample_age_secs: float | None,
+    stale_after_secs: float = STALE_SAMPLE_SECS,
+) -> str:
+    """Honest fail-closed readiness state: stale/missing telemetry NEVER earns 'ready'."""
+    if sample_age_secs is None or isinstance(sample_age_secs, bool) or float(sample_age_secs) < 0 or float(sample_age_secs) > float(stale_after_secs):
+        return "unknown"
+    st = str(observed_state or "unknown").strip().lower()
+    if st in ("sleeping", "asleep", "off", "s5", "offline", "suspended"):
+        return "sleeping"
+    if st not in ("awake", "online", "active", "idle"):
+        return "unknown"
+    if temp_c is not None and not isinstance(temp_c, bool):
+        tf = float(temp_c)
+        if tf >= float(THERMAL_HOT_C):
+            return "hot"
+        if tf >= float(THERMAL_CAUTION_C):
+            return "caution"
+    return "ready"
+
+
+def single_gpu_fits_vram(
+    gpus: list[dict[str, Any]],
+    required_mb: int,
+    sample_age_secs: float | None,
+    *,
+    stale_after_secs: float = STALE_SAMPLE_SECS,
+) -> bool:
+    """True ONLY if at least ONE individual fresh GPU has >= required_mb free (NEVER sums across GPUs)."""
+    if sample_age_secs is None or isinstance(sample_age_secs, bool) or float(sample_age_secs) > float(stale_after_secs):
+        return False
+    req = max(0, int(required_mb))
+    for g in gpus or []:
+        if not isinstance(g, dict):
+            continue
+        if g.get("stale") is True:
+            continue
+        g_age = g.get("sample_age_secs", sample_age_secs)
+        if g_age is None or float(g_age) > float(stale_after_secs):
+            continue
+        free_mb = g.get("vram_free_mb")
+        if isinstance(free_mb, (int, float)) and not isinstance(free_mb, bool) and int(free_mb) >= req:
+            return True
+    return False
+
+
+def compute_fleet_readiness(
+    *,
+    gpus: list[dict[str, Any]] | None = None,
+    nodes: list[dict[str, Any]] | None = None,
+    host_temp_c: float | None = None,
+    sample_age_secs: float | None = None,
+    stale_after_secs: float = STALE_SAMPLE_SECS,
+) -> dict[str, Any]:
+    """Build honest read-only fleet readiness telemetry with per-GPU free VRAM and staleness bounds."""
+    age_val: float | None = None
+    if sample_age_secs is not None and not isinstance(sample_age_secs, bool):
+        f_age = float(sample_age_secs)
+        if f_age == f_age and f_age >= 0.0:
+            age_val = round(f_age, 1)
+    stale_overall = age_val is None or age_val > float(stale_after_secs)
+
+    gpu_rows: list[dict[str, Any]] = []
+    max_single_free: int | None = None
+    temps: list[float] = []
+    if host_temp_c is not None and not isinstance(host_temp_c, bool) and 0.0 < float(host_temp_c) < 130.0:
+        temps.append(round(float(host_temp_c), 1))
+
+    for g in gpus or []:
+        if not isinstance(g, dict):
+            continue
+        g_age = g.get("sample_age_secs", age_val)
+        g_age_clean = round(float(g_age), 1) if (g_age is not None and not isinstance(g_age, bool) and float(g_age) >= 0) else None
+        g_stale = g_age_clean is None or g_age_clean > float(stale_after_secs)
+        g_temp = _num(g.get("temp_c"))
+        if g_temp is not None and not g_stale and 0.0 < g_temp < 130.0:
+            temps.append(round(g_temp, 1))
+        g_free = _int_num(g.get("vram_free_mb"))
+        if g_free is not None and not g_stale:
+            if max_single_free is None or g_free > max_single_free:
+                max_single_free = g_free
+        g_obs = str(g.get("status") or "unknown").strip().lower()
+        g_ready = classify_readiness(
+            observed_state="awake" if g_obs in ("active", "online", "awake", "idle") else g_obs,
+            temp_c=g_temp,
+            sample_age_secs=g_age_clean,
+            stale_after_secs=stale_after_secs,
+        )
+        gpu_rows.append({
+            "worker_id": str(g.get("worker_id") or "unknown")[:64],
+            "name": str(g.get("name") or "")[:64],
+            "vram_free_mb": g_free,
+            "vram_total_mb": _int_num(g.get("vram_total_mb")),
+            "temp_c": round(g_temp, 1) if g_temp is not None else None,
+            "sample_age_secs": g_age_clean,
+            "stale": g_stale,
+            "readiness": g_ready,
+        })
+
+    node_rows: list[dict[str, Any]] = []
+    for n in nodes or []:
+        if not isinstance(n, dict):
+            continue
+        n_age = n.get("sample_age_secs", age_val)
+        n_age_clean = round(float(n_age), 1) if (n_age is not None and not isinstance(n_age, bool) and float(n_age) >= 0) else None
+        n_stale = n_age_clean is None or n_age_clean > float(stale_after_secs)
+        n_obs = str(n.get("observed_state") or n.get("state") or "unknown").strip().lower()
+        n_mode = str(n.get("power_mode") or "unknown").strip().lower()
+        n_temp = _num(n.get("temp_c"))
+        if n_temp is not None and not n_stale and 0.0 < n_temp < 130.0:
+            temps.append(round(n_temp, 1))
+        n_ready = classify_readiness(
+            observed_state=n_obs,
+            temp_c=n_temp,
+            sample_age_secs=n_age_clean,
+            stale_after_secs=stale_after_secs,
+        )
+        node_rows.append({
+            "id": str(n.get("id") or "")[:32],
+            "observed_state": n_obs,
+            "power_mode": n_mode,
+            "readiness": n_ready,
+            "temp_c": round(n_temp, 1) if n_temp is not None else None,
+            "sample_age_secs": n_age_clean,
+            "stale": n_stale,
+        })
+
+    max_temp = max(temps) if temps else None
+    all_states = [r["readiness"] for r in gpu_rows] + [r["readiness"] for r in node_rows]
+    if stale_overall:
+        overall = "unknown"
+    elif "hot" in all_states or (max_temp is not None and max_temp >= float(THERMAL_HOT_C)):
+        overall = "hot"
+    elif "caution" in all_states or (max_temp is not None and max_temp >= float(THERMAL_CAUTION_C)):
+        overall = "caution"
+    elif "ready" in all_states:
+        overall = "ready"
+    elif all_states and all(s == "sleeping" for s in all_states):
+        overall = "sleeping"
+    else:
+        overall = "unknown"
+
+    return {
+        "status": overall,
+        "sample_age_secs": age_val,
+        "stale_after_secs": int(stale_after_secs),
+        "stale": stale_overall,
+        "caution_c": THERMAL_CAUTION_C,
+        "hot_c": THERMAL_HOT_C,
+        "max_temp_c": max_temp,
+        "max_single_gpu_free_mb": max_single_free,
+        "gpus": gpu_rows,
+        "nodes": node_rows,
+    }
+
+
 def get_fleet_vitals(
     bundle_fn: Callable[[], dict[str, Any]],
     diffuser_fn: Callable[[], dict[str, Any]],
@@ -782,10 +955,17 @@ def get_fleet_vitals(
     nod = slow["nod"] if slow["nod"] is not None else {"available": False, "pending": True}
     nuc_npu = npu_vitals()
     thermals = slow["gpus"] or []
+    flat_gpus = _flat_gpus_from(thermals)
+    host = nuc_host_vitals()
+    readiness = compute_fleet_readiness(
+        gpus=flat_gpus,
+        host_temp_c=host.get("cpu_temp_c"),
+        sample_age_secs=slow["age_s"],
+    )
     return {
         "schema": 1,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "host": nuc_host_vitals(),
+        "host": host,
         "nod_spend": nod,
         "columbus": columbus_budget(),
         "colab_cu": colab_compute_units(),
@@ -793,10 +973,11 @@ def get_fleet_vitals(
         "npus": build_npus(nuc_npu, bool(slow.get("a15_online"))),
         "arc": arc_vitals(laya=slow.get("laya")),
         "gpu_thermals": thermals,
-        "gpus": _flat_gpus_from(thermals),
+        "gpus": flat_gpus,
         "hosts_linked_active": {
             str(r.get("worker_id") or "unknown"): bool(r.get("gpus_linked_active", False))
             for r in thermals if isinstance(r, dict)
         },
         "slow_age_s": slow["age_s"],
+        "readiness": readiness,
     }

@@ -125,10 +125,30 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
         else (raw.get("gpu_temp_c") if raw.get("gpu_temp_c") is not None else raw.get("cpu_temp_c"))
     )
 
+    if state in ("awake", "online", "active", "idle"):
+        observed_state = "awake"
+    elif state in ("sleeping", "asleep", "off", "s5", "offline", "suspended"):
+        observed_state = "sleeping"
+    elif state == "waking":
+        observed_state = "waking"
+    else:
+        observed_state = "unknown"
+
+    raw_age = raw.get("sample_age_secs")
+    sample_age: float | None = None
+    if raw_age is not None and not isinstance(raw_age, bool):
+        try:
+            fa = float(raw_age)
+            if fa == fa and fa >= 0.0:
+                sample_age = round(fa, 1)
+        except (TypeError, ValueError):
+            sample_age = None
+
     return {
         "id": nid,
         "power_mode": power_mode,
         "state": state,
+        "observed_state": observed_state,
         "role": role,
         "worker_id": worker_id,
         "worker_status": worker_status,
@@ -141,6 +161,7 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
         "lease_expires_at": raw_exp,
         "lease_reason": scrub_power_text(raw.get("lease_reason") or "", 160) or None,
         "temp_c": temp_c,
+        "sample_age_secs": sample_age,
         "last_wake_reason": scrub_power_text(raw.get("last_wake_reason") or "", 160) or None,
         "last_wake_ts": scrub_power_text(raw.get("last_wake_ts") or "", 40) or None,
         "last_sleep_reason": scrub_power_text(raw.get("last_sleep_reason") or "", 160) or None,
@@ -305,6 +326,8 @@ class PowerHub:
             return 503, {"ok": False, "error": f"powerd_offline:{type(exc).__name__}"}
 
     def get_power_status(self, *, audit_limit: int = 25) -> dict[str, Any]:
+        from .fleet_vitals import STALE_SAMPLE_SECS, classify_readiness, compute_fleet_readiness
+
         code_s, data_s = self._request("GET", "/v1/power/status", timeout=5.0, require_bearer=True)
         host_temp = self._read_host_temp_c()
         if code_s != 200 or not isinstance(data_s, dict) or data_s.get("ok") is False:
@@ -315,9 +338,31 @@ class PowerHub:
                 "nodes": [],
                 "audit": [],
                 "thermal_guard": _compute_thermal_guard([], host_temp_c=host_temp),
+                "readiness": compute_fleet_readiness(nodes=[], host_temp_c=host_temp, sample_age_secs=None),
                 "error": scrub_power_text(data_s.get("error") if isinstance(data_s, dict) else "powerd_offline", 120),
             }
+
+        raw_top_age = data_s.get("sample_age_secs")
+        top_age: float | None = 0.0
+        if raw_top_age is not None and not isinstance(raw_top_age, bool):
+            try:
+                fa = float(raw_top_age)
+                top_age = round(fa, 1) if (fa == fa and fa >= 0.0) else None
+            except (TypeError, ValueError):
+                top_age = None
+
         nodes = [n for n in (_normalize_node(x) for x in (data_s.get("nodes") or [])) if n is not None]
+        for n in nodes:
+            n_age = n["sample_age_secs"] if n["sample_age_secs"] is not None else top_age
+            n["sample_age_secs"] = n_age
+            n["stale"] = bool(n_age is None or float(n_age) > STALE_SAMPLE_SECS)
+            n["readiness"] = classify_readiness(
+                observed_state=n["observed_state"],
+                temp_c=n["temp_c"],
+                sample_age_secs=n_age,
+                stale_after_secs=STALE_SAMPLE_SECS,
+            )
+
         code_a, data_a = self._request("GET", "/v1/power/audit", timeout=5.0, require_bearer=True)
         raw_events = (data_a.get("events") if isinstance(data_a, dict) else []) if code_a == 200 else []
         return {
@@ -327,6 +372,7 @@ class PowerHub:
             "nodes": nodes,
             "audit": _normalize_audit(raw_events, limit=audit_limit),
             "thermal_guard": _compute_thermal_guard(nodes, host_temp_c=host_temp),
+            "readiness": compute_fleet_readiness(nodes=nodes, host_temp_c=host_temp, sample_age_secs=top_age),
             "error": "",
         }
 

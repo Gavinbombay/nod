@@ -777,6 +777,189 @@ class EvidenceComposer:
             "summary": scrub_evidence_text(" ".join(summary_bits), 240),
         }
 
+    # ------------------------------------------------------------------
+    # R10-C: Checksummed Evidence Brief Export (.md + companion .sha256)
+    # ------------------------------------------------------------------
+    def build_brief_markdown(self, record_id: str) -> tuple[int, dict[str, Any]]:
+        """Build pure LF-normalized, strictly scrubbed Markdown brief for CASE-* or completed COUNCIL-*.
+
+        Security & integrity invariants:
+        - NO self-referential hash footer inside the Markdown bytes.
+        - Returns exact UTF-8 bytes + sha256 hex so companion `.sha256` and `X-Content-SHA256`
+          match `sha256sum <ID>-brief.md` byte-for-byte.
+        - Re-checks scope on linked related cases and scrubs all text for secrets, PEMs, MACs,
+          RFC1918 IPs, internal paths, tags, and em/en dashes.
+        """
+        raw_id = str(record_id or "").strip()
+        if not raw_id or not ID_RE.match(raw_id):
+            return 400, {"ok": False, "error": "invalid_record_id"}
+
+        safe_slug = re.sub(r"[^A-Za-z0-9._-]", "_", raw_id)[:64]
+        up_id = raw_id.upper()
+
+        if up_id.startswith("COUNCIL-"):
+            council = self.db.get_cli_council(raw_id)
+            if not council:
+                return 404, {"ok": False, "error": "council_not_found"}
+            if str(council.get("status") or "").upper() != "COMPLETED":
+                return 409, {
+                    "ok": False,
+                    "error": "council_not_completed",
+                    "message": "Only COMPLETED blinded councils can be exported as an evidence brief.",
+                }
+            md_text = self._render_council_brief_md(council)
+            filename = f"{safe_slug}-brief.md"
+        else:
+            case = self.db.get_case(raw_id)
+            if not case:
+                return 404, {"ok": False, "error": "case_not_found"}
+            md_text = self._render_case_brief_md(case)
+            filename = f"{safe_slug}-brief.md"
+
+        # Guarantee strict LF line endings and zero em/en dashes across exact exported bytes.
+        norm_md = md_text.replace("\r\n", "\n").replace("\r", "\n").replace("\u2014", " - ").replace("\u2013", "-")
+        if not norm_md.endswith("\n"):
+            norm_md += "\n"
+        md_bytes = norm_md.encode("utf-8")
+        digest_hex = hashlib.sha256(md_bytes).hexdigest()
+        sha_line = f"{digest_hex}  {filename}\n"
+        return 200, {
+            "ok": True,
+            "record_id": raw_id,
+            "filename": filename,
+            "sha256_filename": f"{filename}.sha256",
+            "sha256": digest_hex,
+            "markdown_bytes": md_bytes,
+            "sha256_bytes": sha_line.encode("utf-8"),
+        }
+
+    def _render_case_brief_md(self, case: dict[str, Any]) -> str:
+        cid = scrub_evidence_text(case.get("id") or "", 64)
+        title = _case_display_title(case, 180)
+        status = scrub_evidence_text(case.get("status") or "OPEN", 32).upper()
+        verdict = scrub_evidence_text(case.get("verdict") or "UNSET", 48)
+        url = _safe_public_url(case.get("target_url"))
+        src_upd = scrub_evidence_text(case.get("source_updated_at") or "", 64)
+        ap_dig = str(case.get("approval_digest") or "").strip().lower()
+        if not (len(ap_dig) == 64 and all(c in "0123456789abcdef" for c in ap_dig)):
+            ap_dig = ""
+
+        lines: list[str] = [
+            f"# Evidence Brief: {cid}",
+            "",
+            f"- Title: {title}",
+            f"- Status: {status}",
+            f"- Verdict: {verdict}",
+        ]
+        if url:
+            lines.append(f"- Target URL: {url}")
+        if src_upd:
+            lines.append(f"- Source Updated At: {src_upd}")
+        if ap_dig:
+            lines.append(f"- Approval Digest (SHA-256): {ap_dig}")
+
+        council_obj = case.get("council") if isinstance(case.get("council"), dict) else {}
+        inv = council_obj.get("investigator") if isinstance(council_obj.get("investigator"), dict) else {}
+        findings = [scrub_evidence_text(f, 240) for f in (inv.get("findings") or [])[:8] if str(f or "").strip()]
+        trace_notes: list[str] = []
+        for tr in (case.get("tool_trace") or [])[:10]:
+            if not isinstance(tr, dict):
+                continue
+            tool = scrub_evidence_text(tr.get("tool") or "probe", 48)
+            st = scrub_evidence_text(tr.get("status") or "ok", 24)
+            summ = scrub_evidence_text(tr.get("summary") or "", 200)
+            if summ:
+                trace_notes.append(f"[{tool} / {st}] {summ}")
+
+        lines.extend(["", "## Citations and Findings"])
+        if findings or trace_notes:
+            for f in findings:
+                lines.append(f"- {f}")
+            for tn in trace_notes:
+                lines.append(f"- {tn}")
+        else:
+            lines.append("- None recorded.")
+
+        pr_chk = scrub_pr_checklist(case.get("pr_checklist"))
+        if pr_chk and pr_chk.get("items"):
+            lines.extend(["", "## PR Review Checklist"])
+            if pr_chk.get("head_sha"):
+                lines.append(f"- Reviewed Head SHA: {pr_chk['head_sha']}")
+            if pr_chk.get("head_ref") or pr_chk.get("base_ref"):
+                lines.append(f"- Branches: {pr_chk.get('head_ref') or 'unknown'} -> {pr_chk.get('base_ref') or 'unknown'}")
+            lines.append(f"- Files Reviewed: {int(pr_chk.get('files_reviewed_count') or 0)}")
+            if pr_chk.get("diff_truncated"):
+                lines.append(f"- WARNING: {pr_chk.get('truncated_warning') or 'Truncated diff (>24 KiB): inspect remaining files manually.'}")
+            for it in pr_chk["items"]:
+                files_str = ", ".join(it.get("files") or [])
+                lines.append(
+                    f"- [{it['severity'].upper()} / {it['category']}] {it['title']} "
+                    f"(Files: {files_str}) - {it['verify']}"
+                )
+
+        # Re-check scope on related earlier cases cleanly via deterministic find_related_cases().
+        st_rel, rel_res = self.find_related_cases(str(case.get("id") or ""), limit=5)
+        rel_rows = rel_res.get("related") if (st_rel == 200 and isinstance(rel_res, dict)) else []
+        lines.extend(["", "## Related Earlier Cases"])
+        if rel_rows:
+            for r in rel_rows:
+                lines.append(
+                    f"- {r['case_id']} ({r['source_type']}, reason={r['reason']}, ref={r['matched_ref']}, "
+                    f"sha256:{r['digest_prefix']}): {r['cited_passage']}"
+                )
+        else:
+            lines.append("- None linked.")
+
+        return "\n".join(lines) + "\n"
+
+    def _render_council_brief_md(self, council: dict[str, Any]) -> str:
+        coid = scrub_evidence_text(council.get("id") or "", 64)
+        ws = scrub_evidence_text(council.get("workspace_slug") or "", 64)
+        prompt = scrub_evidence_text(council.get("prompt") or "", 240)
+        digest = str(council.get("digest_sha256") or "").strip().lower()
+        arb = council.get("arbiter") if isinstance(council.get("arbiter"), dict) else {}
+        dissent = council.get("minority_dissent") if isinstance(council.get("minority_dissent"), dict) else {}
+        reveal = council.get("blind_reveal") if isinstance(council.get("blind_reveal"), dict) else {}
+
+        lines: list[str] = [
+            f"# Blinded Council Evidence Brief: {coid}",
+            "",
+            f"- Workspace: {ws or 'unspecified'}",
+            f"- Prompt: {prompt}",
+            "- Auto-Execute: false",
+            f"- Canonical Receipt SHA-256: {digest}",
+            f"- Winner: {scrub_evidence_text(arb.get('winner_label') or 'COMPLETED', 48)}",
+            f"- Rationale: {scrub_evidence_text(arb.get('rationale') or '', 280)}",
+        ]
+        if reveal:
+            rev_s = ", ".join(f"{k}={scrub_evidence_text(v, 40)}" for k, v in sorted(reveal.items()))
+            lines.append(f"- Post-Arbitration Reveal: {rev_s}")
+
+        lines.extend(["", "## Proposals"])
+        for p in (council.get("proposals") or []):
+            if not isinstance(p, dict):
+                continue
+            lbl = scrub_evidence_text(p.get("label") or "Proposal", 32)
+            rb = p.get("rubric") if isinstance(p.get("rubric"), dict) else {}
+            tot = int(rb.get("total") or 0)
+            cits = [scrub_evidence_text(c, 96) for c in (p.get("citations") or [])[:8]]
+            lines.append(f"- {lbl} (score {tot}/20): {scrub_evidence_text(p.get('summary') or '', 200)}")
+            if cits:
+                lines.append(f"  - Citations: {', '.join(cits)}")
+
+        lines.extend(["", "## Minority Dissent"])
+        if dissent.get("present"):
+            lines.append(f"- Summary: {scrub_evidence_text(dissent.get('summary') or '', 240)}")
+            for pt in (dissent.get("points") or [])[:4]:
+                lines.append(f"- Point: {scrub_evidence_text(pt, 240)}")
+            dcits = [scrub_evidence_text(c, 96) for c in (dissent.get("evidence_citations") or [])[:8]]
+            if dcits:
+                lines.append(f"- Evidence Citations: {', '.join(dcits)}")
+        else:
+            lines.append("- None recorded.")
+
+        return "\n".join(lines) + "\n"
+
 
 def scrub_pr_checklist(raw: Any) -> dict[str, Any]:
     """Re-scrub a PR review checklist dictionary so no sensitive strings ever persist."""

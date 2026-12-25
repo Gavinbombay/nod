@@ -978,6 +978,32 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if self.command != "HEAD":
                 self.wfile.write(data)
 
+        def _serve_evidence_brief(self, record_id: str, *, want_sha256: bool = False) -> None:
+            """R10-C: Serve scrubbed checksummed Evidence Brief (.md) or companion .sha256."""
+            st_b, res_b = app.evidence_composer.build_brief_markdown(record_id)
+            if st_b != 200 or not res_b.get("ok"):
+                self._send_json(st_b, res_b)
+                return
+            digest = str(res_b["sha256"])
+            if want_sha256:
+                raw = bytes(res_b["sha256_bytes"])
+                ctype = "text/plain; charset=utf-8"
+                fname = str(res_b["sha256_filename"])
+            else:
+                raw = bytes(res_b["markdown_bytes"])
+                ctype = "text/markdown; charset=utf-8"
+                fname = str(res_b["filename"])
+            safe_fname = re.sub(r"[^A-Za-z0-9._-]", "_", fname)[:96]
+            self.send_response(HTTPStatus.OK)
+            self._send_common_headers()
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Disposition", f'attachment; filename="{safe_fname}"')
+            self.send_header("X-Content-SHA256", digest)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(raw)
+
         def _serve_receipt_artifact(self, receipt_id: str) -> None:
             """R6-A: Serve PNG/MP4 artifact recorded on a fleet_receipt with magic, size, and SHA-256 checks."""
             rid = str(receipt_id or "").strip()
@@ -1154,9 +1180,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/automations/cases/") and path.endswith("/related") and len([p for p in path.split("/") if p]) == 5)
+                    or (path.startswith("/api/automations/cases/") and path.endswith("/brief.md") and len([p for p in path.split("/") if p]) == 5)
                     or (path.startswith("/api/fleet/receipts/") and path.endswith("/artifact") and len([p for p in path.split("/") if p]) == 5)
                     or (path.startswith("/api/cli-agents/runs/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/cli-agents/councils/") and len([p for p in path.split("/") if p]) == 4)
+                    or (path.startswith("/api/cli-agents/councils/") and path.endswith("/brief.md") and len([p for p in path.split("/") if p]) == 5)
                 )
                 bridge_get_ok = (
                     (path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
@@ -1633,6 +1661,10 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     st_rel, res_rel = app.evidence_composer.find_related_cases(parts[3], limit=lim_q)
                     self._send_json(st_rel, res_rel)
                     return
+                if len(parts) == 5 and parts[4] == "brief.md":
+                    fmt_q = (qs.get("format") or ["md"])[0].strip().lower()
+                    self._serve_evidence_brief(parts[3], want_sha256=(fmt_q == "sha256"))
+                    return
 
             if path == "/api/automations/rules":
                 st_q = (qs.get("status") or [""])[0].strip()
@@ -1693,6 +1725,10 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 4:
                     st_c, res_c = app.cli_agents.get_council(parts[3])
                     self._send_json(st_c, res_c)
+                    return
+                if len(parts) == 5 and parts[4] == "brief.md":
+                    fmt_q = (qs.get("format") or ["md"])[0].strip().lower()
+                    self._serve_evidence_brief(parts[3], want_sha256=(fmt_q == "sha256"))
                     return
 
             if path == "/api/chat/live":
