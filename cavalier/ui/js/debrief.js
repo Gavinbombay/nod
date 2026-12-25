@@ -1,4 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=69";
+import { getPersona } from "/js/persona-store.js?v=70";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=70";
 /* Cavalier MFD: Morning Daily Debrief (v26 REQ-15 C5)
  * Live telemetry only, zero LLM calls on load. Dismissal is stored per local day.
  * "Brief me" hands a read-only prompt to Chat; nothing is approved, queued or posted.
@@ -75,6 +76,19 @@ export function createDebrief(ctx) {
     const fleetNote = $("debrief-fleet-note");
     fleetNote.textContent = !state.status ? "" : !n.fleetUp ? "Diffuser offline" : (n.linkedNote || (n.halted ? "HALT engaged" : "workers online"));
     fleetNote.title = fleetNote.textContent;
+    const opsEl = $("debrief-ops");
+    if (opsEl) {
+      const opsHtml = getOps() ? opsAttentionHtml(escText, { compact: true }) : "";
+      opsEl.hidden = !opsHtml;
+      if (opsEl.__opsHtml !== opsHtml) {
+        opsEl.innerHTML = opsHtml;
+        opsEl.__opsHtml = opsHtml;
+      }
+    }
+  }
+
+  function escText(v) {
+    return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
   async function loadDebriefTimeline() {
@@ -93,6 +107,7 @@ export function createDebrief(ctx) {
     switchPage("chat");
     renderDebrief();
     loadDebriefTimeline();
+    loadOps(true);
   }
 
   function dismissDailyDebrief() {
@@ -156,11 +171,20 @@ export function createDebrief(ctx) {
     if ($("btn-debrief-brief")) $("btn-debrief-brief").addEventListener("click", () => projectMorningBrief());
     subscribe("status", () => renderDebrief());
     subscribe("social", () => renderDebrief());
+    onOpsChange(() => renderDebrief());
+    const opsEl = $("debrief-ops");
+    if (opsEl) {
+      opsEl.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-ops-act]");
+        if (b && handleOpsClick(b)) e.stopPropagation();
+      });
+    }
   }
 
   function initDebrief() {
     renderDebrief();
     if (debrief.forced || !debriefDismissedToday()) loadDebriefTimeline();
+    loadOps(false);
   }
 
   return {

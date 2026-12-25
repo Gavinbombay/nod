@@ -1,4 +1,6 @@
-import { getPersona } from "/js/persona-store.js?v=69";
+import { getPersona } from "/js/persona-store.js?v=70";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=70";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=70";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -231,7 +233,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=69");
+      mod = await import("/spatial-holo.js?v=70");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -890,6 +892,7 @@ export function createHoloDeck(ctx) {
         ${r.reason_scrubbed ? `<div class="hcw-rcpt-reason">${esc(r.reason_scrubbed)}</div>` : ""}
         <div class="hcw-rcpt-foot mono">
           <span>${r.job_id ? esc(r.job_id) : esc(r.idempotency_key || rid)}${age ? ` · ${esc(age)}` : ""}</span>
+          ${isPreviewableReceipt(r) ? `<button type="button" class="hcw-rcpt-check mono" data-holo-act="preview-artifact" data-holo-id="${esc(rid)}">Preview Artifact</button>` : ""}
           ${st === "outcome_unknown" ? `<button type="button" class="hcw-rcpt-check mono" data-holo-act="check-receipt" data-holo-id="${esc(rid)}" ${checking ? "disabled" : ""}>${checking ? "Checking..." : "Check Status"}</button>` : ""}
         </div>
       </div>`;
@@ -1082,10 +1085,12 @@ export function createHoloDeck(ctx) {
     if (!state.authenticated) {
       return `<div class="hcw-eyebrow mono">Dossiers &amp; Heartbeats</div><div class="hcw-empty">Unlock Cavalier to inspect living dossiers and quiet heartbeats.</div>`;
     }
+    if (!getOps()) loadOps(false);
+    const opsBlock = getOps() ? opsAttentionHtml(esc) : "";
     const ov = holo.autoData;
     if (!ov) {
       if (!holo.autoLoading && (!holo.autoFailedAt || Date.now() - holo.autoFailedAt > 15000)) loadAutomationsWing();
-      return `<div class="hcw-eyebrow mono">Dossiers &amp; Heartbeats</div><div class="hcw-empty">Loading living dossiers and heartbeat pulses...</div>`;
+      return `${opsBlock}<div class="hcw-eyebrow mono">Dossiers &amp; Heartbeats</div><div class="hcw-empty">Loading living dossiers and heartbeat pulses...</div>`;
     }
     const k = ov.kpis || {};
     const cases = Array.isArray(ov.cases) ? ov.cases : [];
@@ -1119,7 +1124,7 @@ export function createHoloDeck(ctx) {
         ${age ? `<span class="hcw-pulse-age mono">${esc(age)}</span>` : ""}
       </div>`;
     }).join("") || `<div class="hcw-empty">No heartbeat pulses recorded yet.</div>`;
-    return `<div class="hcw-eyebrow mono" style="display:flex;justify-content:space-between;align-items:center">
+    return `${opsBlock}<div class="hcw-eyebrow mono" style="display:flex;justify-content:space-between;align-items:center">
         <span>Living Dossiers (${cases.length})</span>
         <button type="button" class="hcw-expand mono" data-holo-act="refresh-dossiers">Refresh</button>
       </div>
@@ -1132,6 +1137,7 @@ export function createHoloDeck(ctx) {
         <button type="button" class="hcw-btn" data-holo-act="open-automations">Open Automations</button>
       </div>`;
   }
+  onOpsChange(() => { if (holo.on && holo.wing === "dossiers") renderWing(); });
   function renderWing() {
     const body = $("holo-wing-body");
     if (!body || !holo.on) return;
@@ -1336,6 +1342,8 @@ export function createHoloDeck(ctx) {
         }
       });
       wing.addEventListener("click", (e) => {
+        const opsBtn = e.target.closest("[data-ops-act]");
+        if (opsBtn) { handleOpsClick(opsBtn); return; }
         const reasonBtn = e.target.closest("[data-holo-wol-reason]");
         if (reasonBtn) {
           holo.wolReason = reasonBtn.getAttribute("data-holo-wol-reason") || "Interactive session";
@@ -1391,6 +1399,10 @@ export function createHoloDeck(ctx) {
         }
         else if (act === "clear-node") { holo.selectedNode = ""; holo.confirmSleepNode = ""; holo.wolAlert = null; setFocus(""); renderWing(); }
         else if (act === "check-receipt") checkFleetReceipt(id || "");
+        else if (act === "preview-artifact") {
+          const rc = holo.receipts.find((x) => String(x.receipt_id || "") === String(id || ""));
+          if (rc) previewReceiptArtifact(rc);
+        }
         else if (act === "open-fleet") switchPage("system");
         else if (act === "open-projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
         else if (act === "refresh-projects") { loadProjectsWing(true); }

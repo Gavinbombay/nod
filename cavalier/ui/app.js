@@ -1,27 +1,29 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=69";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=70";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=69";
-import { createDebrief } from "/js/debrief.js?v=69";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=69";
-import { createDiffCompare } from "/js/diff-compare.js?v=69";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=69";
-import { createMobileGlass } from "/js/mobile-glass.js?v=69";
-import { createApprovalRail } from "/js/approval-rail.js?v=69";
-import { createCommandPalette } from "/js/command-palette.js?v=69";
-import { createTimeline } from "/js/timeline.js?v=69";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=69";
-import { createDeckOverview } from "/js/deck-overview.js?v=69";
-import { createFleetView } from "/js/fleet-view.js?v=69";
-import { createSocialTriage } from "/js/social-triage.js?v=69";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=69";
-import { createChatView } from "/js/chat-view.js?v=69";
-import { createMemoryView } from "/js/memory-view.js?v=69";
-import { createHoloDeck } from "/js/holo-deck.js?v=69";
-import { createHudDirector } from "/js/hud-director.js?v=69";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=69";
-import { createSocialHub } from "/js/social-hub.js?v=69";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=69";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
+import { createAppsDeck } from "/js/apps-deck.js?v=70";
+import { createDebrief } from "/js/debrief.js?v=70";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=70";
+import { createDiffCompare } from "/js/diff-compare.js?v=70";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=70";
+import { createMobileGlass } from "/js/mobile-glass.js?v=70";
+import { createApprovalRail } from "/js/approval-rail.js?v=70";
+import { createCommandPalette } from "/js/command-palette.js?v=70";
+import { createTimeline } from "/js/timeline.js?v=70";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=70";
+import { createDeckOverview } from "/js/deck-overview.js?v=70";
+import { createFleetView } from "/js/fleet-view.js?v=70";
+import { createSocialTriage } from "/js/social-triage.js?v=70";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=70";
+import { createChatView } from "/js/chat-view.js?v=70";
+import { createMemoryView } from "/js/memory-view.js?v=70";
+import { createHoloDeck } from "/js/holo-deck.js?v=70";
+import { createHudDirector } from "/js/hud-director.js?v=70";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=70";
+import { createSocialHub } from "/js/social-hub.js?v=70";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=70";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=70";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=70";
+import { initOpsAttention } from "/js/ops-attention.js?v=70";
 (() => {
   "use strict";
 
@@ -335,6 +337,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
     const gateEl = $("pin-gate");
     const alreadyLockedWithInput = !forceClear && !state.authenticated && gateEl && !gateEl.classList.contains("hidden") && state.pinBuffer.length > 0;
     state.authenticated = false;
+    try { if (typeof artifactViewer !== "undefined" && artifactViewer && artifactViewer.isOpen()) artifactViewer.close(); } catch {}
     if (!alreadyLockedWithInput) {
       state.pinBuffer = "";
     }
@@ -808,7 +811,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=69");
+      mod = await import("/spatial-stage.js?v=70");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -858,7 +861,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=69");
+      mod = await import("/spatial-core.js?v=70");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1899,6 +1902,10 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
       switchPage(bay === "fleet" ? "system" : bay === "memory" ? "memory" : "chat");
     },
   });
+
+  /* v70 R6-A/R6-B: race-safe receipt artifact viewer + read-only Operations & Attention feed. */
+  const artifactViewer = installArtifactViewer({ showToast });
+  initOpsAttention({ api, switchPage, isAuthed: () => Boolean(state.authenticated) });
 
   /* v29 REQ-18: Morning Daily Debrief lives in js/debrief.js. */
   const {

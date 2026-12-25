@@ -1,3 +1,4 @@
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=70";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -700,6 +701,7 @@ export function createFleetView(ctx) {
       renderFleetJobs();
       renderFleetVitalsRibbon();
       renderPowerPanel();
+      renderFleetReceiptsPanel();
       applyFleetView();
     }
     renderFleetBars(d);
@@ -926,7 +928,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=69");
+      mod = await import("/spatial-fleet.js?v=70");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1566,7 +1568,7 @@ export function createFleetView(ctx) {
           <span class="mc-badge is-${tone} mono">${esc(lbl)}${r.http_status != null ? ` · ${esc(r.http_status)}` : ""}</span>
         </div>
         <div class="fp-card-meta mono">${r.job_id ? `job:${esc(r.job_id)}` : esc(r.idempotency_key || rid)}${r.reason_scrubbed ? ` · ${esc(r.reason_scrubbed)}` : ""}</div>
-        ${st === "outcome_unknown" ? `<div class="fp-card-actions"><button type="button" class="hw-btn hw-btn-sm" data-fr-check="${esc(rid)}" ${fleetReceiptBusy === rid ? "disabled" : ""}>${fleetReceiptBusy === rid ? "Checking..." : "Check Status"}</button></div>` : ""}
+        ${st === "outcome_unknown" || isPreviewableReceipt(r) ? `<div class="fp-card-actions">${isPreviewableReceipt(r) ? `<button type="button" class="hw-btn hw-btn-sm" data-fr-preview="${esc(rid)}">Preview Artifact</button>` : ""}${st === "outcome_unknown" ? `<button type="button" class="hw-btn hw-btn-sm" data-fr-check="${esc(rid)}" ${fleetReceiptBusy === rid ? "disabled" : ""}>${fleetReceiptBusy === rid ? "Checking..." : "Check Status"}</button>` : ""}</div>` : ""}
       </div>`;
     }).join("");
     el.innerHTML = `<div class="fp-head"><span class="hud-section-label">Fleet Job Receipts</span><button type="button" class="hw-btn hw-btn-sm" data-fr-refresh="1">Refresh Receipts</button></div><div class="fp-grid">${cards}</div>`;
@@ -1574,6 +1576,12 @@ export function createFleetView(ctx) {
       el.__frBound = true;
       el.addEventListener("click", (e) => {
         if (e.target.closest("[data-fr-refresh]")) { loadFleetReceiptsPanel(true); return; }
+        const pv = e.target.closest("[data-fr-preview]");
+        if (pv) {
+          const rc = fleetReceiptsList.find((x) => String(x.receipt_id || "") === pv.getAttribute("data-fr-preview"));
+          if (rc) previewReceiptArtifact(rc);
+          return;
+        }
         const b = e.target.closest("[data-fr-check]");
         if (b) checkFleetReceiptFromFleet(b.getAttribute("data-fr-check"));
       });

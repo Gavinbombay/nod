@@ -3,7 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=69";
+import { renderUnifiedDiff } from "./diff-compare.js?v=70";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=70";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -517,6 +518,7 @@ export function createCliAgentsPanel(ctx) {
         <span class="mc-badge is-${receiptTone(rcpt.status)} mono">${esc(receiptLabel(rcpt.status))}${rcpt.http_status ? ` (${esc(rcpt.http_status)})` : ""}</span>
       </div>
       <div class="cli-detail-meta mono">${rcpt.job_id ? `job:${esc(rcpt.job_id)} · ` : ""}${rcpt.receipt_id ? esc(rcpt.receipt_id) : ""}${rcpt.reason_scrubbed ? ` · ${esc(rcpt.reason_scrubbed)}` : ""}</div>
+      ${isPreviewableReceipt(rcpt) ? `<div class="cli-rcpt-actions"><button type="button" class="hw-btn hw-btn-sm" data-cli-act="preview-artifact" data-id="${esc(String(run.id || run.run_id || ""))}">Preview Artifact</button><span class="mono cli-rcpt-art">${esc(rcpt.artifact_name)}</span></div>` : ""}
     </div>` : "";
 
     return `<div class="cli-detail-card">
@@ -922,6 +924,11 @@ export function createCliAgentsPanel(ctx) {
       if (!actEl) return;
       const act = actEl.getAttribute("data-cli-act");
       const id = actEl.getAttribute("data-id") || "";
+      if (act === "preview-artifact") {
+        const run = st.details[id] || st.runs.find((r) => String(r.id || r.run_id || "") === id);
+        if (run && run.receipt) previewReceiptArtifact(run.receipt);
+        return;
+      }
       if (act === "launch") dispatchRun();
       else if (act === "launch-council") dispatchCouncil();
       else if (act === "refresh") { loadCatalog(); loadRuns(); loadCouncils({ silent: true }); }
