@@ -4230,7 +4230,7 @@ html[data-theme="midnight-amber"][data-spatial="on"] { --ink-muted: #A89785; }
  * ============================================================ */
 .mfd-shell.is-locked { opacity: 0; visibility: hidden; filter: blur(12px); transform: scale(0.985); }
 .mfd-shell.deck-resolve {
-  transition: opacity 280ms var(--ease), filter 280ms var(--ease), transform 280ms var(--ease);
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), filter 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 html[data-spatial="on"] .pin-gate {
   background:
@@ -10330,4 +10330,353 @@ html[data-hud="holo"] .halt-banner,
     justify-content: flex-end;
     gap: 6px;
   }
+}
+
+/* ==========================================================================
+ * v63 OPTICAL HOLO DEFAULT, COLLISION FIXES & AUTOMATIONS WING
+ * ========================================================================== */
+
+/* Hero PIN gate atmospheric rotating telemetry ring (hidden in Mission theme) */
+.pin-crest-stage {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 184px;
+  height: 184px;
+  margin-bottom: 12px;
+}
+.pin-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 184px;
+  height: 184px;
+  overflow: visible;
+  pointer-events: none;
+  animation: pin-ring-spin 36s linear infinite;
+  filter: drop-shadow(0 0 8px rgba(var(--holo-a-rgb), 0.42));
+}
+.pin-ring-outer {
+  fill: none;
+  stroke: rgba(var(--holo-a-rgb), 0.24);
+  stroke-width: 1;
+}
+.pin-ring-ticks {
+  fill: none;
+  stroke: rgba(var(--holo-a-rgb), 0.34);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+.pin-ring-arc-a {
+  fill: none;
+  stroke: rgba(var(--holo-a-rgb), 0.88);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.pin-ring-arc-b {
+  fill: none;
+  stroke: rgba(var(--holo-b-rgb), 0.86);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.pin-ring-arc-c {
+  fill: none;
+  stroke: rgba(var(--holo-a2-rgb), 0.65);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+@keyframes pin-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+html[data-theme="mission"] .pin-crest-stage {
+  width: auto;
+  height: auto;
+  margin-bottom: 8px;
+}
+.pin-key { touch-action: manipulation; }
+
+/* Chat Stop button stays hidden while idle; shown only while actively streaming */
+#btn-chat-stop[hidden] { display: none !important; }
+/* Mission Control quick-brief button belongs only to Mission Control desktop header */
+html:not([data-theme="mission"]) #btn-mc-brief,
+html:not([data-theme="mission"]) #btn-mc-search,
+html:not([data-theme="mission"]) .mc-breadcrumb { display: none !important; }
+
+/* Smooth 380ms optical entrance for Holo Stage wings and center table */
+html[data-hud="holo"] .mfd-shell.deck-resolve .holo-stage,
+html[data-hud="holo"] .mfd-shell.deck-resolve .instrument-bay,
+html[data-hud="holo"] .mfd-shell.deck-resolve .holo-context-wing,
+html[data-hud="holo"] .mfd-shell.deck-resolve .holo-dock {
+  transition: opacity 380ms cubic-bezier(0.22, 1, 0.36, 1), transform 380ms cubic-bezier(0.22, 1, 0.36, 1), filter 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pin-ring-svg { animation: none; }
+  html[data-hud="holo"] .mfd-shell.deck-resolve .holo-stage,
+  html[data-hud="holo"] .mfd-shell.deck-resolve .instrument-bay,
+  html[data-hud="holo"] .mfd-shell.deck-resolve .holo-context-wing,
+  html[data-hud="holo"] .mfd-shell.deck-resolve .holo-dock { transition: none; }
+}
+
+@media (min-width: 1180px) {
+  /* Hide Classic-only top bar chrome when Optical Holo HUD is active */
+  html[data-hud="holo"] .mc-breadcrumb,
+  html[data-hud="holo"] #btn-mc-search,
+  html[data-hud="holo"] #btn-mc-brief {
+    display: none !important;
+  }
+  html[data-hud="holo"] #top-annunciator .mission-ticker {
+    min-width: 0;
+    flex: 0 1 380px;
+    max-width: 380px;
+    overflow: hidden;
+  }
+  html[data-hud="holo"] #top-annunciator .ticker-main {
+    max-width: 100%;
+    min-width: 0;
+  }
+  html[data-hud="holo"] #top-annunciator .ticker-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Optical Holo radar node labels: crisp dark glass pills, core cleanly below orb */
+  html[data-hud="holo"] .holo-node-label {
+    background: rgba(3, 10, 20, 0.72);
+    border: 1px solid rgba(var(--holo-a-rgb), 0.18);
+    border-radius: 6px;
+    padding: 3px 8px;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+  }
+  html[data-hud="holo"] .holo-node-label.is-core {
+    transform: translate(-50%, 0);
+    background: rgba(3, 10, 20, 0.72);
+    border: 1px solid rgba(var(--holo-a-rgb), 0.24);
+    font-size: 13px;
+    letter-spacing: 0.2em;
+    font-weight: 500;
+  }
+  html[data-hud="holo"] .holo-node-label.is-above {
+    transform: translate(-50%, -100%);
+  }
+
+  /* Left Curved Chat Wing: zero header collision across 1180px..2560px + spacious footer */
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) .chat-head-bar #chat-budget-gauge,
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) .chat-head-bar #btn-dock-dossier,
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-cap-auto {
+    display: none !important;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) .chat-head-bar {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    left: auto !important;
+    width: 100% !important;
+    order: -1;
+    flex: none;
+    padding: 10px 12px 2px !important;
+    margin: 0 !important;
+    justify-content: flex-end !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) .holo-wing-crest {
+    order: 0;
+    margin-top: 24px !important;
+    padding: 0 14px 8px 14px !important;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row {
+    padding: 6px 14px 2px;
+    gap: 5px;
+    border-top: 1px solid rgba(var(--holo-a-rgb), 0.12);
+    margin-top: 2px;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-mode-bar {
+    padding: 2px;
+    border-radius: 999px;
+    background: rgba(4, 14, 26, 0.52);
+    border-color: rgba(var(--holo-a-rgb), 0.24);
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-mode-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 11px;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-ctx-add,
+  html[data-hud="holo"] .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-ctx-chip {
+    height: 22px;
+    font-size: 10.5px;
+    padding: 0 8px;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-composer {
+    padding: 10px 14px 14px !important;
+  }
+
+  /* Right Context Wing: 5 clean tabs, unclipped live telemetry waves, Dossiers cards */
+  html[data-hud="holo"] .hcw-tabs {
+    padding: 4px 14px 0;
+    gap: 2px;
+  }
+  html[data-hud="holo"] .hcw-tab {
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    padding: 8px 2px 9px;
+  }
+  html[data-hud="holo"] .hcw-body {
+    padding: 12px 22px 14px 18px;
+  }
+  html[data-hud="holo"] .hcw-mini {
+    padding: 10px 22px 18px 18px;
+  }
+  html[data-hud="holo"] .holo-wave {
+    min-width: 0;
+    padding-right: 2px;
+  }
+  html[data-hud="holo"] .hw-head-row {
+    gap: 8px;
+    padding-right: 4px;
+  }
+  html[data-hud="holo"] .hw-val {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Dossiers & Heartbeats Right Wing layout */
+  html[data-hud="holo"] .hcw-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  html[data-hud="holo"] .hcw-kpi {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 7px 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(var(--holo-a-rgb), 0.18);
+    background: rgba(4, 14, 26, 0.44);
+  }
+  html[data-hud="holo"] .hcw-kpi b {
+    font-size: 14px;
+    color: #E6FBFF;
+    line-height: 1.1;
+  }
+  html[data-hud="holo"] .hcw-kpi i {
+    font-style: normal;
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  html[data-hud="holo"] .hcw-case-list,
+  html[data-hud="holo"] .hcw-pulse-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  html[data-hud="holo"] .hcw-case-card {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(var(--holo-a-rgb), 0.18);
+    background: rgba(4, 14, 26, 0.42);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+  html[data-hud="holo"] .hcw-case-card:hover {
+    border-color: rgba(var(--holo-a-rgb), 0.55);
+    background: rgba(var(--holo-a-rgb), 0.1);
+  }
+  html[data-hud="holo"] .hcw-case-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  html[data-hud="holo"] .hcw-case-id {
+    font-size: 11px;
+    color: rgb(var(--holo-b-rgb));
+  }
+  html[data-hud="holo"] .hcw-case-target {
+    font-size: 12px;
+    color: #EAF8FF;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  html[data-hud="holo"] .hcw-case-meta {
+    font-size: 10px;
+    color: var(--ink-muted);
+  }
+  html[data-hud="holo"] .hcw-pulse-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(var(--holo-a-rgb), 0.12);
+    background: rgba(4, 14, 26, 0.32);
+    font-size: 11px;
+  }
+  html[data-hud="holo"] .hcw-pulse-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-secondary);
+  }
+  html[data-hud="holo"] .hcw-pulse-age {
+    font-size: 10px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+  html[data-hud="holo"] .hcw-pill {
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--holo-a-rgb), 0.28);
+    background: rgba(var(--holo-a-rgb), 0.1);
+    color: rgb(var(--holo-a-rgb));
+    flex-shrink: 0;
+  }
+  html[data-hud="holo"] .hcw-pill[data-status="STAGED"],
+  html[data-hud="holo"] .hcw-pill[data-status="OPEN"] {
+    border-color: rgba(var(--holo-b-rgb), 0.4);
+    background: rgba(var(--holo-b-rgb), 0.12);
+    color: rgb(var(--holo-b-rgb));
+  }
+  html[data-hud="holo"] .hcw-pill[data-status="APPROVED_STAGED"] {
+    border-color: rgba(120, 221, 179, 0.4);
+    background: rgba(120, 221, 179, 0.12);
+    color: #78DDB3;
+  }
+
+  /* Expanded Holo bay clearance for Automations & Cases */
+  html[data-hud="holo"] .mfd-shell.is-holo-expanded #page-automations {
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    background: transparent;
+  }
+  html[data-hud="holo"] .mfd-shell.is-holo-expanded #page-automations .mc-auto-shell {
+    padding: 14px 16px 28px;
+  }
+}
+
+@media (max-width: 430px) {
+  html:not([data-theme="mission"]) #top-annunciator .brand-name { font-size: 11px !important; letter-spacing: 0.04em !important; }
+  html:not([data-theme="mission"]) #top-annunciator .mg-pulse-model { max-width: 48px; }
+  html:not([data-theme="mission"]) #top-annunciator .ann-controls { gap: 4px !important; }
 }

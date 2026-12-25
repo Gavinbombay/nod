@@ -5,8 +5,8 @@
  * context banner and the shared Ask Cavalier context builder, extracted verbatim from app.js.
  * The live balloon only animates while /api/chat/live reports busy; nothing is invented.
  */
-import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=62";
-import { createChatCapabilities } from "/js/chat-capabilities.js?v=62";
+import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=63";
+import { createChatCapabilities } from "/js/chat-capabilities.js?v=63";
 
 export function createChatView(ctx) {
   const {
@@ -318,7 +318,7 @@ export function createChatView(ctx) {
           user_reply: text,
         },
       });
-    } catch (_) {}
+    } catch {}
     btn.disabled = false;
     const { ok, data } = res;
     if (ok && data && data.item) {
@@ -442,7 +442,7 @@ export function createChatView(ctx) {
       try {
         const { ok, data } = await api(`/api/chat/live?since_ms=${state.chatThinkStartMs || 0}`);
         if (ok && data) state.chatLiveThink = data;
-      } catch (_) {}
+      } catch {}
       if (!state.chatBusy) return;
       telemetryStore.publish("chatLive", state.chatLiveThink);
     };
@@ -482,9 +482,18 @@ export function createChatView(ctx) {
     state.chatLiveThink = null;
   }
 
+  function syncStopButton() {
+    const stopBtn = $("btn-chat-stop");
+    if (!stopBtn) return;
+    const busy = Boolean(state.chatBusy);
+    stopBtn.hidden = !busy;
+    stopBtn.classList.toggle("is-streaming", busy);
+  }
+
   async function executeChatTurn(fullMsg, displayMsg) {
     const btn = $("btn-chat-send");
     state.chatBusy = true;
+    syncStopButton();
     if (btn) btn.textContent = "Queue";
     renderChatTelemetry();
 
@@ -547,6 +556,7 @@ export function createChatView(ctx) {
     } finally {
       stopLiveThinkPoll();
       state.chatBusy = false;
+      syncStopButton();
       if (btn) btn.textContent = "Send";
       caps.syncFromMessages();
       renderChatMessages();
@@ -849,6 +859,7 @@ export function createChatView(ctx) {
     });
 
     // Chat Stop & Reset Thread
+    syncStopButton();
     if ($("btn-chat-stop")) {
       $("btn-chat-stop").addEventListener("click", async () => {
         const { ok } = await api("/api/nod/thread/stop", { method: "POST", body: {} });

@@ -1334,7 +1334,7 @@ html[data-theme="mission"] .studio-media-select {
 }
 
 /* Automations & Cases workbench */
-#page-automations { background: #0D1015; }
+html[data-theme="mission"] #page-automations { background: #0D1015; }
 .mc-auto-shell {
   width: 100%;
   max-width: 1320px;
@@ -1515,4 +1515,196 @@ html[data-theme="mission"] .mc-cap-row { border-top: 1px solid #1F252F; margin-t
 @media (max-width: 640px) {
   #page-automations .mc-auto-tabs { flex-wrap: wrap; overflow-x: visible; }
   #page-automations .mc-auto-tab { flex: 1 1 auto; text-align: center; }
+}
+
+/* ==========================================================================
+ * v63 THEME-SCOPED OPTICAL HOLO & DARK GLASS OVERRIDES FOR v1.1 COMPONENTS
+ * Flat #161A21/#FFC176 stays scoped to html[data-theme="mission"]; Optical Holo
+ * gets sapphire-cyan & champagne-gold translucent glass, and other dark presets
+ * inherit their own CSS token palette cleanly.
+ * ========================================================================== */
+
+/* Non-mission dark presets (nocturne-velvet, obsidian-slate, midnight-amber) */
+html:not([data-theme="mission"]) {
+  --mc-glass-bg: rgba(var(--glass-rgb, 10, 20, 34), 0.62);
+  --mc-glass-deep: rgba(var(--deep-rgb, 4, 8, 16), 0.56);
+  --mc-glass-border: rgba(var(--accent-rgb, 103, 232, 249), 0.22);
+  --mc-glass-border-hi: rgba(var(--accent-rgb, 103, 232, 249), 0.45);
+  --mc-glass-accent: var(--champagne, #67E8F9);
+  --mc-glass-warm: var(--champagne-soft, #F0C274);
+  --mc-glass-accent-bg: rgba(var(--accent-rgb, 103, 232, 249), 0.14);
+  --mc-glass-warm-bg: rgba(var(--accent-soft-rgb, 240, 194, 116), 0.14);
+}
+html[data-theme="holo"] {
+  --mc-glass-bg: rgba(6, 16, 30, 0.56);
+  --mc-glass-deep: rgba(3, 10, 20, 0.54);
+  --mc-glass-border: rgba(var(--holo-a-rgb), 0.24);
+  --mc-glass-border-hi: rgba(var(--holo-a-rgb), 0.52);
+  --mc-glass-accent: rgb(var(--holo-a-rgb));
+  --mc-glass-warm: rgb(var(--holo-b-rgb));
+  --mc-glass-accent-bg: rgba(var(--holo-a-rgb), 0.14);
+  --mc-glass-warm-bg: rgba(var(--holo-b-rgb), 0.14);
+}
+
+html:not([data-theme="mission"]) #page-automations {
+  background: transparent;
+}
+html:not([data-theme="mission"]) .mc-budget-gauge,
+html:not([data-theme="mission"]) .mc-mode-bar,
+html:not([data-theme="mission"]) .mc-auto-tabs,
+html:not([data-theme="mission"]) .mc-auto-flash,
+html:not([data-theme="mission"]) .mc-card,
+html:not([data-theme="mission"]) .mc-trace,
+html:not([data-theme="mission"]) .mc-pf-chip,
+html:not([data-theme="mission"]) .mc-digest,
+html:not([data-theme="mission"]) .mc-draft-preview,
+html:not([data-theme="mission"]) .mc-replay,
+html:not([data-theme="mission"]) .mc-case-draft {
+  background: var(--mc-glass-deep);
+  border-color: var(--mc-glass-border);
+  color: var(--ink);
+}
+html:not([data-theme="mission"]) .mc-dossier-dock,
+html:not([data-theme="mission"]) .mc-slash-pop,
+html:not([data-theme="mission"]) .mc-case-list,
+html:not([data-theme="mission"]) .mc-case-pane,
+html:not([data-theme="mission"]) .mc-rb-card,
+html:not([data-theme="mission"]) .mc-rule-card,
+html:not([data-theme="mission"]) .mc-table-wrap,
+html:not([data-theme="mission"]) .mc-kpi-card,
+html:not([data-theme="mission"]) .mc-queue-rail,
+html:not([data-theme="mission"]) .mc-opt-btn,
+html:not([data-theme="mission"]) .mc-addition {
+  background: var(--mc-glass-bg);
+  border-color: var(--mc-glass-border);
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+}
+html:not([data-theme="mission"]) .mc-kpi-card:hover,
+html:not([data-theme="mission"]) .mc-case-item:hover,
+html:not([data-theme="mission"]) .mc-queue-item:hover,
+html:not([data-theme="mission"]) .mc-mode-btn:hover,
+html:not([data-theme="mission"]) .mc-auto-tab:hover {
+  background: var(--mc-glass-accent-bg);
+  border-color: var(--mc-glass-border-hi);
+  color: var(--ink);
+}
+html:not([data-theme="mission"]) .mc-mode-btn.is-active,
+html:not([data-theme="mission"]) .mc-auto-tab.is-active,
+html:not([data-theme="mission"]) .mc-case-item.is-active,
+html:not([data-theme="mission"]) .mc-queue-item.is-active,
+html:not([data-theme="mission"]) .mc-kpi-card.is-active,
+html:not([data-theme="mission"]) .mc-dock-toggle.is-active,
+html:not([data-theme="mission"]) .mc-pop-item.is-active,
+html:not([data-theme="mission"]) .mc-pop-item:hover,
+html:not([data-theme="mission"]) .mc-opt-btn:hover {
+  background: var(--mc-glass-accent-bg);
+  border-color: var(--mc-glass-border-hi);
+  color: var(--mc-glass-accent);
+}
+html:not([data-theme="mission"]) .mc-url-banner {
+  background: var(--mc-glass-warm-bg);
+  border-color: rgba(var(--holo-b-rgb), 0.38);
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+html:not([data-theme="mission"]) .mc-url-dot,
+html:not([data-theme="mission"]) .mc-bg-fill {
+  background: var(--mc-glass-accent);
+}
+html:not([data-theme="mission"]) .mc-addition {
+  border-left-color: var(--mc-glass-warm);
+}
+html:not([data-theme="mission"]) .mc-case-id,
+html:not([data-theme="mission"]) .mc-warn-text {
+  color: var(--mc-glass-warm);
+}
+html:not([data-theme="mission"]) .mc-ctx-add {
+  border-color: var(--mc-glass-border);
+  color: var(--ink-secondary);
+}
+html:not([data-theme="mission"]) .mc-ctx-add:hover {
+  border-color: var(--mc-glass-border-hi);
+  color: var(--mc-glass-accent);
+}
+html:not([data-theme="mission"]) .mc-dock-head,
+html:not([data-theme="mission"]) .mc-dock-actions,
+html:not([data-theme="mission"]) .mc-list-head,
+html:not([data-theme="mission"]) .mc-table th,
+html:not([data-theme="mission"]) .mc-table td {
+  border-color: var(--mc-glass-border);
+}
+html:not([data-theme="mission"]) .mc-table th {
+  background: var(--mc-glass-deep);
+  color: var(--ink-muted);
+}
+html:not([data-theme="mission"]) .mc-case-draft:focus {
+  border-color: var(--mc-glass-accent);
+}
+html:not([data-theme="mission"]) #page-automations a,
+html:not([data-theme="mission"]) .mc-dossier-dock a {
+  color: var(--mc-glass-accent);
+  text-decoration: none;
+}
+html:not([data-theme="mission"]) #page-automations a:hover,
+html:not([data-theme="mission"]) .mc-dossier-dock a:hover {
+  text-decoration: underline;
+}
+html:not([data-theme="mission"]) .mc-h2,
+html:not([data-theme="mission"]) .mc-h3,
+html:not([data-theme="mission"]) .mc-card-title,
+html:not([data-theme="mission"]) .mc-dock-title,
+html:not([data-theme="mission"]) .mc-rb-name,
+html:not([data-theme="mission"]) .mc-kpi-num,
+html:not([data-theme="mission"]) .mc-bg-val {
+  color: var(--ink);
+}
+html:not([data-theme="mission"]) .mc-sub,
+html:not([data-theme="mission"]) .mc-k,
+html:not([data-theme="mission"]) .mc-muted,
+html:not([data-theme="mission"]) .mc-kpi-label,
+html:not([data-theme="mission"]) .mc-rb-id,
+html:not([data-theme="mission"]) .mc-rb-meta,
+html:not([data-theme="mission"]) .mc-note,
+html:not([data-theme="mission"]) .mc-pop-hint,
+html:not([data-theme="mission"]) .mc-bg-label {
+  color: var(--ink-muted);
+}
+
+/* Mobile 390px polish across ALL themes (including default Optical Holo) */
+@media (max-width: 640px) {
+  #page-chat .chat-head-bar.hud-head {
+    height: auto;
+    min-height: 44px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 6px;
+    padding: 6px 10px 4px;
+  }
+  #page-chat .chat-head-bar .ann-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #page-chat #btn-holo-expand-chat { display: none; }
+  #page-chat #btn-dock-dossier { height: 28px; min-height: 0; padding: 0 10px; font-size: 11px; border-radius: 999px; }
+  #chat-debrief.debrief-strip:not(.hidden) {
+    position: relative;
+    top: auto;
+    left: auto;
+    right: auto;
+    align-self: flex-start;
+    width: max-content;
+    max-width: calc(100% - 20px);
+    margin: 2px 10px 4px;
+  }
+  #chat-debrief.mg-open { width: auto; align-self: stretch; }
+  #page-chat .chat-log { padding-bottom: 20px !important; }
+  .mc-cap-row { border-top: 1px solid rgba(var(--holo-a-rgb), 0.14); margin-top: 4px; padding-top: 8px; }
+  #page-chat .chat-input,
+  #page-automations .mfd-input,
+  #page-automations .mc-case-draft { font-size: 16px; }
 }

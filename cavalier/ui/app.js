@@ -1,25 +1,25 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=62";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=63";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=62";
-import { createDebrief } from "/js/debrief.js?v=62";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=62";
-import { createDiffCompare } from "/js/diff-compare.js?v=62";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=62";
-import { createMobileGlass } from "/js/mobile-glass.js?v=62";
-import { createApprovalRail } from "/js/approval-rail.js?v=62";
-import { createCommandPalette } from "/js/command-palette.js?v=62";
-import { createTimeline } from "/js/timeline.js?v=62";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=62";
-import { createDeckOverview } from "/js/deck-overview.js?v=62";
-import { createFleetView } from "/js/fleet-view.js?v=62";
-import { createSocialTriage } from "/js/social-triage.js?v=62";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=62";
-import { createChatView } from "/js/chat-view.js?v=62";
-import { createMemoryView } from "/js/memory-view.js?v=62";
-import { createHoloDeck } from "/js/holo-deck.js?v=62";
-import { createHudDirector } from "/js/hud-director.js?v=62";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=62";
-import { createSocialHub } from "/js/social-hub.js?v=62";
+import { createAppsDeck } from "/js/apps-deck.js?v=63";
+import { createDebrief } from "/js/debrief.js?v=63";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=63";
+import { createDiffCompare } from "/js/diff-compare.js?v=63";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=63";
+import { createMobileGlass } from "/js/mobile-glass.js?v=63";
+import { createApprovalRail } from "/js/approval-rail.js?v=63";
+import { createCommandPalette } from "/js/command-palette.js?v=63";
+import { createTimeline } from "/js/timeline.js?v=63";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=63";
+import { createDeckOverview } from "/js/deck-overview.js?v=63";
+import { createFleetView } from "/js/fleet-view.js?v=63";
+import { createSocialTriage } from "/js/social-triage.js?v=63";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=63";
+import { createChatView } from "/js/chat-view.js?v=63";
+import { createMemoryView } from "/js/memory-view.js?v=63";
+import { createHoloDeck } from "/js/holo-deck.js?v=63";
+import { createHudDirector } from "/js/hud-director.js?v=63";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=63";
+import { createSocialHub } from "/js/social-hub.js?v=63";
 (() => {
   "use strict";
 
@@ -296,11 +296,12 @@ import { createSocialHub } from "/js/social-hub.js?v=62";
    * deck resolves into focus; prefers-reduced-motion (or a session restore) swaps instantly.
    * The shared stage leaves its telemetry-free locked state only after a verified unlock. */
   let unlockTimer = 0;
-  const UNLOCK_MS = 280;
+  const UNLOCK_MS = 380;
   function revealDeck(animate) {
     const gate = $("pin-gate");
     const shell = $("mfd-shell");
     clearTimeout(unlockTimer);
+    if (holoDeck && typeof holoDeck.applyHudMode === "function") holoDeck.applyHudMode();
     if (spatial.stage && spatial.stage.setLocked) spatial.stage.setLocked(false);
     if (!animate || prefersReducedMotion()) {
       gate.classList.remove("is-unlocking");
@@ -641,22 +642,22 @@ import { createSocialHub } from "/js/social-hub.js?v=62";
 
   /* v28 REQ-17: Curated dark-glass cockpit theme presets. CSS reads html[data-theme]; the
    * 3D modules read window.__cavalierTheme and recolor live on the "cavalier:theme" event. */
-  const THEME_KEY = "cavalier_theme_v2";
-  const DEFAULT_THEME = "mission";
-  /* v40: Optical Holo (sapphire-ice cyan + warm champagne gold on a deep midnight void) is the new
-   * default; holoA / holoA2 / holoB feed the Optical Holo Table directly. */
+  const THEME_KEY = "cavalier_theme_v3";
+  const DEFAULT_THEME = "holo";
+  /* v63: Optical Holo (sapphire-ice cyan + warm champagne gold on a deep midnight void) is the
+   * flagship default; Mission Control stays one click away as a clean secondary preset. */
   const THEMES = {
-    "mission": {
-      label: "Mission Control", meta: "#0D1015",
-      void: 0x0D1015, deep: 0x101318, aura: 0x2E2419, auraRing: 0xFFC176, auraLit: 0xFFC176,
-      accent: 0xFFC176, accentSoft: 0xFFD6A0,
-      holoA: 0x75D8EF, holoA2: 0x75D8EF, holoB: 0xFFC176,
-    },
     "holo": {
       label: "Optical Holo", meta: "#05080F",
       void: 0x03060C, deep: 0x07101C, aura: 0x0E4A6B, auraRing: 0x38BDF8, auraLit: 0x38BDF8,
       accent: 0x67E8F9, accentSoft: 0xF0C274,
       holoA: 0x67E8F9, holoA2: 0x38BDF8, holoB: 0xF0C274,
+    },
+    "mission": {
+      label: "Mission Control", meta: "#0D1015",
+      void: 0x0D1015, deep: 0x101318, aura: 0x2E2419, auraRing: 0xFFC176, auraLit: 0xFFC176,
+      accent: 0xFFC176, accentSoft: 0xFFD6A0,
+      holoA: 0x75D8EF, holoA2: 0x75D8EF, holoB: 0xFFC176,
     },
     "nocturne-velvet": {
       label: "Nocturne Velvet", meta: "#110C12",
@@ -801,7 +802,7 @@ import { createSocialHub } from "/js/social-hub.js?v=62";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=62");
+      mod = await import("/spatial-stage.js?v=63");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -851,7 +852,7 @@ import { createSocialHub } from "/js/social-hub.js?v=62";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=62");
+      mod = await import("/spatial-core.js?v=63");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1930,6 +1931,7 @@ import { createSocialHub } from "/js/social-hub.js?v=62";
     loadTimeline();
     syncAlertsButton();
     switchPage(state.activePage);
+    if (holoDeck && typeof holoDeck.onUnlock === "function") holoDeck.onUnlock();
     if (state.activePage !== "social") loadSocial();
     initDebrief();
   }

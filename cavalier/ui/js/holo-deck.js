@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=62";
+import { getPersona } from "/js/persona-store.js?v=63";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -19,27 +19,24 @@ import { getPersona } from "/js/persona-store.js?v=62";
  * fleetVitals, status, social). Waveforms plot only real samples collected since page load;
  * with no samples a series says so. Nothing here approves, queues or posts anything.
  */
-const HUD_KEY = "cavalier_hud_mode_v2";
+const HUD_KEY = "cavalier_hud_mode_v3";
 const WING_KEY = "cavalier_holo_wing";
 const HOLO_MIN_W = 1180;
 const R_FRAC = 0.46;            // compass radius as a fraction of min(stage w, h); shared with the 3D scene
 const SERIES_CAP = 60;
 const COALESCE_MS = 1500;
 const WING_TABS = [
-  { id: "projects", label: "Projects & AGY", short: "Projects" },
-  { id: "studio", label: "Social / Studio", short: "Studio" },
+  { id: "dossiers", label: "Dossiers & Heartbeats", short: "Dossiers" },
   { id: "approvals", label: "Approvals / Scout", short: "Approvals" },
+  { id: "studio", label: "Social / Studio", short: "Studio" },
+  { id: "projects", label: "Projects & AGY", short: "Projects" },
   { id: "telemetry", label: "Telemetry", short: "Telemetry" },
-  { id: "apps", label: "Apps / Memory", short: "Apps" },
 ];
 /* Node slots on the table, degrees counter-clockwise from 3 o'clock (y up), radius in R units. */
-const RIG_SLOTS = [38, -90, 98, -14];
-const CLOUD_SLOTS = [146, -38, -96, 72, 194];
-const RIG_RADIUS = 0.56;
-const CLOUD_RADIUS = 0.55;
-/* Compact VRAM badge, stage pixels from the upper-left corner. Outside the tick ring,
- * clear of the A15 slot at -90deg and every node label. */
-const GAUGE_POS = { x: 8, y: 8, size: 64 };
+const RIG_SLOTS = [34, -36, -144, 146];
+const CLOUD_SLOTS = [96, -96, 192, -12, 64];
+const RIG_RADIUS = 0.52;
+const CLOUD_RADIUS = 0.53;
 
 /* Keep these factors aligned with cloudLook() in spatial-holo.js. */
 function cloudScale(sku) {
@@ -80,16 +77,17 @@ export function createHoloDeck(ctx) {
   const mq = window.matchMedia ? window.matchMedia(`(min-width: ${HOLO_MIN_W}px)`) : null;
   const series = seriesStore();
   const holo = {
-    pref: "classic", on: false, wing: "telemetry", wingChosen: false, core: null, token: 0, loading: false,
+    pref: "holo", on: false, wing: "telemetry", wingChosen: false, core: null, token: 0, loading: false,
     paused: "", model: null, built: false, lastSig: "", focus: "", directorKey: "", hoverKey: "",
-    layout: "chat", projectsData: null, projectsLoading: false, projectsFailedAt: 0, arenaData: null,
+    layout: "stage", projectsData: null, projectsLoading: false, projectsFailedAt: 0, arenaData: null,
+    autoData: null, autoLoading: false, autoFetchedAt: 0, autoFailedAt: 0, autoPulsing: false,
   };
   try {
     const p = localStorage.getItem(HUD_KEY);
     if (p === "holo" || p === "classic") holo.pref = p;
     const w = localStorage.getItem(WING_KEY);
     if (WING_TABS.some((t) => t.id === w)) { holo.wing = w; holo.wingChosen = true; }
-  } catch (_) {}
+  } catch {}
 
   const num = (v) => { const n = typeof v === "number" ? v : Number(v); return v === null || v === undefined || v === "" || !Number.isFinite(n) ? null : n; };
   const gb = (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(1));
@@ -108,18 +106,18 @@ export function createHoloDeck(ctx) {
     syncExpanded();
     renderHudToggle();
     if (changed) {
-      try { onHoloChange(on); } catch (_) {}
+      try { onHoloChange(on); } catch {}
       if (on) { renderAll(); startStage(); }
       else {
         stopStage();
-        try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch (_) {}
+        try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch {}
       }
     }
     if (opts.toast) showToast(holo.pref === "holo" ? (on ? "HUD: Optical Holo Stage." : "Optical Holo Stage needs a window at least 1180px wide.") : "HUD: Classic cockpit.");
   }
   function setHudMode(mode, opts = {}) {
     holo.pref = mode === "classic" ? "classic" : "holo";
-    try { localStorage.setItem(HUD_KEY, holo.pref); } catch (_) {}
+    try { localStorage.setItem(HUD_KEY, holo.pref); } catch {}
     applyHudMode(opts);
   }
   function toggleHudMode(opts = {}) { setHudMode(holo.pref === "holo" ? "classic" : "holo", opts); }
@@ -165,7 +163,7 @@ export function createHoloDeck(ctx) {
       rBtn.textContent = on ? "Restore" : "Split";
     }
     document.documentElement.setAttribute("data-hud-layout", lay);
-    try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch {}
     if (holo.core && typeof holo.core.setPaused === "function") {
       const page = state.activePage || "chat";
       holo.core.setPaused(!holo.on || page !== "chat" || lay !== "stage");
@@ -178,9 +176,10 @@ export function createHoloDeck(ctx) {
     }
     const layoutChanged = holo.layout !== next;
     holo.layout = next;
-    if (layoutChanged) { try { window.dispatchEvent(new CustomEvent("cavalier:kinetic", { detail: { kind: "layout" } })); } catch (_) {} }
+    if (layoutChanged) { try { window.dispatchEvent(new CustomEvent("cavalier:kinetic", { detail: { kind: "layout" } })); } catch {} }
     syncLayoutUi();
     if (next === "right" && holo.wing === "projects") loadProjectsWing();
+    if (next === "right" && holo.wing === "dossiers") loadAutomationsWing();
     if (opts.toast) {
       showToast(next === "chat" ? "Chat expanded. 3D Holo paused." : next === "right" ? "Right frame expanded alongside Chat." : "3D Holo centerpiece restored.");
     }
@@ -214,7 +213,7 @@ export function createHoloDeck(ctx) {
   function stopStage() {
     holo.token++;
     holo.loading = false;
-    if (holo.core) { try { holo.core.dispose(); } catch (_) {} }
+    if (holo.core) { try { holo.core.dispose(); } catch {} }
     holo.core = null;
     const st = $("holo-stage");
     if (st) st.classList.remove("is-3d");
@@ -229,8 +228,8 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=62");
-    } catch (_) {
+      mod = await import("/spatial-holo.js?v=63");
+    } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
     }
@@ -433,7 +432,6 @@ export function createHoloDeck(ctx) {
     const labels = $("holo-labels");
     if (labels) labels.style.setProperty("--holo-r", `${m.R}px`);
   }
-  const LABEL_DROP = { core: 0, rig: -0.29, cloud: -0.17 };
   function renderTable() {
     const layer = $("holo-labels");
     const m = stageMetrics();
@@ -444,11 +442,13 @@ export function createHoloDeck(ctx) {
     const html = nodes.map((n) => {
       const px = m.cx + n.x * m.R;
       const py = m.cy - n.y * m.R;
-      // Nodes in the lower band carry their label above (toward the core) so it never meets the 180 marks.
-      const above = n.kind !== "core" && n.y < -0.35;
-      const drop = LABEL_DROP[n.kind] * (n.size || 1);
-      const ly = m.cy - (n.y + (above ? -drop : drop)) * m.R;
       const sc = n.size || 1;
+      // Anchor every non-core node radially clear of its 3D mesh; keep core label cleanly below the orb.
+      const above = n.kind !== "core" && n.y >= 0.16;
+      const clear = (n.kind === "rig" ? 0.19 : 0.12) * sc * m.R + 6;
+      const ly = n.kind === "core"
+        ? (m.cy + 0.145 * m.R)
+        : (above ? (py - clear) : (py + clear));
       const glyphR = (n.kind === "core" ? 0.1 : n.kind === "rig" ? 0.2 * sc : 0.06 * sc) * m.R;
       const title = n.kind === "core" ? "NUC" : n.kind === "rig" ? rigTitle(n) : n.short;
       const sub = n.kind === "core" ? (n.micro || "") : (n.micro || "");
@@ -464,43 +464,12 @@ export function createHoloDeck(ctx) {
     }).join("");
     layer.innerHTML = html;
     if (!nodes.length) layer.insertAdjacentHTML("beforeend", `<div class="holo-empty mono" style="left:${m.cx}px;top:${m.cy + m.R * 0.25}px">Waiting for live fleet telemetry</div>`);
-    try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent("cavalier:holo-layout")); } catch {}
   }
   function rigTitle(n) {
     const models = (n.cards || []).map((c) => String(c.model || "").replace(/^(RTX|GTX)\s+/, "")).filter(Boolean);
     if (models.length >= 2) return `${n.short} ${models.join("+")}`;
     return n.name;
-  }
-  function gaugeHtml(m, model) {
-    const size = GAUGE_POS.size;
-    const gx = GAUGE_POS.x + size / 2;
-    const gy = GAUGE_POS.y + size / 2;
-    const v = model && model.vram;
-    const frac = v ? Math.max(0, Math.min(1, v.used / v.total)) : 0;
-    const r = 42, c = 2 * Math.PI * r;
-    const sweep = 0.75;   // 270 degree gauge
-    const dash = `${(c * sweep * frac).toFixed(2)} ${c.toFixed(2)}`;
-    const track = `${(c * sweep).toFixed(2)} ${c.toFixed(2)}`;
-    const tone = frac >= 0.9 ? "is-hot" : frac >= 0.75 ? "is-warm" : "";
-    const ticks = Array.from({ length: 28 }, (_, i) => {
-      const a = ((135 + (i / 27) * 270) * Math.PI) / 180;
-      const r0 = 47.5, r1 = i % 9 === 0 ? 44 : 45.8;
-      return `M${(Math.cos(a) * r0).toFixed(2)} ${(Math.sin(a) * r0).toFixed(2)}L${(Math.cos(a) * r1).toFixed(2)} ${(Math.sin(a) * r1).toFixed(2)}`;
-    }).join("");
-    return `<button type="button" class="holo-vram ${tone} ${v ? "" : "is-empty"}" id="holo-vram-gauge" data-holo-node="vram" style="left:${gx.toFixed(1)}px;top:${gy.toFixed(1)}px;width:${size.toFixed(1)}px;height:${size.toFixed(1)}px" title="${esc(v ? `Local GPU VRAM: ${v.used.toFixed(1)} of ${gb(v.total)} GB in use. Open Fleet.` : "No live local GPU VRAM telemetry yet. Open Fleet.")}">
-        <svg viewBox="-52 -52 104 104" aria-hidden="true">
-          <circle class="hv-glass" r="50"/>
-          <path class="hv-ticks" d="${ticks}"/>
-          <circle class="hv-track" r="${r}" stroke-dasharray="${track}" transform="rotate(135)"/>
-          <circle class="hv-arc" r="${r}" stroke-dasharray="${dash}" transform="rotate(135)"/>
-          <circle class="hv-inner" r="35"/>
-        </svg>
-        <span class="hv-copy">
-          <span class="hv-k mono">VRAM</span>
-          <span class="hv-v">${v ? v.used.toFixed(1) : "--"}</span>
-          <span class="hv-t mono">${v ? `/ ${gb(v.total)} GB` : "no live data"}</span>
-        </span>
-      </button>`;
   }
 
   /* ---------------- Waveforms (real samples only) ---------------- */
@@ -508,8 +477,10 @@ export function createHoloDeck(ctx) {
     if (!vals.length) return { line: "", fill: "", lastX: 0, lastY: 0 };
     const span = Math.max(hi - lo, 1e-6);
     const n = vals.length;
-    const step = n > 1 ? w / (SERIES_CAP - 1) : 0;
-    const x0 = n > 1 ? w - step * (n - 1) : w;
+    const padL = 4;
+    const xMax = w - 8;
+    const step = n > 1 ? (xMax - padL) / (SERIES_CAP - 1) : 0;
+    const x0 = n > 1 ? xMax - step * (n - 1) : xMax;
     const pts = vals.map((v, i) => [x0 + i * step, h - 3 - ((Math.max(lo, Math.min(hi, v)) - lo) / span) * (h - 8)]);
     if (n === 1) {
       const [x, y] = pts[0];
@@ -646,7 +617,6 @@ export function createHoloDeck(ctx) {
   }
   function npuWingRows() {
     const v = telemetryStore.get("fleetVitals");
-    const list = v && Array.isArray(v.npus) ? v.npus : [];
     const nucLive = v && v.npu && v.npu.available ? v.npu : null;
     const focusCls = (key) => (holo.focus && holo.focus === key ? " is-focused" : "");
     let nucVals = "Waiting for a live reading";
@@ -696,24 +666,6 @@ export function createHoloDeck(ctx) {
       ${h ? `<div class="hcw-nuc mono">NUC · CPU ${num(h.cpu_pct) !== null ? Math.round(h.cpu_pct) + "%" : "--"} · RAM ${num(h.ram_pct) !== null ? Math.round(h.ram_pct) + "%" : "--"} · ${num(h.temp_c) !== null ? Math.round(h.temp_c) + " C" : "-- C"}</div>` : ""}
       <div class="hcw-actions"><button type="button" class="hcw-btn is-primary" data-holo-act="open-fleet">Fleet Inspector</button></div>`;
   }
-  function appsWingHtml() {
-    const subs = ((state.status || {}).subsystems) || {};
-    const names = Object.keys(subs);
-    const rows = names.map((name) => {
-      const s = subs[name] || {};
-      const st = String(s.status || "OFFLINE");
-      const tone = st === "ONLINE" ? "ok" : st === "DEGRADED" ? "warn" : "fail";
-      const lat = num(s.latency_ms);
-      return `<div class="hcw-sub" data-tone="${tone}"><span class="hcw-dot" aria-hidden="true"></span><span class="hcw-sub-name">${esc(name.charAt(0) + name.slice(1).toLowerCase())}</span><span class="hcw-sub-val mono">${esc(st === "ONLINE" ? (lat !== null ? `${Math.round(lat)} ms` : "online") : st.toLowerCase())}</span></div>`;
-    }).join("");
-    return `<div class="hcw-eyebrow mono">Connected core</div>
-      <div class="hcw-subs">${rows || '<div class="hcw-empty">Waiting for subsystem status.</div>'}</div>
-      <div class="hcw-tiles">
-        <button type="button" class="hcw-tile" data-holo-act="open-apps"><b>Connected</b><i>Apps deck, GitHub, n8n</i></button>
-        <button type="button" class="hcw-tile" data-holo-act="open-runs"><b>Runs</b><i>Dispatch and Nod schedules</i></button>
-        <button type="button" class="hcw-tile" data-holo-act="open-memory"><b>Memory</b><i>Thaladex recall and skills</i></button>
-      </div>`;
-  }
   async function loadProjectsWing(force = false) {
     if (!state.authenticated) return;
     if (typeof api !== "function") return;
@@ -738,7 +690,7 @@ export function createHoloDeck(ctx) {
       if (arenaRes && arenaRes.ok && arenaRes.data) {
         holo.arenaData = arenaRes.data;
       }
-    } catch (_) {
+    } catch {
       holo.projectsFailedAt = Date.now();
     } finally {
       holo.projectsLoading = false;
@@ -797,14 +749,127 @@ export function createHoloDeck(ctx) {
         <button type="button" class="hcw-tile" data-holo-act="open-projects"><b>Open Full Projects Board</b><i>Lanes, AGY reports &amp; Arena</i></button>
       </div>`;
   }
+  function syncAutoBadge(overview) {
+    const k = (overview && overview.kpis) || {};
+    const cnt = Number(k.open_dossiers || 0) + Number(k.staged_auto_replies || 0);
+    const dockB = $("holo-dock-auto-badge");
+    if (dockB) { dockB.textContent = String(cnt); dockB.hidden = cnt <= 0; }
+    const railB = $("badge-automations");
+    if (railB) { railB.textContent = String(cnt); railB.classList.toggle("hidden", cnt <= 0); }
+  }
+  async function loadAutomationsWing(force = false) {
+    if (!state.authenticated || holo.autoLoading || typeof api !== "function") return;
+    const now = Date.now();
+    if (!force && holo.autoData && now - holo.autoFetchedAt < 20000) return;
+    if (!force && holo.autoFailedAt && now - holo.autoFailedAt < 15000) return;
+    holo.autoLoading = true;
+    let gotData = false;
+    try {
+      const res = await api("/api/automations/overview");
+      if (res && res.ok && res.data) {
+        holo.autoData = res.data;
+        holo.autoFetchedAt = Date.now();
+        holo.autoFailedAt = 0;
+        syncAutoBadge(res.data);
+        gotData = true;
+      } else {
+        holo.autoFailedAt = Date.now();
+      }
+    } catch {
+      holo.autoFailedAt = Date.now();
+    } finally {
+      holo.autoLoading = false;
+      if (state.authenticated && holo.on && holo.wing === "dossiers" && gotData) renderWing();
+    }
+  }
+  async function runDryPulseFromWing() {
+    if (!state.authenticated || holo.autoPulsing || typeof api !== "function") return;
+    if (state.status && state.status.halted) { showToast("HALT is active. Release HALT first.", true); return; }
+    const ov = holo.autoData || {};
+    const runbooks = Array.isArray(ov.runbooks) ? ov.runbooks : [];
+    const target = runbooks.find((r) => Boolean(Number(r.enabled ?? r.active ?? 0)) || r.enabled === true) || runbooks[0];
+    const rbId = target ? String(target.id || target.runbook_id || "") : "";
+    if (!rbId) { showToast("No runbooks available for dry pulse.", true); return; }
+    holo.autoPulsing = true;
+    renderWing();
+    try {
+      const res = await api(`/api/automations/runbooks/${encodeURIComponent(rbId)}/pulse`, { method: "POST", body: { dry_run: true } });
+      if (res && res.ok) {
+        const out = String((res.data && res.data.outcome) || "OK");
+        showToast(`Dry pulse (${rbId}): ${out}`);
+        await loadAutomationsWing(true);
+      } else {
+        showToast((res && res.data && res.data.message) || "Dry pulse failed.", true);
+      }
+    } catch {
+      showToast("Dry pulse failed.", true);
+    } finally {
+      holo.autoPulsing = false;
+      if (holo.on && holo.wing === "dossiers") renderWing();
+    }
+  }
+  function dossiersWingHtml() {
+    if (!state.authenticated) {
+      return `<div class="hcw-eyebrow mono">Dossiers &amp; Heartbeats</div><div class="hcw-empty">Unlock Cavalier to inspect living dossiers and quiet heartbeats.</div>`;
+    }
+    const ov = holo.autoData;
+    if (!ov) {
+      if (!holo.autoLoading && (!holo.autoFailedAt || Date.now() - holo.autoFailedAt > 15000)) loadAutomationsWing();
+      return `<div class="hcw-eyebrow mono">Dossiers &amp; Heartbeats</div><div class="hcw-empty">Loading living dossiers and heartbeat pulses...</div>`;
+    }
+    const k = ov.kpis || {};
+    const cases = Array.isArray(ov.cases) ? ov.cases : [];
+    const pulses = Array.isArray(ov.pulses) ? ov.pulses : [];
+    const activeCases = cases.filter((c) => ["OPEN", "STAGED", "APPROVED_STAGED"].includes(String(c.status || "").toUpperCase()));
+    const shownCases = (activeCases.length ? activeCases : cases).slice(0, 4);
+    const halted = Boolean(ov.halt_active || (state.status && state.status.halted));
+    const stats = `<div class="hcw-kpi-grid">
+      <div class="hcw-kpi"><b class="mono">${Number(k.active_runbooks || 0)}</b><i>Runbooks</i></div>
+      <div class="hcw-kpi"><b class="mono">${Number(k.open_dossiers || 0)}</b><i>Open</i></div>
+      <div class="hcw-kpi"><b class="mono">${Number(k.staged_auto_replies || 0)}</b><i>Staged</i></div>
+      <div class="hcw-kpi"><b class="mono">${Number(k.quiet_no_reply_filtered || 0)}</b><i>NO_REPLY</i></div>
+    </div>`;
+    const caseCards = shownCases.length ? shownCases.map((c) => {
+      const cid = String(c.id || c.case_id || "");
+      const st = String(c.status || "OPEN").toUpperCase();
+      const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || c.target_kind || "Investigation");
+      const verdict = String(c.verdict || "").replace(/_/g, " ");
+      return `<button type="button" class="hcw-case-card" data-holo-act="open-case" data-holo-id="${esc(cid)}">
+        <span class="hcw-case-top"><span class="hcw-case-id mono">${esc(cid)}</span><span class="hcw-pill mono" data-status="${esc(st)}">${esc(st)}</span></span>
+        <span class="hcw-case-target">${esc(target)}</span>
+        ${verdict ? `<span class="hcw-case-meta mono">${esc(verdict)}</span>` : ""}
+      </button>`;
+    }).join("") : `<div class="hcw-empty">No living dossiers yet. Paste a GitHub or X URL in Chat or run a dry pulse.</div>`;
+    const pulseRows = pulses.slice(0, 3).map((p) => {
+      const out = String(p.outcome || "NO_REPLY").toUpperCase();
+      const age = relAge && (p.created_at || p.ran_at) ? relAge(p.created_at || p.ran_at) : "";
+      return `<div class="hcw-pulse-row">
+        <span class="hcw-pulse-name">${esc(p.runbook_name || p.runbook_id || "Heartbeat")}</span>
+        <span class="hcw-pill mono" data-status="${esc(out)}">${esc(out)}</span>
+        ${age ? `<span class="hcw-pulse-age mono">${esc(age)}</span>` : ""}
+      </div>`;
+    }).join("") || `<div class="hcw-empty">No heartbeat pulses recorded yet.</div>`;
+    return `<div class="hcw-eyebrow mono" style="display:flex;justify-content:space-between;align-items:center">
+        <span>Living Dossiers (${cases.length})</span>
+        <button type="button" class="hcw-expand mono" data-holo-act="refresh-dossiers">Refresh</button>
+      </div>
+      ${stats}
+      <div class="hcw-case-list">${caseCards}</div>
+      <div class="hcw-eyebrow mono" style="margin-top:6px">Recent Heartbeats</div>
+      <div class="hcw-pulse-list">${pulseRows}</div>
+      <div class="hcw-actions">
+        <button type="button" class="hcw-btn is-primary" data-holo-act="run-dry-pulse" ${halted || holo.autoPulsing ? "disabled" : ""}>${holo.autoPulsing ? "Pulsing..." : "Run Dry Pulse"}</button>
+        <button type="button" class="hcw-btn" data-holo-act="open-automations">Open Automations</button>
+      </div>`;
+  }
   function renderWing() {
     const body = $("holo-wing-body");
     if (!body || !holo.on) return;
     const scroll = body.scrollTop;
-    body.innerHTML = holo.wing === "projects" ? projectsWingHtml()
+    body.innerHTML = holo.wing === "dossiers" ? dossiersWingHtml()
+      : holo.wing === "projects" ? projectsWingHtml()
       : holo.wing === "studio" ? studioWingHtml()
       : holo.wing === "approvals" ? approvalsWingHtml()
-      : holo.wing === "apps" ? appsWingHtml()
       : telemetryWingHtml();
     body.scrollTop = scroll;
     renderMiniTelemetry();
@@ -813,10 +878,11 @@ export function createHoloDeck(ctx) {
     if (!WING_TABS.some((t) => t.id === id)) return;
     holo.wingChosen = true;
     holo.wing = id;
-    try { localStorage.setItem(WING_KEY, id); } catch (_) {}
+    try { localStorage.setItem(WING_KEY, id); } catch {}
     renderWingTabs();
     renderWing();
     if (id === "projects") loadProjectsWing();
+    else if (id === "dossiers") loadAutomationsWing();
   }
   /* Until the operator (or a directive) picks a tab, a live Studio draft opens that wing. */
   function applyImplicitWing() {
@@ -827,10 +893,10 @@ export function createHoloDeck(ctx) {
     return true;
   }
   function expandWing() {
-    if (holo.wing === "projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
+    if (holo.wing === "dossiers") switchPage("automations");
+    else if (holo.wing === "projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
     else if (holo.wing === "studio") openSocialTab("studio");
     else if (holo.wing === "approvals") openSocialTab("scout");
-    else if (holo.wing === "apps") switchPage("apps");
     else switchPage("system");
   }
 
@@ -1024,6 +1090,13 @@ export function createHoloDeck(ctx) {
         else if (act === "open-fleet") switchPage("system");
         else if (act === "open-projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
         else if (act === "refresh-projects") { loadProjectsWing(true); }
+        else if (act === "open-case") {
+          switchPage("automations");
+          try { window.dispatchEvent(new CustomEvent("cavalier:open-case", { detail: { caseId: id || "" } })); } catch {}
+        }
+        else if (act === "open-automations") switchPage("automations");
+        else if (act === "run-dry-pulse") runDryPulseFromWing();
+        else if (act === "refresh-dossiers") loadAutomationsWing(true);
         else if (act === "open-apps") switchPage("apps");
         else if (act === "open-runs") switchPage("dispatch");
         else if (act === "open-memory") switchPage("memory");
@@ -1070,6 +1143,14 @@ export function createHoloDeck(ctx) {
     });
     subscribe("nodState", () => { if (holo.on && holo.wing === "approvals") renderWing(); });
     window.addEventListener("cavalier:theme", () => { if (holo.core) holo.core.setTheme(); renderThemeBtn(); });
+    window.addEventListener("cavalier:automations-updated", (e) => {
+      const ov = e && e.detail && e.detail.overview ? e.detail.overview : null;
+      if (!ov) return;
+      holo.autoData = ov;
+      holo.autoFetchedAt = Date.now();
+      syncAutoBadge(ov);
+      if (holo.on && holo.wing === "dossiers") renderWing();
+    });
     if (mq) {
       const onMq = () => applyHudMode();
       if (mq.addEventListener) mq.addEventListener("change", onMq); else if (mq.addListener) mq.addListener(onMq);
@@ -1104,7 +1185,7 @@ export function createHoloDeck(ctx) {
   }
 
   return {
-    bind, onPage, returnToStage, toggleHudMode, setHudMode, holoActive, onSpatialChange,
+    bind, onPage, returnToStage, toggleHudMode, setHudMode, applyHudMode, holoActive, onSpatialChange,
     isOn: () => holo.on, hudPref: () => holo.pref,
     /* v41 REQ-31: HUD Director hooks (presentational only). */
     getWing: () => holo.wing,
@@ -1119,6 +1200,9 @@ export function createHoloDeck(ctx) {
       const model = holo.model;
       return Boolean(k && model && model.nodes.some((n) => n.key === k));
     },
-    onUnlock: () => { if (holo.on) { renderAll(); if (want3d()) startStage(); } },
+    onUnlock: () => {
+      loadAutomationsWing();
+      if (holo.on) { renderAll(); if (want3d()) startStage(); }
+    },
   };
 }

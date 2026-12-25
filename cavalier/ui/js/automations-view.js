@@ -242,6 +242,13 @@ export async function loadOverview() {
     st.halted = Boolean(res.data.halt_active);
     st.cases = (Array.isArray(res.data.cases) ? res.data.cases : []).map(normalizeCase).filter(Boolean);
     if (!st.selectedId && st.cases.length) st.selectedId = st.cases[0].id;
+    const k = res.data.kpis || {};
+    const cnt = Number(k.open_dossiers || 0) + Number(k.staged_auto_replies || 0);
+    const railB = document.getElementById("badge-automations");
+    if (railB) { railB.textContent = String(cnt); railB.classList.toggle("hidden", cnt <= 0); }
+    const dockB = document.getElementById("holo-dock-auto-badge");
+    if (dockB) { dockB.textContent = String(cnt); dockB.hidden = cnt <= 0; }
+    try { window.dispatchEvent(new CustomEvent("cavalier:automations-updated", { detail: { overview: res.data } })); } catch {}
   } else {
     flash(describeError(res, "Automations overview unavailable."), "error");
   }
@@ -630,6 +637,15 @@ function init() {
   if (!page || !st.root) return;
   bindRoot();
   render();
+  window.addEventListener("cavalier:open-case", (e) => {
+    const cid = e && e.detail && e.detail.caseId ? String(e.detail.caseId) : "";
+    st.view = "dossiers";
+    st.caseFilter = "";
+    if (cid) st.selectedId = cid;
+    if (st.root) st.root.scrollTop = 0;
+    render();
+    if (cid) loadCase(cid);
+  });
   const obs = new MutationObserver(() => {
     if (page.classList.contains("is-active")) { st.root.scrollTop = 0; loadOverview(); }
   });
