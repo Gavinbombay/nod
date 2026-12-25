@@ -63,6 +63,7 @@ from .automations_hub import AutomationLoopWorker, AutomationsHub
 from .cli_agents import CliAgentEngine
 from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
+from .queue_audit import SocialQueueAuditor
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
     decide_nod_approval,
@@ -588,6 +589,7 @@ class CavalierApp:
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
         self.evidence_composer = EvidenceComposer(self.db)
+        self.queue_auditor = SocialQueueAuditor(self.db, media_dir=self.media_dir, persona=self.persona)
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
         pf = run_preflight(
@@ -1187,7 +1189,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     or (path.startswith("/api/cli-agents/councils/") and path.endswith("/brief.md") and len([p for p in path.split("/") if p]) == 5)
                 )
                 bridge_get_ok = (
-                    (path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
+                    (path in ("/api/social", "/api/social/media", "/api/social/queue-audit", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
                     and self._has_valid_bridge_token()
                 )
                 if not bridge_get_ok and not self._require_auth():
@@ -1906,6 +1908,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         if not chunk:
                             break
                         self.wfile.write(chunk)
+                return
+
+            if path == "/api/social/queue-audit":
+                q_bucket = (qs.get("bucket") or ["all"])[0].strip().lower() or "all"
+                q_limit = arg_int((qs.get("limit") or ["80"])[0], 80, 1, 160, "limit")
+                st_qa, res_qa = app.queue_auditor.audit_queue(bucket=q_bucket, limit=q_limit)
+                self._send_json(st_qa, res_qa)
                 return
 
             if path == "/api/social":
