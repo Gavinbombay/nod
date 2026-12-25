@@ -12,8 +12,30 @@ from pathlib import Path
 from typing import Any
 
 from ..core.config import load_persona, persona_github_owner, persona_handle
+from ..core.investigator import wrap_untrusted_content
 
 GH_BIN = os.environ.get("CAVALIER_GH_BIN", "gh")
+MAX_PR_DIFF_BYTES = 24 * 1024
+_PR_PEM_BLOCK_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    re.MULTILINE,
+)
+_PR_PEM_UNTERMINATED_RE = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*$",
+    re.MULTILINE,
+)
+_PR_SECRET_RE = re.compile(
+    r"(?i)(bearer\s+[A-Za-z0-9._\-]{8,}|"
+    r"(?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*[\"']?[A-Za-z0-9._\-/+=]{6,}[\"']?|"
+    r"sk-[A-Za-z0-9_\-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|hf_[A-Za-z0-9]{12,}|"
+    r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b)"
+)
+_PR_LAN_IP_RE = re.compile(
+    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
+    r"192\.168\.\d{1,3}\.\d{1,3}|"
+    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|"
+    r"169\.254\.\d{1,3}\.\d{1,3})\b"
+)
 OWNER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,38}$")
 BRAND_KIT_DIR = Path(os.environ.get("CAVALIER_BRAND_KIT_DIR", "data/brand-kit"))
 BUILD_CHARTS_SCRIPT = BRAND_KIT_DIR / "build_charts.py"
@@ -848,6 +870,96 @@ def _local_repo_readonly_lookup(clean_repo: str, query: str = "") -> dict[str, A
     }
 
 
+def _scrub_pr_diff_text(text: str) -> str:
+    """Redact PEM private keys, tokens/secrets, MACs, RFC1918 LAN IPs, and typographic dashes."""
+    out = str(text or "").replace("\u2014", " - ").replace("\u2013", "-")
+    out = _PR_PEM_BLOCK_RE.sub("[REDACTED_PRIVATE_KEY]", out)
+    out = _PR_PEM_UNTERMINATED_RE.sub("[REDACTED_PRIVATE_KEY]", out)
+    out = _PR_SECRET_RE.sub("[REDACTED]", out)
+    out = _PR_LAN_IP_RE.sub("[REDACTED_IP]", out)
+    return out
+
+
+def _sanitize_and_bound_pr_diff(
+    raw_diff: str,
+    pr_files: list[dict[str, Any]],
+    *,
+    repo_full: str,
+    number: int,
+) -> dict[str, Any]:
+    """Scrub, omit binary hunks visibly, cap at 24 KiB, and isolate inside <untrusted_external_content>."""
+    omissions: list[str] = []
+    if not raw_diff:
+        return {
+            "wrapped": "",
+            "bytes": 0,
+            "truncated": False,
+            "omissions": omissions,
+        }
+
+    # Process per-file diff sections so binary patches are visibly omitted before truncation.
+    sections = re.split(r"(?m)^(?=diff --git )", raw_diff)
+    cleaned_sections: list[str] = []
+    included_paths: set[str] = set()
+    for sec in sections:
+        if not sec:
+            continue
+        sec_path = ""
+        first_line = sec.splitlines()[0] if sec.splitlines() else ""
+        if first_line.startswith("diff --git "):
+            parts = first_line.split(" b/", 1)
+            sec_path = _scrub_pr_diff_text(parts[1] if len(parts) == 2 else first_line[11:])[:200]
+        is_binary = ("GIT binary patch" in sec) or bool(re.search(r"(?m)^Binary files .+ differ$", sec))
+        if is_binary:
+            label = sec_path or "binary_file"
+            omissions.append(f"binary_file_omitted: {label}")
+            cleaned_sections.append(f"diff --git a/{label} b/{label}\n[BINARY FILE OMITTED: {label}]\n")
+            if sec_path:
+                included_paths.add(sec_path)
+            continue
+        cleaned_sections.append(_scrub_pr_diff_text(sec))
+        if sec_path:
+            included_paths.add(sec_path)
+
+    combined = "".join(cleaned_sections)
+    raw_bytes = combined.encode("utf-8")
+    truncated = False
+    if len(raw_bytes) > MAX_PR_DIFF_BYTES:
+        truncated = True
+        marker = "\n[DIFF TRUNCATED AT 24 KiB]"
+        budget = max(0, MAX_PR_DIFF_BYTES - len(marker.encode("utf-8")))
+        cut = raw_bytes[:budget].decode("utf-8", errors="ignore")
+        last_nl = cut.rfind("\n")
+        if last_nl > max(0, len(cut) - 512):
+            cut = cut[:last_nl]
+        bounded = cut + marker
+        omissions.append("diff_truncated_at_24kib")
+        # Record visible omissions for files from PR metadata that did not appear in the bounded diff.
+        shown_headers = set(re.findall(r"(?m)^diff --git a/.+? b/(.+)$", bounded))
+        missing_count = 0
+        for fobj in pr_files:
+            fpath = str(fobj.get("path") or "").strip()
+            if fpath and fpath not in shown_headers:
+                omissions.append(f"truncated_file_omitted: {fpath}")
+                missing_count += 1
+            if missing_count >= 20:
+                break
+    else:
+        bounded = combined
+
+    wrapped = wrap_untrusted_content(
+        bounded,
+        source=f"github:pr_diff:{repo_full}#{number}",
+        max_chars=MAX_PR_DIFF_BYTES + 256,
+    )
+    return {
+        "wrapped": wrapped,
+        "bytes": len(bounded.encode("utf-8")),
+        "truncated": truncated,
+        "omissions": omissions[:30],
+    }
+
+
 def github_investigate_target(
     repo: str,
     number: int | None = None,
@@ -894,6 +1006,7 @@ def github_investigate_target(
             pass
 
     target_data: dict[str, Any] = {}
+    pr_diff_info: dict[str, Any] = {}
     num_int: int | None = None
     if number is not None and str(number).strip() != "":
         try:
@@ -902,13 +1015,18 @@ def github_investigate_target(
             return {"ok": False, "error": "invalid_issue_number"}
         if num_int <= 0 or num_int > 99999999:
             return {"ok": False, "error": "invalid_issue_number"}
+        view_fields = "number,title,state,author,body,comments,labels,createdAt,updatedAt,url"
+        if norm_kind == "pr":
+            view_fields += ",files,additions,deletions,headRefName,baseRefName"
         ok_t, out_t, _ = _run_gh(
             [
-                norm_kind, "view", str(num_int), "--repo", full,
-                "--json", "number,title,state,author,body,comments,labels,createdAt,updatedAt,url",
+                norm_kind, "view", "--repo", full,
+                "--json", view_fields,
+                "--", str(num_int),
             ],
             timeout=15.0,
         )
+        pr_files: list[dict[str, Any]] = []
         if ok_t:
             try:
                 raw_t = json.loads(out_t or "{}")
@@ -943,8 +1061,46 @@ def github_investigate_target(
                         "owner_replied": owner_replied,
                         "comments": norm_comments,
                     }
+                    if norm_kind == "pr":
+                        raw_files = raw_t.get("files") if isinstance(raw_t.get("files"), list) else []
+                        for fitem in raw_files[:100]:
+                            if not isinstance(fitem, dict):
+                                continue
+                            fpath = _scrub_pr_diff_text(str(fitem.get("path") or "").strip())[:240]
+                            if not fpath:
+                                continue
+                            pr_files.append({
+                                "path": fpath,
+                                "additions": int(fitem.get("additions") or 0),
+                                "deletions": int(fitem.get("deletions") or 0),
+                            })
+                        target_data["files"] = pr_files
+                        target_data["additions"] = int(raw_t.get("additions") or 0)
+                        target_data["deletions"] = int(raw_t.get("deletions") or 0)
+                        target_data["headRefName"] = _scrub_pr_diff_text(str(raw_t.get("headRefName") or ""))[:120]
+                        target_data["baseRefName"] = _scrub_pr_diff_text(str(raw_t.get("baseRefName") or ""))[:120]
             except Exception:
                 pass
+
+        if norm_kind == "pr":
+            ok_diff, out_diff, _ = _run_gh(
+                ["pr", "diff", "--color", "never", "--repo", full, "--", str(num_int)],
+                timeout=15.0,
+            )
+            if ok_diff and out_diff:
+                pr_diff_info = _sanitize_and_bound_pr_diff(
+                    out_diff,
+                    pr_files,
+                    repo_full=full,
+                    number=num_int,
+                )
+            else:
+                pr_diff_info = {"wrapped": "", "bytes": 0, "truncated": False, "omissions": []}
+            target_data.setdefault("files", pr_files)
+            target_data["diff_wrapped"] = pr_diff_info["wrapped"]
+            target_data["diff_bytes"] = pr_diff_info["bytes"]
+            target_data["diff_truncated"] = pr_diff_info["truncated"]
+            target_data["diff_omissions"] = pr_diff_info["omissions"]
 
     recent_commits: list[dict[str, str]] = []
     ok_c, out_c, _ = _run_gh(["api", f"repos/{full}/commits?per_page=10"], timeout=15.0)
@@ -996,7 +1152,7 @@ def github_investigate_target(
 
     local_repo = _local_repo_readonly_lookup(clean_repo, query=clean_search)
     any_ok = bool(ok_meta or target_data or recent_commits or local_repo.get("found"))
-    return {
+    result: dict[str, Any] = {
         "ok": any_ok,
         "owner": owner,
         "repo": clean_repo,
@@ -1010,3 +1166,6 @@ def github_investigate_target(
         "local_repo": local_repo,
         "error": "" if any_ok else (err_meta.strip()[:200] or "github_investigate_failed"),
     }
+    if norm_kind == "pr" and pr_diff_info:
+        result["pr_diff"] = pr_diff_info
+    return result

@@ -571,6 +571,33 @@ class CavalierDB:
                     );
                     CREATE INDEX IF NOT EXISTS idx_fleet_receipts_created_at
                         ON fleet_receipts(created_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS cli_councils (
+                        id TEXT PRIMARY KEY,
+                        workspace_slug TEXT NOT NULL DEFAULT '',
+                        prompt TEXT NOT NULL DEFAULT '',
+                        case_id TEXT NOT NULL DEFAULT '',
+                        timeout_secs INTEGER NOT NULL DEFAULT 90,
+                        status TEXT NOT NULL DEFAULT 'QUEUED',
+                        wave INTEGER NOT NULL DEFAULT 1,
+                        auto_execute INTEGER NOT NULL DEFAULT 0,
+                        luna_run_id TEXT NOT NULL DEFAULT '',
+                        astra_run_id TEXT NOT NULL DEFAULT '',
+                        blind_map_json TEXT NOT NULL DEFAULT '{}',
+                        proposals_json TEXT NOT NULL DEFAULT '[]',
+                        arbiter_json TEXT NOT NULL DEFAULT '{}',
+                        minority_dissent_json TEXT NOT NULL DEFAULT '{}',
+                        digest_sha256 TEXT NOT NULL DEFAULT '',
+                        summary TEXT NOT NULL DEFAULT '',
+                        error TEXT NOT NULL DEFAULT '',
+                        started_at TEXT NOT NULL DEFAULT '',
+                        finished_at TEXT NOT NULL DEFAULT '',
+                        elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_cli_councils_created_at
+                        ON cli_councils(created_at DESC);
                     """
                 )
                 from ..core.metrics import SCHEMA_SQL as _METRICS_SCHEMA_SQL
@@ -2890,5 +2917,143 @@ class CavalierDB:
                 conn.commit()
                 row = conn.execute("SELECT * FROM fleet_receipts WHERE id = ?", (receipt_id,)).fetchone()
                 return self._row_to_fleet_receipt(row) if row else None
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Blinded Adversarial Councils (R2-B)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_cli_council(row: sqlite3.Row) -> dict[str, Any]:
+        def _loads(raw: Any, fallback: Any) -> Any:
+            try:
+                parsed = json.loads(raw or "")
+                return parsed if isinstance(parsed, type(fallback)) else fallback
+            except Exception:
+                return fallback
+
+        status = str(row["status"] or "QUEUED").upper()
+        blind_map = _loads(row["blind_map_json"], {})
+        return {
+            "id": str(row["id"]),
+            "workspace_slug": str(row["workspace_slug"] or ""),
+            "prompt": str(row["prompt"] or ""),
+            "case_id": str(row["case_id"] or ""),
+            "timeout_secs": int(row["timeout_secs"] or 90),
+            "status": status,
+            "wave": int(row["wave"] or 1),
+            "auto_execute": False,
+            "luna_run_id": str(row["luna_run_id"] or ""),
+            "astra_run_id": str(row["astra_run_id"] or ""),
+            "blind_reveal": dict(blind_map) if status == "COMPLETED" else {},
+            "proposals": _loads(row["proposals_json"], []),
+            "arbiter": _loads(row["arbiter_json"], {}),
+            "minority_dissent": _loads(row["minority_dissent_json"], {}),
+            "digest_sha256": str(row["digest_sha256"] or ""),
+            "summary": str(row["summary"] or ""),
+            "error": str(row["error"] or ""),
+            "started_at": str(row["started_at"] or ""),
+            "finished_at": str(row["finished_at"] or ""),
+            "elapsed_ms": int(row["elapsed_ms"] or 0),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def create_cli_council(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        cid = str(data.get("id") or "").strip() or f"COUNCIL-{secrets.token_hex(4).upper()}"
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO cli_councils (
+                        id, workspace_slug, prompt, case_id, timeout_secs,
+                        status, wave, auto_execute, luna_run_id, astra_run_id,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                    """,
+                    (
+                        cid,
+                        str(data.get("workspace_slug") or "")[:64],
+                        strip_dashes(str(data.get("prompt") or ""))[:2000],
+                        str(data.get("case_id") or "")[:64],
+                        int(data.get("timeout_secs") or 90),
+                        str(data.get("status") or "QUEUED").upper()[:24],
+                        int(data.get("wave") or 1),
+                        str(data.get("luna_run_id") or "")[:64],
+                        str(data.get("astra_run_id") or "")[:64],
+                        now,
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM cli_councils WHERE id = ?", (cid,)).fetchone()
+                return self._row_to_cli_council(row)
+            finally:
+                conn.close()
+
+    def get_cli_council(self, council_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM cli_councils WHERE id = ?", (council_id,)).fetchone()
+                return self._row_to_cli_council(row) if row else None
+            finally:
+                conn.close()
+
+    def list_cli_councils(self, limit: int = 25) -> list[dict[str, Any]]:
+        lim = max(1, min(100, int(limit or 25)))
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM cli_councils ORDER BY created_at DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
+                return [self._row_to_cli_council(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_cli_council(self, council_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        now = utc_now()
+        json_map = {
+            "blind_map": "blind_map_json",
+            "proposals": "proposals_json",
+            "arbiter": "arbiter_json",
+            "minority_dissent": "minority_dissent_json",
+        }
+        scalar_allowed = {
+            "status", "wave", "digest_sha256", "summary", "error",
+            "started_at", "finished_at", "elapsed_ms",
+        }
+        sets: list[str] = []
+        vals: list[Any] = []
+        for k, v in patch.items():
+            if k in json_map:
+                sets.append(f"{json_map[k]} = ?")
+                vals.append(json.dumps(v, sort_keys=True, ensure_ascii=False))
+            elif k in scalar_allowed:
+                sets.append(f"{k} = ?")
+                if k in ("wave", "elapsed_ms"):
+                    vals.append(int(v or 0))
+                elif k == "status":
+                    vals.append(str(v or "FAILED").upper()[:24])
+                else:
+                    vals.append(strip_dashes(str(v or "")))
+        if not sets:
+            return self.get_cli_council(council_id)
+        sets.append("updated_at = ?")
+        vals.append(now)
+        vals.append(council_id)
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(f"UPDATE cli_councils SET {', '.join(sets)} WHERE id = ?", vals)
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                row = conn.execute("SELECT * FROM cli_councils WHERE id = ?", (council_id,)).fetchone()
+                return self._row_to_cli_council(row) if row else None
             finally:
                 conn.close()

@@ -1015,9 +1015,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
+                        "/api/cli-agents/councils",
                     )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/cli-agents/runs/") and len([p for p in path.split("/") if p]) == 4)
+                    or (path.startswith("/api/cli-agents/councils/") and len([p for p in path.split("/") if p]) == 4)
                 )
                 bridge_get_ok = (
                     (path in ("/api/social", "/api/social/media", "/api/comms", "/api/social/hunts", "/api/focus", "/api/apps/updates") or auto_bridge_get)
@@ -1100,8 +1102,10 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     "/api/fleet/power/unpin",
                     "/api/fleet/power/sleep",
                     "/api/cli-agents/dispatch",
+                    "/api/cli-agents/council",
                 )
                 or (path.startswith("/api/cli-agents/runs/") and path.endswith("/cancel") and len([p for p in path.split("/") if p]) == 5)
+                or (path.startswith("/api/cli-agents/councils/") and path.endswith("/cancel") and len([p for p in path.split("/") if p]) == 5)
             )
             if operator_only_post:
                 self._via_bridge = False
@@ -1500,6 +1504,18 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 4:
                     st_r, res_r = app.cli_agents.get_run(parts[3])
                     self._send_json(st_r, res_r)
+                    return
+
+            if path == "/api/cli-agents/councils":
+                lim_q = arg_int((qs.get("limit") or ["25"])[0], 25, 1, 100, "limit")
+                self._send_json(HTTPStatus.OK, app.cli_agents.list_councils(limit=lim_q))
+                return
+
+            if path.startswith("/api/cli-agents/councils/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 4:
+                    st_c, res_c = app.cli_agents.get_council(parts[3])
+                    self._send_json(st_c, res_c)
                     return
 
             if path == "/api/chat/live":
@@ -3501,6 +3517,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(st_d, res_d)
                 return
 
+            if path == "/api/cli-agents/council":
+                if self._halt_blocked("CLI_COUNCIL_HALTED", "council", "HALT is active. Release HALT before launching a blinded council."):
+                    return
+                st_co, res_co = app.cli_agents.dispatch_council(body)
+                self._send_json(st_co, res_co)
+                return
+
             if path.startswith("/api/cli-agents/runs/"):
                 parts = [seg for seg in path.split("/") if seg]
                 if len(parts) == 5 and parts[4] == "cancel":
@@ -3508,6 +3531,15 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         return
                     st_c, res_c = app.cli_agents.cancel_run(parts[3])
                     self._send_json(st_c, res_c)
+                    return
+
+            if path.startswith("/api/cli-agents/councils/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] == "cancel":
+                    if self._halt_blocked("CLI_COUNCIL_HALTED", parts[3], "HALT is active. Release HALT before cancelling a council."):
+                        return
+                    st_cc, res_cc = app.cli_agents.cancel_council(parts[3])
+                    self._send_json(st_cc, res_cc)
                     return
 
             if path == "/api/automations/runbooks":
