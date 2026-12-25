@@ -490,6 +490,8 @@ function caseDetailHtml() {
       <button type="button" class="hw-btn hw-btn-sm" data-act="reverify" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""}>Re-verify Evidence</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="cli-deep-dive" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Run CLI Deep Dive</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="blinded-council" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Blinded Council</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="export-brief-md" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""} title="Download scrubbed Markdown evidence brief (SHA-256 checksummed)">Export Brief .md</button>
+      <button type="button" class="hw-btn hw-btn-sm" data-act="export-brief-sha" data-id="${esc(c.id)}" ${st.busy ? "disabled" : ""} title="Download companion SHA-256 checksum file for exact .md bytes">Download .sha256</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="distill" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Distill Rule</button>
       <button type="button" class="hw-btn hw-btn-sm" data-act="stage" data-id="${esc(c.id)}" ${st.busy || st.halted ? "disabled" : ""}>Stage Draft</button>
       <button type="button" class="hw-btn hw-btn-primary hw-btn-sm" data-act="approve" data-id="${esc(c.id)}" ${canApprove && !st.busy ? "" : "disabled"}>Approve Staged</button>
@@ -1037,6 +1039,37 @@ function ensureCompareModal() {
   return compareModal;
 }
 
+async function downloadBriefFile(url, fallbackName) {
+  try {
+    const resp = await fetch(url, { method: "GET", credentials: "same-origin", cache: "no-store" });
+    if (!resp.ok) {
+      let msg = `Export failed (HTTP ${resp.status}).`;
+      try {
+        const j = await resp.json();
+        if (j && (j.message || j.error)) msg = String(j.message || j.error);
+      } catch {}
+      flash(msg, "error");
+      return;
+    }
+    const blob = await resp.blob();
+    const cd = String(resp.headers.get("Content-Disposition") || "");
+    const m = cd.match(/filename="([A-Za-z0-9_.-]+)"/);
+    const filename = m ? m[1] : fallbackName;
+    const sha = String(resp.headers.get("X-Content-SHA256") || "");
+    const bUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = bUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch {} }, 1000);
+    flash(`Downloaded ${filename}${sha ? ` (sha256:${sha.slice(0, 12)})` : ""} · integrity checksummed.`, "ok");
+  } catch {
+    flash("Brief export failed.", "error");
+  }
+}
+
 async function runAction(btn) {
   const act = btn.getAttribute("data-act");
   const id = btn.getAttribute("data-id") || "";
@@ -1068,6 +1101,14 @@ async function runAction(btn) {
       render();
       loadCase(id);
     }
+    return;
+  }
+  if (act === "export-brief-md" && id) {
+    await downloadBriefFile(`/api/automations/cases/${encodeURIComponent(id)}/brief.md`, `${id}-brief.md`);
+    return;
+  }
+  if (act === "export-brief-sha" && id) {
+    await downloadBriefFile(`/api/automations/cases/${encodeURIComponent(id)}/brief.md?format=sha256`, `${id}-brief.md.sha256`);
     return;
   }
   if (act === "dismiss-sim") {

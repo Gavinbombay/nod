@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=73";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=73";
+import { renderUnifiedDiff } from "./diff-compare.js?v=74";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=74";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -568,6 +568,7 @@ export function createCliAgentsPanel(ctx) {
         <div class="cli-detail-badges">
           ${active ? `<span class="cli-tail-live mono"><i aria-hidden="true"></i>Running</span>` : ""}
           <span class="mc-badge is-${statusTone(status)} mono">${esc(status.toUpperCase())}</span>
+          ${w2Done ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="export-council-md" data-id="${esc(c.council_id)}" title="Download scrubbed Markdown council brief (SHA-256 checksummed)">Export Brief .md</button><button type="button" class="hw-btn hw-btn-sm" data-cli-act="export-council-sha" data-id="${esc(c.council_id)}" title="Download companion SHA-256 checksum file">Download .sha256</button>` : ""}
           ${c.case_id ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="open-case" data-id="${esc(c.case_id)}">Dossier ${esc(c.case_id)}</button>` : ""}
           ${active ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-council" data-id="${esc(c.council_id)}" ${halted || st.busy ? "disabled" : ""}>Cancel Council</button>` : ""}
         </div>
@@ -936,6 +937,36 @@ export function createCliAgentsPanel(ctx) {
       else if (act === "select-council") { st.selectedCouncilId = id; render(); loadCouncilDetail(id); }
       else if (act === "cancel-run") cancelRun(id);
       else if (act === "cancel-council") cancelCouncil(id);
+      else if (act === "export-council-md" || act === "export-council-sha") {
+        const isSha = act === "export-council-sha";
+        const url = `/api/cli-agents/councils/${encodeURIComponent(id)}/brief.md${isSha ? "?format=sha256" : ""}`;
+        const fallback = isSha ? `${id}-brief.md.sha256` : `${id}-brief.md`;
+        fetch(url, { method: "GET", credentials: "same-origin", cache: "no-store" })
+          .then(async (resp) => {
+            if (!resp.ok) {
+              setFlash(`Council brief export failed (HTTP ${resp.status}).`, "error");
+              render();
+              return;
+            }
+            const blob = await resp.blob();
+            const cd = String(resp.headers.get("Content-Disposition") || "");
+            const m = cd.match(/filename="([A-Za-z0-9_.-]+)"/);
+            const fn = m ? m[1] : fallback;
+            const sha = String(resp.headers.get("X-Content-SHA256") || "");
+            const bUrl = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = bUrl;
+            a.download = fn;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => { try { URL.revokeObjectURL(bUrl); } catch {} }, 1000);
+            setFlash(`Downloaded ${fn}${sha ? ` (sha256:${sha.slice(0, 12)})` : ""} · integrity checksummed.`, "ok");
+            if (showToast) showToast(`Exported ${fn}`);
+            render();
+          })
+          .catch(() => { setFlash("Council brief export failed.", "error"); render(); });
+      }
       else if (act === "open-case") {
         if (typeof switchPage === "function") switchPage("automations");
         try { window.dispatchEvent(new CustomEvent("cavalier:open-case", { detail: { caseId: id } })); } catch {}

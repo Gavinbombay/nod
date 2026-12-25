@@ -1,6 +1,6 @@
-import { getPersona } from "/js/persona-store.js?v=73";
-import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=73";
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=73";
+import { getPersona } from "/js/persona-store.js?v=74";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=74";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=74";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -233,7 +233,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=73");
+      mod = await import("/spatial-holo.js?v=74");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -680,6 +680,31 @@ export function createHoloDeck(ctx) {
     if (Number.isNaN(d.getTime())) return "";
     return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}Z`;
   }
+  function fmtAgeSecs(s) {
+    const n = num(s);
+    if (n === null || n < 0) return "age unknown";
+    if (n > 45) return `stale ${Math.round(n)}s`;
+    return `${Math.round(n)}s`;
+  }
+  function holoReadinessSpec(powerData, vitals) {
+    const r = (powerData && powerData.readiness && typeof powerData.readiness === "object" ? powerData.readiness : null)
+      || (vitals && vitals.readiness && typeof vitals.readiness === "object" ? vitals.readiness : null);
+    if (!r) return { status: "unknown", text: "UNKNOWN · no sample", ageSecs: null, gpus: [] };
+    const staleAfter = num(r.stale_after_secs) ?? 45;
+    const age = num(r.sample_age_secs);
+    const stale = Boolean(r.stale) || age === null || age > staleAfter;
+    let st = String(r.status || "unknown").toLowerCase();
+    if (!["ready", "caution", "hot", "sleeping", "unknown"].includes(st)) st = "unknown";
+    if (stale) st = "unknown";
+    const cC = num(r.caution_c) ?? 80;
+    const hC = num(r.hot_c) ?? 92;
+    const lbl = st === "ready" ? "READY"
+      : st === "caution" ? `CAUTION >=${cC}C`
+        : st === "hot" ? `HOT >=${hC}C`
+          : st === "sleeping" ? "SLEEPING"
+            : "UNKNOWN";
+    return { status: st, text: `${lbl} · ${fmtAgeSecs(age)}`, ageSecs: age, gpus: Array.isArray(r.gpus) ? r.gpus : [] };
+  }
   function thermalGuardSpec(powerData, topo, vitals) {
     const tg = powerData && powerData.thermal_guard && typeof powerData.thermal_guard === "object"
       ? powerData.thermal_guard : null;
@@ -811,7 +836,7 @@ export function createHoloDeck(ctx) {
         </div>
       </div>
       <div class="hcw-focus-name">${esc(title)}</div>
-      <div class="hcw-focus-sub mono">${esc(sub)}${leaseTxt ? ` · Lease ${esc(leaseTxt)}` : (pinned ? " · Pinned" : "")}${expTxt ? ` (until ${esc(expTxt)})` : ""}${idleTxt ? ` · Idle ${esc(idleTxt)}` : ""}</div>
+      <div class="hcw-focus-sub mono">${esc(sub)}${pNode && pNode.observed_state ? ` · observed: ${esc(pNode.observed_state)}` : ""}${pNode && pNode.power_mode ? ` · mode: ${esc(pNode.power_mode)}` : ""}${pNode && pNode.sample_age_secs != null ? ` · ${esc(fmtAgeSecs(pNode.sample_age_secs))}` : ""}${leaseTxt ? ` · Lease ${esc(leaseTxt)}` : (pinned ? " · Pinned" : "")}${expTxt ? ` (until ${esc(expTxt)})` : ""}${idleTxt ? ` · Idle ${esc(idleTxt)}` : ""}</div>
       ${holo.wolAlert ? `<div class="hcw-wol-alert is-${esc(holo.wolAlert.tone)}" role="status">${esc(holo.wolAlert.text)}</div>` : ""}
       ${reasonPills}
       ${leaseToggle}
@@ -931,7 +956,18 @@ export function createHoloDeck(ctx) {
     const pNode = (fn && fn.power) || (modelNode && modelNode.power) || powerNodes.find((p) => String(p.id || "").toLowerCase() === baseKey) || null;
     const focusHtml = focusKey ? nodeActionCardHtml(focusKey, fn, modelNode, pNode) : "";
     const tg = thermalGuardSpec(powerData, topo, v);
-    return `${focusHtml}<div class="hcw-tel-head"><span class="hcw-eyebrow">Live Telemetry</span><span class="thermal-guard-pill is-${esc(tg.status)} mono" id="holo-thermal-guard">${esc(tg.text)}</span></div>
+    const rd = holoReadinessSpec(powerData, v);
+    const perGpuFree = rd.gpus.length
+      ? `<div class="hcw-free-vram mono">${rd.gpus.map((g) => {
+          const fm = num(g.vram_free_mb);
+          const fTxt = fm !== null ? `${(fm / 1024).toFixed(1)} GiB free` : "free unknown";
+          const gT = num(g.temp_c);
+          const gAge = fmtAgeSecs(g.sample_age_secs != null ? g.sample_age_secs : rd.ageSecs);
+          return `<span class="fp-gpu-vram-chip">${esc(g.name || "GPU")}: ${esc(fTxt)}${gT !== null ? ` · ${Math.round(gT)}C` : ""} · ${esc(gAge)}</span>`;
+        }).join("")}</div>`
+      : "";
+    return `${focusHtml}<div class="hcw-tel-head"><span class="hcw-eyebrow">Live Telemetry</span><div class="hcw-tel-pills"><span class="readiness-pill is-${esc(rd.status)} mono" id="holo-readiness-pill">${esc(rd.text)}</span><span class="thermal-guard-pill is-${esc(tg.status)} mono" id="holo-thermal-guard">${esc(tg.text)}</span></div></div>
+      ${perGpuFree}
       ${telemetryWavesHtml(true)}
       <div class="hcw-section-label">GPUs &amp; NPUs</div>
       <div class="hcw-gpus">${rows}${npuWingRows() || '<div class="hcw-empty">No live GPU card telemetry right now.</div>'}</div>
