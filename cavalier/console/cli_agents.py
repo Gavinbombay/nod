@@ -13,6 +13,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -25,6 +26,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable
@@ -37,11 +39,16 @@ MIN_TIMEOUT_SECS = 10
 MAX_TIMEOUT_SECS = 240
 DEFAULT_TIMEOUT_SECS = 90
 MAX_LOG_CHARS = 16384
+MAX_RAW_TAIL_CHARS = MAX_LOG_CHARS * 2
+MAX_LINE_READ_CHARS = 4096
+LIVE_FLUSH_INTERVAL_SECS = 0.75
 MAX_DIFF_BYTES = 64 * 1024
+MAX_UNTRACKED_FILE_BYTES = 256 * 1024
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CASE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 CAP_RE = re.compile(r"^[a-z0-9._/-]{1,80}$")
+JOB_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,96}$")
 
 _REDACT_RE = re.compile(
     r"(?i)(bearer\s+[A-Za-z0-9._\-]{8,}|(?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*[\"']?[A-Za-z0-9._\-/+=]{6,}[\"']?|"
@@ -50,12 +57,101 @@ _REDACT_RE = re.compile(
 )
 
 
-def redact_cli_output(text: str, max_chars: int = MAX_LOG_CHARS) -> str:
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> None:
+        raise urllib.error.HTTPError(req.full_url, code, "redirect_blocked", headers, fp)
+
+
+_DIFFUSER_OPENER = urllib.request.build_opener(_NoRedirectHandler)
+
+
+def _is_loopback_http_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlsplit(url)
+    except Exception:
+        return False
+    if parsed.scheme.lower() != "http":
+        return False
+    return (parsed.hostname or "").strip().lower() in ("127.0.0.1", "localhost", "::1")
+
+
+def redact_cli_output(text: str, max_chars: int = MAX_LOG_CHARS, *, keep_tail: bool = False) -> str:
     """Redact secrets, tokens, MACs, non-loopback IPs, and typographic dashes."""
     out = str(text or "").replace("\u2014", " - ").replace("\u2013", "-")
     out = _REDACT_RE.sub("[REDACTED]", out)
-    out = scrub_power_text(out, max_len=max_chars)
-    return out
+    out = scrub_power_text(out, max_len=max(len(out), max_chars))
+    if keep_tail and len(out) > max_chars:
+        return out[-max_chars:]
+    return out[:max_chars]
+
+
+def parse_unified_diff_stats(diff_text: str) -> list[dict[str, Any]]:
+    """Extract safe per-file +add/-del stats and is_new flag from a unified git diff."""
+    files: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for line in (diff_text or "").splitlines():
+        if line.startswith("diff --git "):
+            if cur is not None:
+                files.append(cur)
+                if len(files) >= 100:
+                    cur = None
+                    break
+            parts = line.split(" b/", 1)
+            path = scrub_power_text(parts[1] if len(parts) == 2 else line[11:], max_len=200)
+            cur = {"path": path, "additions": 0, "deletions": 0, "is_new": False}
+        elif cur is not None:
+            if line.startswith("new file mode "):
+                cur["is_new"] = True
+            elif line.startswith("+") and not line.startswith("+++ "):
+                cur["additions"] += 1
+            elif line.startswith("-") and not line.startswith("--- "):
+                cur["deletions"] += 1
+    if cur is not None and len(files) < 100:
+        files.append(cur)
+    return files
+
+
+def _collect_safe_untracked_files(wt_dir: Path) -> list[str]:
+    """List non-symlink, non-binary, bounded untracked files inside wt_dir (excluding .git)."""
+    git_env = _build_subprocess_env("git")
+    proc = subprocess.run(
+        ["git", "-C", str(wt_dir), "-c", "core.hooksPath=/dev/null", "ls-files", "--others", "--exclude-standard", "-z"],
+        env=git_env,
+        capture_output=True,
+        timeout=10,
+        shell=False,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return []
+    wt_root = wt_dir.resolve()
+    safe_rels: list[str] = []
+    for raw_entry in proc.stdout.split(b"\x00"):
+        if not raw_entry:
+            continue
+        rel = raw_entry.decode("utf-8", errors="ignore").strip()
+        if not rel or rel.startswith(".git/") or rel == ".git" or rel.startswith("-") or ".." in rel.split("/"):
+            continue
+        cand = wt_dir / rel
+        try:
+            if cand.is_symlink():
+                continue
+            resolved = cand.resolve(strict=True)
+            if not resolved.is_relative_to(wt_root) or not resolved.is_file():
+                continue
+            st = resolved.stat()
+            if st.st_size > MAX_UNTRACKED_FILE_BYTES:
+                continue
+            with open(resolved, "rb") as fh:
+                sample = fh.read(4096)
+            if b"\x00" in sample:
+                continue
+            safe_rels.append(rel)
+            if len(safe_rels) >= 100:
+                break
+        except OSError:
+            continue
+    return safe_rels
 
 
 def _allowed_capabilities() -> list[str]:
@@ -277,11 +373,13 @@ class CliAgentEngine:
         power_hub: PowerHub | None = None,
         popen_factory: Callable[..., Any] | None = None,
         diffuser_caller: Callable[..., dict[str, Any]] | None = None,
+        diffuser_opener: Any | None = None,
     ) -> None:
         self.db = db
         self.power_hub = power_hub
         self._popen = popen_factory or subprocess.Popen
         self._diffuser_caller = diffuser_caller
+        self._diffuser_opener = diffuser_opener or _DIFFUSER_OPENER
         self._lock = threading.Lock()
         self._active: dict[str, dict[str, Any]] = {}
 
@@ -315,14 +413,22 @@ class CliAgentEngine:
             "timeout_bounds": {"min": MIN_TIMEOUT_SECS, "max": MAX_TIMEOUT_SECS, "default": DEFAULT_TIMEOUT_SECS},
         }
 
+    def _attach_receipt_obj(self, run: dict[str, Any]) -> dict[str, Any]:
+        rid = str(run.get("receipt_id") or "").strip()
+        if rid:
+            run = dict(run)
+            run["receipt"] = self.db.get_fleet_receipt(rid)
+        return run
+
     def list_runs(self, limit: int = 40) -> dict[str, Any]:
-        return {"ok": True, "runs": self.db.list_cli_agent_runs(limit=limit)}
+        runs = [self._attach_receipt_obj(r) for r in self.db.list_cli_agent_runs(limit=limit)]
+        return {"ok": True, "runs": runs}
 
     def get_run(self, run_id: str) -> tuple[int, dict[str, Any]]:
         run = self.db.get_cli_agent_run(run_id)
         if not run:
             return 404, {"ok": False, "error": "run_not_found"}
-        return 200, {"ok": True, "run": run}
+        return 200, {"ok": True, "run": self._attach_receipt_obj(run)}
 
     def dispatch(self, payload: dict[str, Any]) -> tuple[int, dict[str, Any]]:
         if not isinstance(payload, dict):
@@ -477,28 +583,241 @@ class CliAgentEngine:
                 except Exception:
                     pass
 
-    def _default_diffuser_probe(self, capability: str, prompt: str, timeout_secs: int) -> dict[str, Any]:
-        if self._diffuser_caller is not None:
-            return self._diffuser_caller(capability=capability, prompt=prompt, timeout_secs=timeout_secs)
-        base = os.environ.get("CAVALIER_DIFFUSER_URL", "http://127.0.0.1:5820").strip().rstrip("/")
-        tok = ""
+    def _read_diffuser_token(self) -> str:
         tf = os.environ.get("CAVALIER_DIFFUSER_TOKEN_FILE", "").strip()
         if tf and Path(tf).is_file():
             try:
-                tok = Path(tf).read_text(encoding="utf-8").strip()
+                return Path(tf).read_text(encoding="utf-8").strip()
             except OSError:
-                tok = ""
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+                return ""
+        return ""
+
+    def _default_diffuser_probe(
+        self,
+        capability: str,
+        prompt: str,
+        timeout_secs: int,
+        *,
+        run_id: str = "",
+    ) -> dict[str, Any]:
+        idem_key = f"cav-cli-{run_id}" if run_id else f"cav-cli-{secrets.token_hex(4).upper()}"
+        if self._diffuser_caller is not None:
+            raw_res = self._diffuser_caller(capability=capability, prompt=prompt, timeout_secs=timeout_secs)
+            ok = bool(isinstance(raw_res, dict) and raw_res.get("ok"))
+            http_st = int((raw_res or {}).get("http_status") or (raw_res or {}).get("status") or (200 if ok else 500))
+            job_id = str((raw_res or {}).get("job_id") or (raw_res or {}).get("id") or "")[:96]
+            out_s = redact_cli_output(json.dumps(raw_res, default=str), 4000)
+            rec = self.db.create_fleet_receipt({
+                "status": "accepted" if ok else "rejected",
+                "http_status": http_st,
+                "job_id": job_id,
+                "idempotency_key": idem_key,
+                "capability": capability,
+                "source": "cli_probe",
+                "run_id": run_id,
+                "reason_scrubbed": "" if ok else redact_cli_output(str((raw_res or {}).get("error") or "diffuser_probe_failed"), 240),
+                "output_excerpt": out_s if ok else "",
+            })
+            return {
+                **(raw_res if isinstance(raw_res, dict) else {"ok": False}),
+                "http_status": http_st,
+                "job_id": job_id,
+                "idempotency_key": idem_key,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+            }
+
+        base = os.environ.get("CAVALIER_DIFFUSER_URL", "http://127.0.0.1:5820").strip().rstrip("/")
+        if not _is_loopback_http_url(base):
+            rec = self.db.create_fleet_receipt({
+                "status": "rejected",
+                "http_status": 0,
+                "job_id": "",
+                "idempotency_key": idem_key,
+                "capability": capability,
+                "source": "cli_probe",
+                "run_id": run_id,
+                "reason_scrubbed": "diffuser_non_loopback_rejected",
+            })
+            return {"ok": False, "error": "diffuser_non_loopback_rejected", "receipt_id": rec["receipt_id"], "receipt": rec}
+
+        tok = self._read_diffuser_token()
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Idempotency-Key": idem_key,
+        }
         if tok:
             headers["Authorization"] = f"Bearer {tok}"
-        body = json.dumps({"capability": capability, "input": {"text": prompt[:1000]}, "timeout_secs": min(60, timeout_secs)}).encode("utf-8")
+        body = json.dumps({
+            "capability": capability,
+            "input": {"text": prompt[:1000]},
+            "timeout_secs": min(60, int(timeout_secs or 30)),
+        }).encode("utf-8")
         req = urllib.request.Request(f"{base}/v1/fleet/jobs", data=body, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=min(30.0, float(timeout_secs))) as resp:
+            with self._diffuser_opener.open(req, timeout=min(30.0, float(timeout_secs))) as resp:
+                code = int(getattr(resp, "status", 200))
                 raw = resp.read(64 * 1024).decode("utf-8", errors="replace")
-                return {"ok": True, "status": resp.status, "output": raw}
+                parsed: dict[str, Any] = {}
+                try:
+                    obj = json.loads(raw) if raw.strip() else {}
+                    if isinstance(obj, dict):
+                        parsed = obj
+                except Exception:
+                    parsed = {}
+                job_id = str(
+                    parsed.get("job_id")
+                    or parsed.get("id")
+                    or ((parsed.get("job") or {}).get("job_id") if isinstance(parsed.get("job"), dict) else "")
+                    or ""
+                ).strip()[:96]
+                scrubbed_out = redact_cli_output(raw, 4000)
+                rec = self.db.create_fleet_receipt({
+                    "status": "accepted",
+                    "http_status": code,
+                    "job_id": job_id,
+                    "idempotency_key": idem_key,
+                    "capability": capability,
+                    "source": "cli_probe",
+                    "run_id": run_id,
+                    "reason_scrubbed": "",
+                    "output_excerpt": scrubbed_out,
+                })
+                return {
+                    "ok": True,
+                    "status": code,
+                    "http_status": code,
+                    "job_id": job_id,
+                    "idempotency_key": idem_key,
+                    "output": scrubbed_out,
+                    "receipt_id": rec["receipt_id"],
+                    "receipt": rec,
+                }
+        except urllib.error.HTTPError as exc:
+            code = int(getattr(exc, "code", 502) or 502)
+            err_detail = ""
+            try:
+                err_raw = exc.read(16 * 1024).decode("utf-8", errors="replace")
+                err_obj = json.loads(err_raw) if err_raw.strip() else {}
+                if isinstance(err_obj, dict):
+                    inner = err_obj.get("error")
+                    if isinstance(inner, dict):
+                        err_detail = str(inner.get("message") or inner.get("code") or "")
+                    else:
+                        err_detail = str(err_obj.get("message") or inner or "")
+                elif err_raw.strip():
+                    err_detail = err_raw.strip()[:160]
+            except Exception:
+                err_detail = ""
+            reason = redact_cli_output(f"diffuser_http_{code}" + (f": {err_detail}" if err_detail else ""), 240)
+            rec = self.db.create_fleet_receipt({
+                "status": "rejected",
+                "http_status": code,
+                "job_id": "",
+                "idempotency_key": idem_key,
+                "capability": capability,
+                "source": "cli_probe",
+                "run_id": run_id,
+                "reason_scrubbed": reason,
+            })
+            return {
+                "ok": False,
+                "http_status": code,
+                "idempotency_key": idem_key,
+                "error": reason,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+            }
         except Exception as exc:
-            return {"ok": False, "error": f"diffuser_probe_failed:{type(exc).__name__}"}
+            reason = f"diffuser_probe_failed:{type(exc).__name__}"
+            rec = self.db.create_fleet_receipt({
+                "status": "outcome_unknown",
+                "http_status": 0,
+                "job_id": "",
+                "idempotency_key": idem_key,
+                "capability": capability,
+                "source": "cli_probe",
+                "run_id": run_id,
+                "reason_scrubbed": reason,
+            })
+            return {
+                "ok": False,
+                "http_status": 0,
+                "idempotency_key": idem_key,
+                "error": reason,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+            }
+
+    def list_fleet_receipts(self, limit: int = 40) -> dict[str, Any]:
+        return {"ok": True, "receipts": self.db.list_fleet_receipts(limit=limit)}
+
+    def check_fleet_receipt(self, receipt_id: str) -> tuple[int, dict[str, Any]]:
+        """Strictly read-only GET status lookup on Diffuser /v1/fleet/jobs/{job_id}; NEVER re-POSTs."""
+        rec = self.db.get_fleet_receipt(receipt_id)
+        if not rec:
+            return 404, {"ok": False, "error": "receipt_not_found"}
+
+        job_id = str(rec.get("job_id") or "").strip()
+        if not job_id or not JOB_ID_RE.match(job_id):
+            updated = self.db.update_fleet_receipt(receipt_id, {"last_checked_at": utc_now()})
+            return 200, {
+                "ok": True,
+                "checked": False,
+                "receipt": updated or rec,
+                "message": "No Diffuser job_id recorded on this receipt; read-only check skipped without re-submitting.",
+            }
+
+        base = os.environ.get("CAVALIER_DIFFUSER_URL", "http://127.0.0.1:5820").strip().rstrip("/")
+        if not _is_loopback_http_url(base):
+            return 503, {"ok": False, "error": "diffuser_non_loopback_rejected"}
+
+        tok = self._read_diffuser_token()
+        headers = {"Accept": "application/json"}
+        if tok:
+            headers["Authorization"] = f"Bearer {tok}"
+        req = urllib.request.Request(f"{base}/v1/fleet/jobs/{urllib.parse.quote(job_id)}", headers=headers, method="GET")
+        now_ts = utc_now()
+        try:
+            with self._diffuser_opener.open(req, timeout=8.0) as resp:
+                code = int(getattr(resp, "status", 200))
+                raw = resp.read(64 * 1024).decode("utf-8", errors="replace")
+                scrubbed = redact_cli_output(raw, 4000)
+                updated = self.db.update_fleet_receipt(
+                    receipt_id,
+                    {
+                        "status": "accepted",
+                        "http_status": code,
+                        "reason_scrubbed": "",
+                        "output_excerpt": scrubbed,
+                        "last_checked_at": now_ts,
+                    },
+                )
+                return 200, {"ok": True, "checked": True, "receipt": updated}
+        except urllib.error.HTTPError as exc:
+            code = int(getattr(exc, "code", 502) or 502)
+            next_st = "rejected" if 400 <= code < 500 else "outcome_unknown"
+            updated = self.db.update_fleet_receipt(
+                receipt_id,
+                {
+                    "status": next_st,
+                    "http_status": code,
+                    "reason_scrubbed": f"diffuser_check_http_{code}",
+                    "last_checked_at": now_ts,
+                },
+            )
+            return 200, {"ok": True, "checked": True, "receipt": updated}
+        except Exception as exc:
+            updated = self.db.update_fleet_receipt(
+                receipt_id,
+                {
+                    "status": "outcome_unknown",
+                    "reason_scrubbed": f"diffuser_check_failed:{type(exc).__name__}",
+                    "last_checked_at": now_ts,
+                },
+            )
+            return 200, {"ok": True, "checked": False, "receipt": updated}
 
     def _attach_dossier_receipt(
         self,
@@ -583,6 +902,9 @@ class CliAgentEngine:
         stderr_clean = ""
         diff_clean = ""
         diff_truncated = False
+        diff_sha256 = ""
+        diff_files: list[dict[str, Any]] = []
+        receipt_id = ""
         summary = ""
         error_msg = ""
 
@@ -590,11 +912,12 @@ class CliAgentEngine:
             if spec["kind"] == "diffuser":
                 if auto_wake and self.power_hub is not None:
                     self.power_hub.wake_for_job(capability=capability, reason=f"cli_probe:{run_id}")
-                res = self._default_diffuser_probe(capability, prompt, timeout_secs)
+                res = self._default_diffuser_probe(capability, prompt, timeout_secs, run_id=run_id)
+                receipt_id = str(res.get("receipt_id") or "")
                 if res.get("ok"):
                     final_status = "COMPLETED"
                     exit_code = 0
-                    stdout_clean = redact_cli_output(json.dumps(res, default=str), MAX_LOG_CHARS)
+                    stdout_clean = redact_cli_output(json.dumps(res, default=str), MAX_LOG_CHARS, keep_tail=True)
                     summary = f"Diffuser capability probe {capability} succeeded."
                 else:
                     final_status = "FAILED"
@@ -611,7 +934,7 @@ class CliAgentEngine:
                         if run_id in self._active:
                             self._active[run_id]["worktree"] = tmp_root
                     wt_proc = subprocess.run(
-                        ["git", "-C", str(workspace_path), "worktree", "add", "--detach", str(wt_dir), "HEAD"],
+                        ["git", "-C", str(workspace_path), "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", str(wt_dir), "HEAD"],
                         env=_build_subprocess_env("git"),
                         capture_output=True,
                         text=True,
@@ -643,21 +966,102 @@ class CliAgentEngine:
                     else:
                         cancel_now = True
                 if cancel_now:
+                    try:
+                        if proc.stdin is not None:
+                            proc.stdin.close()
+                    except Exception:
+                        pass
                     self._terminate_process_group(proc)
                     final_status = "CANCELLED"
                     summary = "Cancelled by operator."
                 else:
+                    # Feed prompt via stdin and IMMEDIATELY close stdin so CLIs waiting on EOF never hang.
+                    if proc.stdin is not None:
+                        try:
+                            proc.stdin.write(prompt)
+                            if not prompt.endswith("\n"):
+                                proc.stdin.write("\n")
+                            proc.stdin.flush()
+                        except Exception:
+                            pass
+                        finally:
+                            try:
+                                proc.stdin.close()
+                            except Exception:
+                                pass
+
+                    buf_lock = threading.Lock()
+                    raw_out = ""
+                    raw_err = ""
+                    last_flush = [time.monotonic()]
+
+                    def _flush_live(force: bool = False) -> None:
+                        now_m = time.monotonic()
+                        if not force and (now_m - last_flush[0]) < LIVE_FLUSH_INTERVAL_SECS:
+                            return
+                        with buf_lock:
+                            snap_out = redact_cli_output(raw_out, MAX_LOG_CHARS, keep_tail=True)
+                            snap_err = redact_cli_output(raw_err, MAX_LOG_CHARS, keep_tail=True)
+                            last_flush[0] = now_m
+                        self.db.update_cli_agent_run(
+                            run_id,
+                            {"stdout_excerpt": snap_out, "stderr_excerpt": snap_err},
+                        )
+
+                    def _reader(stream: Any, is_err: bool) -> None:
+                        nonlocal raw_out, raw_err
+                        if stream is None:
+                            return
+                        try:
+                            while True:
+                                chunk = stream.readline(MAX_LINE_READ_CHARS)
+                                if not chunk:
+                                    break
+                                with buf_lock:
+                                    if is_err:
+                                        raw_err = (raw_err + chunk)[-MAX_RAW_TAIL_CHARS:]
+                                    else:
+                                        raw_out = (raw_out + chunk)[-MAX_RAW_TAIL_CHARS:]
+                                _flush_live(force=False)
+                        except Exception:
+                            pass
+                        finally:
+                            try:
+                                stream.close()
+                            except Exception:
+                                pass
+
+                    t_out = threading.Thread(target=_reader, args=(proc.stdout, False), name=f"cli-out-{run_id}", daemon=True)
+                    t_err = threading.Thread(target=_reader, args=(proc.stderr, True), name=f"cli-err-{run_id}", daemon=True)
+                    t_out.start()
+                    t_err.start()
+
+                    timed_out = False
                     try:
-                        out_s, err_s = proc.communicate(input=prompt, timeout=timeout_secs)
+                        proc.wait(timeout=timeout_secs)
+                    except subprocess.TimeoutExpired:
+                        timed_out = True
+                        self._terminate_process_group(proc)
+
+                    t_out.join(timeout=2.0)
+                    t_err.join(timeout=2.0)
+
+                    with buf_lock:
+                        stdout_clean = redact_cli_output(raw_out, MAX_LOG_CHARS, keep_tail=True)
+                        stderr_clean = redact_cli_output(raw_err, MAX_LOG_CHARS, keep_tail=True)
+
+                    with self._lock:
+                        was_cancelled = bool(self._active.get(run_id, {}).get("cancel") and self._active[run_id]["cancel"].is_set())
+                    if timed_out:
+                        final_status = "TIMED_OUT"
+                        error_msg = f"timeout_after_{timeout_secs}s"
+                        summary = f"Timed out after {timeout_secs}s."
+                    elif was_cancelled:
+                        final_status = "CANCELLED"
+                        summary = "Cancelled by operator."
+                    else:
                         exit_code = int(proc.returncode) if proc.returncode is not None else 0
-                        stdout_clean = redact_cli_output(out_s or "", MAX_LOG_CHARS)
-                        stderr_clean = redact_cli_output(err_s or "", MAX_LOG_CHARS)
-                        with self._lock:
-                            was_cancelled = bool(self._active.get(run_id, {}).get("cancel") and self._active[run_id]["cancel"].is_set())
-                        if was_cancelled:
-                            final_status = "CANCELLED"
-                            summary = "Cancelled by operator."
-                        elif exit_code == 0:
+                        if exit_code == 0:
                             final_status = "COMPLETED"
                             first_line = (stdout_clean.splitlines()[0] if stdout_clean else "Completed.").strip()[:180]
                             summary = first_line or "Completed."
@@ -665,16 +1069,22 @@ class CliAgentEngine:
                             final_status = "FAILED"
                             error_msg = f"exit_code_{exit_code}"
                             summary = (stderr_clean.splitlines()[0] if stderr_clean else error_msg)[:180]
-                    except subprocess.TimeoutExpired:
-                        self._terminate_process_group(proc)
-                        final_status = "TIMED_OUT"
-                        error_msg = f"timeout_after_{timeout_secs}s"
-                        summary = f"Timed out after {timeout_secs}s."
 
                 if profile == "worktree_patch" and wt_dir is not None and wt_dir.is_dir():
+                    git_env = _build_subprocess_env("git")
+                    safe_untracked = _collect_safe_untracked_files(wt_dir)
+                    if safe_untracked:
+                        subprocess.run(
+                            ["git", "-C", str(wt_dir), "-c", "core.hooksPath=/dev/null", "add", "-N", "--", *safe_untracked],
+                            env=git_env,
+                            capture_output=True,
+                            timeout=10,
+                            shell=False,
+                            check=False,
+                        )
                     diff_proc = subprocess.run(
-                        ["git", "-C", str(wt_dir), "diff"],
-                        env=_build_subprocess_env("git"),
+                        ["git", "-C", str(wt_dir), "-c", "core.hooksPath=/dev/null", "diff", "HEAD", "--no-ext-diff", "--no-textconv"],
+                        env=git_env,
                         capture_output=True,
                         timeout=15,
                         shell=False,
@@ -685,6 +1095,9 @@ class CliAgentEngine:
                         diff_truncated = True
                         raw_diff = raw_diff[:MAX_DIFF_BYTES]
                     diff_clean = redact_cli_output(raw_diff.decode("utf-8", errors="replace"), MAX_DIFF_BYTES)
+                    if diff_clean:
+                        diff_sha256 = hashlib.sha256(diff_clean.encode("utf-8")).hexdigest()
+                        diff_files = parse_unified_diff_stats(diff_clean)
         except Exception as exc:
             final_status = "FAILED"
             error_msg = f"run_error:{type(exc).__name__}"
@@ -694,29 +1107,35 @@ class CliAgentEngine:
                 self._cleanup_worktree(workspace_path, wt_dir)
                 shutil.rmtree(wt_dir.parent, ignore_errors=True)
             elapsed_ms = int((time.monotonic() - t0) * 1000)
-            self.db.update_cli_agent_run(
-                run_id,
-                {
-                    "status": final_status,
-                    "exit_code": exit_code,
-                    "stdout_excerpt": stdout_clean,
-                    "stderr_excerpt": stderr_clean,
-                    "diff_text": diff_clean,
-                    "diff_truncated": diff_truncated,
-                    "summary": summary[:240],
-                    "error": error_msg[:240],
-                    "elapsed_ms": elapsed_ms,
-                    "finished_at": utc_now(),
-                },
-            )
-            self._attach_dossier_receipt(
-                case_id,
-                run_id=run_id,
-                agent_id=spec["id"],
-                workspace_slug=workspace_slug,
-                status=final_status,
-                elapsed_ms=elapsed_ms,
-                summary=summary or final_status,
-            )
+            try:
+                self.db.update_cli_agent_run(
+                    run_id,
+                    {
+                        "status": final_status,
+                        "exit_code": exit_code,
+                        "stdout_excerpt": stdout_clean,
+                        "stderr_excerpt": stderr_clean,
+                        "diff_text": diff_clean,
+                        "diff_truncated": diff_truncated,
+                        "diff_sha256": diff_sha256,
+                        "diff_files": diff_files,
+                        "receipt_id": receipt_id,
+                        "summary": summary[:240],
+                        "error": error_msg[:240],
+                        "elapsed_ms": elapsed_ms,
+                        "finished_at": utc_now(),
+                    },
+                )
+                self._attach_dossier_receipt(
+                    case_id,
+                    run_id=run_id,
+                    agent_id=spec["id"],
+                    workspace_slug=workspace_slug,
+                    status=final_status,
+                    elapsed_ms=elapsed_ms,
+                    summary=summary or final_status,
+                )
+            except Exception:
+                pass
             with self._lock:
                 self._active.pop(run_id, None)

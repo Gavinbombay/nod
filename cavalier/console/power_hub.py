@@ -327,14 +327,32 @@ class PowerHub:
             payload["vram_gb"] = vg
         code, res = self._request("POST", "/v1/power/wake-for-job", body=payload, timeout=15.0)
         self.db.log_audit("FLEET_POWER_WAKE_FOR_JOB", cap[:60], f"http={code} reason={clean_r[:80]}")
+        rec_status = "accepted" if code < 400 else ("outcome_unknown" if code == 503 else "rejected")
+        rec = self.db.create_fleet_receipt({
+            "status": rec_status,
+            "http_status": code,
+            "job_id": "",
+            "idempotency_key": "",
+            "capability": cap,
+            "source": "power_wake_for_job",
+            "reason_scrubbed": "" if code < 400 else scrub_power_text(res.get("error") or "wake_for_job_failed", 160),
+        })
         if code >= 400:
-            return code, {"ok": False, "capability": cap, "error": scrub_power_text(res.get("error") or "wake_for_job_failed", 160)}
+            return code, {
+                "ok": False,
+                "capability": cap,
+                "error": scrub_power_text(res.get("error") or "wake_for_job_failed", 160),
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+            }
         return 200, {
             "ok": True,
             "capability": cap,
             "action": "wake_for_job",
             "reason": clean_r,
             "result": _scrub_shallow_dict(res),
+            "receipt_id": rec["receipt_id"],
+            "receipt": rec,
         }
 
     def lease(self, *, node: str, mins: int, reason: str) -> tuple[int, dict[str, Any]]:

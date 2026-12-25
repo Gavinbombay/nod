@@ -1012,6 +1012,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/cases",
                         "/api/automations/rules",
                         "/api/fleet/power",
+                        "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
                     )
@@ -1478,6 +1479,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/fleet/power":
                 self._send_json(HTTPStatus.OK, app.power_hub.get_power_status())
+                return
+
+            if path == "/api/fleet/receipts":
+                lim_q = arg_int((qs.get("limit") or ["40"])[0], 40, 1, 200, "limit")
+                self._send_json(HTTPStatus.OK, app.cli_agents.list_fleet_receipts(limit=lim_q))
                 return
 
             if path == "/api/cli-agents/catalog":
@@ -3480,6 +3486,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 )
                 self._send_json(st_s, res_s)
                 return
+
+            if path.startswith("/api/fleet/receipts/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] == "check":
+                    st_chk, res_chk = app.cli_agents.check_fleet_receipt(parts[3])
+                    self._send_json(st_chk, res_chk)
+                    return
 
             if path == "/api/cli-agents/dispatch":
                 if self._halt_blocked("CLI_AGENT_HALTED", "dispatch", "HALT is active. Release HALT before dispatching CLI agents."):

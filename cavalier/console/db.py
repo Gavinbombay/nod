@@ -553,6 +553,24 @@ class CavalierDB:
                     );
                     CREATE INDEX IF NOT EXISTS idx_cli_runs_created_at
                         ON cli_agent_runs(created_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS fleet_receipts (
+                        id TEXT PRIMARY KEY,
+                        status TEXT NOT NULL DEFAULT 'outcome_unknown',
+                        http_status INTEGER NOT NULL DEFAULT 0,
+                        job_id TEXT NOT NULL DEFAULT '',
+                        idempotency_key TEXT NOT NULL DEFAULT '',
+                        capability TEXT NOT NULL DEFAULT '',
+                        source TEXT NOT NULL DEFAULT 'cli_probe',
+                        run_id TEXT NOT NULL DEFAULT '',
+                        reason_scrubbed TEXT NOT NULL DEFAULT '',
+                        output_excerpt TEXT NOT NULL DEFAULT '',
+                        last_checked_at TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_fleet_receipts_created_at
+                        ON fleet_receipts(created_at DESC);
                     """
                 )
                 from ..core.metrics import SCHEMA_SQL as _METRICS_SCHEMA_SQL
@@ -568,6 +586,14 @@ class CavalierDB:
                 chat_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(chat_messages)").fetchall()}
                 if "meta_json" not in chat_cols:
                     conn.execute("ALTER TABLE chat_messages ADD COLUMN meta_json TEXT NOT NULL DEFAULT ''")
+                cli_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(cli_agent_runs)").fetchall()}
+                for cname, cdef in (
+                    ("diff_sha256", "TEXT NOT NULL DEFAULT ''"),
+                    ("diff_files_json", "TEXT NOT NULL DEFAULT '[]'"),
+                    ("receipt_id", "TEXT NOT NULL DEFAULT ''"),
+                ):
+                    if cname not in cli_cols:
+                        conn.execute(f"ALTER TABLE cli_agent_runs ADD COLUMN {cname} {cdef}")
                 now = utc_now()
                 seed_runbooks = (
                     (
@@ -2616,6 +2642,14 @@ class CavalierDB:
     # ------------------------------------------------------------------
     @staticmethod
     def _row_to_cli_run(row: sqlite3.Row) -> dict[str, Any]:
+        keys = set(row.keys())
+        raw_files = row["diff_files_json"] if "diff_files_json" in keys else "[]"
+        try:
+            diff_files = json.loads(raw_files or "[]")
+            if not isinstance(diff_files, list):
+                diff_files = []
+        except Exception:
+            diff_files = []
         return {
             "id": str(row["id"]),
             "agent_id": str(row["agent_id"]),
@@ -2631,6 +2665,9 @@ class CavalierDB:
             "stderr_excerpt": str(row["stderr_excerpt"] or ""),
             "diff_text": str(row["diff_text"] or ""),
             "diff_truncated": bool(row["diff_truncated"]),
+            "diff_sha256": str(row["diff_sha256"] or "") if "diff_sha256" in keys else "",
+            "diff_files": diff_files,
+            "receipt_id": str(row["receipt_id"] or "") if "receipt_id" in keys else "",
             "summary": str(row["summary"] or ""),
             "error": str(row["error"] or ""),
             "started_at": str(row["started_at"] or ""),
@@ -2699,13 +2736,17 @@ class CavalierDB:
         now = utc_now()
         allowed = {
             "status", "exit_code", "stdout_excerpt", "stderr_excerpt",
-            "diff_text", "diff_truncated", "summary", "error",
-            "started_at", "finished_at", "elapsed_ms",
+            "diff_text", "diff_truncated", "diff_sha256", "diff_files", "receipt_id",
+            "summary", "error", "started_at", "finished_at", "elapsed_ms",
         }
         sets: list[str] = []
         vals: list[Any] = []
         for k, v in patch.items():
             if k not in allowed:
+                continue
+            if k == "diff_files":
+                sets.append("diff_files_json = ?")
+                vals.append(json.dumps(v if isinstance(v, list) else []))
                 continue
             sets.append(f"{k} = ?")
             if k == "diff_truncated":
@@ -2728,5 +2769,126 @@ class CavalierDB:
                 conn.commit()
                 row = conn.execute("SELECT * FROM cli_agent_runs WHERE id = ?", (run_id,)).fetchone()
                 return self._row_to_cli_run(row) if row else None
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # Canonical Fleet Job Receipts (R1-E)
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _row_to_fleet_receipt(row: sqlite3.Row) -> dict[str, Any]:
+        rid = str(row["id"])
+        return {
+            "receipt_id": rid,
+            "id": rid,
+            "status": str(row["status"] or "outcome_unknown"),
+            "http_status": int(row["http_status"] or 0),
+            "job_id": str(row["job_id"] or ""),
+            "idempotency_key": str(row["idempotency_key"] or ""),
+            "capability": str(row["capability"] or ""),
+            "source": str(row["source"] or "cli_probe"),
+            "run_id": str(row["run_id"] or ""),
+            "reason_scrubbed": str(row["reason_scrubbed"] or ""),
+            "output_excerpt": str(row["output_excerpt"] or ""),
+            "last_checked_at": str(row["last_checked_at"] or ""),
+            "created_at": str(row["created_at"]),
+            "updated_at": str(row["updated_at"]),
+        }
+
+    def create_fleet_receipt(self, data: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        rid = str(data.get("receipt_id") or data.get("id") or "").strip() or f"RCPT-{secrets.token_hex(4).upper()}"
+        st = str(data.get("status") or "outcome_unknown").strip().lower()
+        if st not in ("accepted", "rejected", "outcome_unknown"):
+            st = "outcome_unknown"
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    """
+                    INSERT INTO fleet_receipts (
+                        id, status, http_status, job_id, idempotency_key, capability,
+                        source, run_id, reason_scrubbed, output_excerpt, last_checked_at,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        rid,
+                        st,
+                        int(data.get("http_status") or 0),
+                        str(data.get("job_id") or "")[:96],
+                        str(data.get("idempotency_key") or "")[:120],
+                        str(data.get("capability") or "")[:96],
+                        str(data.get("source") or "cli_probe")[:48],
+                        str(data.get("run_id") or "")[:64],
+                        strip_dashes(str(data.get("reason_scrubbed") or ""))[:280],
+                        strip_dashes(str(data.get("output_excerpt") or ""))[:4000],
+                        str(data.get("last_checked_at") or "")[:40],
+                        now,
+                        now,
+                    ),
+                )
+                conn.commit()
+                row = conn.execute("SELECT * FROM fleet_receipts WHERE id = ?", (rid,)).fetchone()
+                return self._row_to_fleet_receipt(row)
+            finally:
+                conn.close()
+
+    def get_fleet_receipt(self, receipt_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                row = conn.execute("SELECT * FROM fleet_receipts WHERE id = ?", (receipt_id,)).fetchone()
+                return self._row_to_fleet_receipt(row) if row else None
+            finally:
+                conn.close()
+
+    def list_fleet_receipts(self, limit: int = 40) -> list[dict[str, Any]]:
+        lim = max(1, min(200, int(limit or 40)))
+        with self._lock:
+            conn = self._connect()
+            try:
+                rows = conn.execute(
+                    "SELECT * FROM fleet_receipts ORDER BY created_at DESC LIMIT ?",
+                    (lim,),
+                ).fetchall()
+                return [self._row_to_fleet_receipt(r) for r in rows]
+            finally:
+                conn.close()
+
+    def update_fleet_receipt(self, receipt_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        now = utc_now()
+        allowed = {"status", "http_status", "job_id", "reason_scrubbed", "output_excerpt", "last_checked_at"}
+        sets: list[str] = []
+        vals: list[Any] = []
+        for k, v in patch.items():
+            if k not in allowed:
+                continue
+            if k == "status":
+                st = str(v or "outcome_unknown").strip().lower()
+                if st not in ("accepted", "rejected", "outcome_unknown"):
+                    continue
+                sets.append("status = ?")
+                vals.append(st)
+            elif k == "http_status":
+                sets.append("http_status = ?")
+                vals.append(int(v or 0))
+            else:
+                sets.append(f"{k} = ?")
+                vals.append(strip_dashes(str(v or "")))
+        if not sets:
+            return self.get_fleet_receipt(receipt_id)
+        sets.append("updated_at = ?")
+        vals.append(now)
+        vals.append(receipt_id)
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.execute(f"UPDATE fleet_receipts SET {', '.join(sets)} WHERE id = ?", vals)
+                if cur.rowcount == 0:
+                    return None
+                conn.commit()
+                row = conn.execute("SELECT * FROM fleet_receipts WHERE id = ?", (receipt_id,)).fetchone()
+                return self._row_to_fleet_receipt(row) if row else None
             finally:
                 conn.close()
