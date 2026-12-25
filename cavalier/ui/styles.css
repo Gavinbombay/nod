@@ -11047,3 +11047,209 @@ html[data-theme="mission"] .cli-prof-btn.is-active {
     font-size: 16px;
   }
 }
+
+/* ==========================================================================
+ * v65 R1-D LIVE CLI TAIL, SAFE UNIFIED DIFF & R1-E FLEET JOB RECEIPTS
+ * ========================================================================== */
+
+.cli-tail-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(117, 216, 239, 0.38);
+  background: rgba(117, 216, 239, 0.1);
+  color: #75D8EF;
+  font-size: 10.5px;
+}
+.cli-tail-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #75D8EF;
+  box-shadow: 0 0 8px #75D8EF;
+  animation: mg-beat 1.4s ease-in-out infinite;
+}
+.cli-rcpt-inline {
+  margin-bottom: 2px;
+}
+
+/* Safe DOM unified diff viewer (diff-compare.js renderUnifiedDiff) */
+.cli-diff-mount {
+  padding: 8px 10px 10px;
+}
+.udiff-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.udiff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+.udiff-stat-add {
+  color: #78DDB3;
+  font-weight: 600;
+}
+.udiff-stat-del {
+  color: #FDA4AF;
+  font-weight: 600;
+}
+.udiff-trunc {
+  color: #FFC176;
+}
+.udiff-sha {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--mc-glass-border, #262C36);
+  background: var(--mc-glass-deep, #11151B);
+  color: var(--ink-muted);
+  font-size: 10px;
+}
+.udiff-file {
+  border: 1px solid var(--mc-glass-border, #262C36);
+  border-radius: 8px;
+  background: var(--mc-glass-deep, #0D1015);
+  overflow: hidden;
+}
+.udiff-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--ink);
+  list-style: none;
+  border-bottom: 1px solid var(--mc-glass-border, #262C36);
+}
+.udiff-file-head::-webkit-details-marker { display: none; }
+.udiff-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.udiff-new-pill {
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 221, 179, 0.45);
+  background: rgba(120, 221, 179, 0.14);
+  color: #78DDB3;
+  font-size: 9.5px;
+  flex-shrink: 0;
+}
+.udiff-file-stats {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.udiff-pre {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 260px;
+  overflow: auto;
+  font-size: 11px;
+  line-height: 1.48;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cli-diff-ctx { color: var(--ink-secondary); }
+
+/* Canonical Fleet Job Receipt cards in Holo Right Context Wing */
+html[data-hud="holo"] .hcw-receipts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+html[data-hud="holo"] .hcw-rcpt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.18);
+  background: rgba(4, 14, 26, 0.44);
+}
+html[data-hud="holo"] .hcw-rcpt[data-rcpt="rejected"] {
+  border-color: rgba(251, 113, 133, 0.36);
+}
+html[data-hud="holo"] .hcw-rcpt[data-rcpt="outcome_unknown"] {
+  border-color: rgba(245, 184, 65, 0.4);
+}
+html[data-hud="holo"] .hcw-rcpt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+html[data-hud="holo"] .hcw-rcpt-cap {
+  font-size: 10.5px;
+  color: #EAF8FF;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-hud="holo"] .hcw-rcpt-pill {
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid rgba(120, 221, 179, 0.42);
+  background: rgba(120, 221, 179, 0.12);
+  color: #78DDB3;
+}
+html[data-hud="holo"] .hcw-rcpt-pill[data-rcpt="rejected"] {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(225, 29, 72, 0.14);
+  color: #FDA4AF;
+}
+html[data-hud="holo"] .hcw-rcpt-pill[data-rcpt="outcome_unknown"] {
+  border-color: rgba(245, 184, 65, 0.48);
+  background: rgba(245, 184, 65, 0.14);
+  color: #F5B841;
+}
+html[data-hud="holo"] .hcw-rcpt-reason {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+html[data-hud="holo"] .hcw-rcpt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+html[data-hud="holo"] .hcw-rcpt-check {
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(245, 184, 65, 0.48);
+  background: rgba(245, 184, 65, 0.12);
+  color: #FFE4B5;
+  font-size: 9.5px;
+  cursor: pointer;
+}
+html[data-hud="holo"] .hcw-rcpt-check:hover:not(:disabled) {
+  background: rgba(245, 184, 65, 0.24);
+}
+.fleet-receipts-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cli-tail-live i { animation: none; }
+}

@@ -674,6 +674,7 @@ export function createFleetView(ctx) {
         </div>
         <div class="fleet-standby-row" id="fleet-standby-root"></div>
         <div class="fleet-power-panel" id="fleet-power-panel"></div>
+        <div class="fleet-receipts-panel" id="fleet-receipts-panel"></div>
         <div class="fleet-jobs-head">
           <span class="hud-section-label">Diffuser Jobs</span>
           <span class="mono muted fleet-jobs-sub" id="fleet-jobs-sub"></span>
@@ -842,6 +843,7 @@ export function createFleetView(ctx) {
     loadFleetJobs();
     loadFleetVitals();
     loadFleetPower(force);
+    loadFleetReceiptsPanel(force);
     const { ok, data } = await api("/api/system" + (force ? "?refresh=1" : ""));
     if (!ok) return;
     state.systemData = data;
@@ -924,7 +926,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=64");
+      mod = await import("/spatial-fleet.js?v=65");
     } catch (_) {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1454,6 +1456,78 @@ export function createFleetView(ctx) {
   }
 
   window.addEventListener("cavalier:power-updated", () => loadFleetPower(true));
+
+  let fleetReceiptsList = [];
+  let fleetReceiptBusy = "";
+  let lastReceiptsFetchAt = 0;
+
+  async function loadFleetReceiptsPanel(force = false) {
+    if (!state.authenticated) return;
+    if (!force && Date.now() - lastReceiptsFetchAt < 6000) return;
+    lastReceiptsFetchAt = Date.now();
+    try {
+      const { ok, data } = await api("/api/fleet/receipts?limit=8");
+      if (ok && data && Array.isArray(data.receipts)) {
+        fleetReceiptsList = data.receipts;
+        renderFleetReceiptsPanel();
+      }
+    } catch {}
+  }
+
+  async function checkFleetReceiptFromFleet(rid) {
+    if (!rid || fleetReceiptBusy) return;
+    fleetReceiptBusy = rid;
+    renderFleetReceiptsPanel();
+    try {
+      const res = await api(`/api/fleet/receipts/${encodeURIComponent(rid)}/check`, { method: "POST", body: {} });
+      if (res && res.ok && res.data) {
+        const u = res.data.receipt || res.data;
+        if (u && u.receipt_id) {
+          const i = fleetReceiptsList.findIndex((r) => r.receipt_id === u.receipt_id);
+          if (i >= 0) fleetReceiptsList[i] = u;
+          else fleetReceiptsList.unshift(u);
+        }
+        showToast(`Receipt ${rid} checked.`);
+        try { window.dispatchEvent(new CustomEvent("cavalier:receipts-updated")); } catch {}
+      } else {
+        showToast((res && res.data && (res.data.message || res.data.error)) || "Receipt lookup failed.", true);
+      }
+    } finally {
+      fleetReceiptBusy = "";
+      renderFleetReceiptsPanel();
+    }
+  }
+
+  function renderFleetReceiptsPanel() {
+    const el = $("fleet-receipts-panel");
+    if (!el) return;
+    if (!fleetReceiptsList.length) { el.innerHTML = ""; return; }
+    const cards = fleetReceiptsList.slice(0, 6).map((r) => {
+      const rid = String(r.receipt_id || "");
+      const st = String(r.status || "outcome_unknown").toLowerCase();
+      const tone = st === "accepted" ? "emerald" : st === "rejected" ? "red" : "amber";
+      const lbl = st === "accepted" ? "Accepted" : st === "rejected" ? "Rejected" : "Outcome unknown";
+      return `<div class="fp-card" data-rcpt="${esc(st)}">
+        <div class="fp-card-top">
+          <span class="fp-node-name mono">${esc(r.capability || "diffuser")}</span>
+          <span class="mc-badge is-${tone} mono">${esc(lbl)}${r.http_status != null ? ` · ${esc(r.http_status)}` : ""}</span>
+        </div>
+        <div class="fp-card-meta mono">${r.job_id ? `job:${esc(r.job_id)}` : esc(r.idempotency_key || rid)}${r.reason_scrubbed ? ` · ${esc(r.reason_scrubbed)}` : ""}</div>
+        ${st === "outcome_unknown" ? `<div class="fp-card-actions"><button type="button" class="hw-btn hw-btn-sm" data-fr-check="${esc(rid)}" ${fleetReceiptBusy === rid ? "disabled" : ""}>${fleetReceiptBusy === rid ? "Checking..." : "Check Status"}</button></div>` : ""}
+      </div>`;
+    }).join("");
+    el.innerHTML = `<div class="fp-head"><span class="hud-section-label">Fleet Job Receipts</span><button type="button" class="hw-btn hw-btn-sm" data-fr-refresh="1">Refresh Receipts</button></div><div class="fp-grid">${cards}</div>`;
+    if (!el.__frBound) {
+      el.__frBound = true;
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-fr-refresh]")) { loadFleetReceiptsPanel(true); return; }
+        const b = e.target.closest("[data-fr-check]");
+        if (b) checkFleetReceiptFromFleet(b.getAttribute("data-fr-check"));
+      });
+    }
+  }
+
+  window.addEventListener("cavalier:receipts-updated", () => loadFleetReceiptsPanel(true));
 
   async function loadFleetVitals() {
     try {

@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=64";
+import { getPersona } from "/js/persona-store.js?v=65";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -83,6 +83,7 @@ export function createHoloDeck(ctx) {
     layout: "stage", projectsData: null, projectsLoading: false, projectsFailedAt: 0, arenaData: null,
     autoData: null, autoLoading: false, autoFetchedAt: 0, autoFailedAt: 0, autoPulsing: false,
     selectedNode: "", wolReason: "Interactive session", wolLease60: false, wolBusy: false, wolAlert: null, wolPollTimer: 0, wolPollLeft: 0,
+    receipts: [], receiptsLoading: false, receiptsFetchedAt: 0, receiptsFailedAt: 0, receiptCheckingId: "",
   };
   try {
     const p = localStorage.getItem(HUD_KEY);
@@ -230,7 +231,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=64");
+      mod = await import("/spatial-holo.js?v=65");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -758,6 +759,78 @@ export function createHoloDeck(ctx) {
       </div>
     </div>`;
   }
+  async function loadFleetReceipts(force = false) {
+    if (!state.authenticated || holo.receiptsLoading || typeof api !== "function") return;
+    const now = Date.now();
+    if (!force && holo.receiptsFetchedAt && now - holo.receiptsFetchedAt < 20000) return;
+    if (!force && holo.receiptsFailedAt && now - holo.receiptsFailedAt < 15000) return;
+    holo.receiptsLoading = true;
+    try {
+      const res = await api("/api/fleet/receipts?limit=6");
+      if (res && res.ok && res.data) {
+        holo.receipts = Array.isArray(res.data.receipts) ? res.data.receipts : [];
+        holo.receiptsFetchedAt = Date.now();
+        holo.receiptsFailedAt = 0;
+        if (holo.on && holo.wing === "telemetry") renderWing();
+      } else {
+        holo.receiptsFailedAt = Date.now();
+      }
+    } catch {
+      holo.receiptsFailedAt = Date.now();
+    } finally {
+      holo.receiptsLoading = false;
+    }
+  }
+  async function checkFleetReceipt(receiptId) {
+    if (!receiptId || !state.authenticated || holo.receiptCheckingId || typeof api !== "function") return;
+    holo.receiptCheckingId = receiptId;
+    if (holo.on && holo.wing === "telemetry") renderWing();
+    try {
+      const res = await api(`/api/fleet/receipts/${encodeURIComponent(receiptId)}/check`, { method: "POST", body: {} });
+      if (res && res.ok && res.data) {
+        const updated = res.data.receipt || res.data;
+        if (updated && updated.receipt_id) {
+          const idx = holo.receipts.findIndex((r) => r.receipt_id === updated.receipt_id);
+          if (idx >= 0) holo.receipts[idx] = updated;
+          else holo.receipts.unshift(updated);
+        }
+        showToast(`Receipt ${receiptId}: ${String((updated && updated.status) || "checked").replace(/_/g, " ")}.`);
+        try { window.dispatchEvent(new CustomEvent("cavalier:receipts-updated")); } catch {}
+      } else {
+        showToast((res && res.data && (res.data.message || res.data.error)) || "Receipt status lookup failed.", true);
+      }
+    } catch {
+      showToast("Receipt status lookup failed.", true);
+    } finally {
+      holo.receiptCheckingId = "";
+      if (holo.on && holo.wing === "telemetry") renderWing();
+    }
+  }
+  function fleetReceiptsCardHtml() {
+    if (!state.authenticated) return "";
+    if (!holo.receiptsFetchedAt && !holo.receiptsLoading && !holo.receiptsFailedAt) loadFleetReceipts();
+    if (!holo.receipts.length) return "";
+    const rows = holo.receipts.slice(0, 3).map((r) => {
+      const rid = String(r.receipt_id || "");
+      const st = String(r.status || "outcome_unknown").toLowerCase();
+      const lbl = st === "accepted" ? "Accepted" : st === "rejected" ? "Rejected" : "Outcome unknown";
+      const code = r.http_status != null ? `HTTP ${r.http_status}` : "";
+      const age = relAge && r.created_at ? relAge(r.created_at) : "";
+      const checking = holo.receiptCheckingId === rid;
+      return `<div class="hcw-rcpt" data-rcpt="${esc(st)}">
+        <div class="hcw-rcpt-top">
+          <span class="hcw-rcpt-cap mono">${esc(r.capability || "diffuser")}</span>
+          <span class="hcw-rcpt-pill mono" data-rcpt="${esc(st)}">${esc(lbl)}${code ? ` · ${esc(code)}` : ""}</span>
+        </div>
+        ${r.reason_scrubbed ? `<div class="hcw-rcpt-reason">${esc(r.reason_scrubbed)}</div>` : ""}
+        <div class="hcw-rcpt-foot mono">
+          <span>${r.job_id ? esc(r.job_id) : esc(r.idempotency_key || rid)}${age ? ` · ${esc(age)}` : ""}</span>
+          ${st === "outcome_unknown" ? `<button type="button" class="hcw-rcpt-check mono" data-holo-act="check-receipt" data-holo-id="${esc(rid)}" ${checking ? "disabled" : ""}>${checking ? "Checking..." : "Check Status"}</button>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+    return `<div class="hcw-section-label">Fleet Job Receipts</div><div class="hcw-receipts">${rows}</div>`;
+  }
   function telemetryWingHtml() {
     const topo = telemetryStore.get("fleetTopo");
     const cards = [];
@@ -794,6 +867,7 @@ export function createHoloDeck(ctx) {
       <div class="hcw-section-label">GPUs &amp; NPUs</div>
       <div class="hcw-gpus">${rows}${npuWingRows() || '<div class="hcw-empty">No live GPU card telemetry right now.</div>'}</div>
       ${h ? `<div class="hcw-nuc mono">NUC · CPU ${num(h.cpu_pct) !== null ? Math.round(h.cpu_pct) + "%" : "--"} · RAM ${num(h.ram_pct) !== null ? Math.round(h.ram_pct) + "%" : "--"} · ${num(h.temp_c) !== null ? Math.round(h.temp_c) + " C" : "-- C"}</div>` : ""}
+      ${fleetReceiptsCardHtml()}
       <div class="hcw-actions"><button type="button" class="hcw-btn is-primary" data-holo-act="open-fleet">Fleet Inspector</button></div>`;
   }
   async function loadProjectsWing(force = false) {
@@ -1239,6 +1313,7 @@ export function createHoloDeck(ctx) {
           runHoloPowerAction(act, a.getAttribute("data-holo-node-id") || "");
         }
         else if (act === "clear-node") { holo.selectedNode = ""; holo.wolAlert = null; setFocus(""); renderWing(); }
+        else if (act === "check-receipt") checkFleetReceipt(id || "");
         else if (act === "open-fleet") switchPage("system");
         else if (act === "open-projects") { switchPage("apps"); if (typeof openAppsTab === "function") openAppsTab("projects"); }
         else if (act === "refresh-projects") { loadProjectsWing(true); }
@@ -1305,6 +1380,7 @@ export function createHoloDeck(ctx) {
     });
     subscribe("nodState", () => { if (holo.on && holo.wing === "approvals") renderWing(); });
     window.addEventListener("cavalier:theme", () => { if (holo.core) holo.core.setTheme(); renderThemeBtn(); });
+    window.addEventListener("cavalier:receipts-updated", () => loadFleetReceipts(true));
     window.addEventListener("cavalier:automations-updated", (e) => {
       const ov = e && e.detail && e.detail.overview ? e.detail.overview : null;
       if (!ov) return;
@@ -1364,6 +1440,7 @@ export function createHoloDeck(ctx) {
     },
     onUnlock: () => {
       loadAutomationsWing();
+      loadFleetReceipts();
       if (holo.on) { renderAll(); if (want3d()) startStage(); }
     },
   };

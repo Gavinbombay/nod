@@ -92,7 +92,7 @@ export function createDiffCompare(ctx) {
         method: "POST",
         body: { text: ta.value, platform: "x_long", attachments: media ? [{ name: media, aspect: "16:9" }] : [], context_type: "general" },
       });
-    } catch (_) { res = { ok: false }; }
+    } catch { res = { ok: false }; }
     if (seq !== ab.seq[side] || !abIsOpen()) return;
     if (!res.ok || !res.data || !Array.isArray(res.data.checks)) {
       out.innerHTML = `<span class="mono ab-pf-sum is-warn">Preflight unavailable</span>`;
@@ -271,4 +271,172 @@ export function createDiffCompare(ctx) {
     ab, applyState, wordDiff, diffSegHtml, proposedDraftFrom, openAbCompare, closeAbCompare,
     refreshAbDiff, bindAbOverlay, openApplyDiff, closeApplyDiff, confirmApplyDiff,
   };
+}
+
+/* ==========================================================================
+ * v65 R1-D: SAFE UNIFIED DIFF PARSER & DOM RENDERER
+ * Strictly uses document.createElement and textContent (zero raw innerHTML).
+ * ========================================================================== */
+
+export function parseUnifiedDiff(diffText) {
+  const raw = String(diffText || "");
+  if (!raw.trim()) return { files: [], totalAdd: 0, totalDel: 0 };
+  const lines = raw.split("\n");
+  const files = [];
+  let cur = null;
+
+  const ensureFile = (name) => {
+    cur = { file: name || "patch", added: 0, removed: 0, isNew: false, lines: [] };
+    files.push(cur);
+    return cur;
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("diff --git ")) {
+      const m = /^diff --git a\/(.+?) b\/(.+)$/.exec(line);
+      ensureFile(m ? m[2] : line.slice(11).trim());
+      cur.lines.push({ kind: "meta", text: line });
+      continue;
+    }
+    if (!cur && (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("@@ "))) {
+      ensureFile("patch");
+    }
+    if (!cur) continue;
+    if (line.startsWith("new file mode")) {
+      cur.isNew = true;
+      cur.lines.push({ kind: "meta", text: line });
+    } else if (line.startsWith("--- ")) {
+      if (line.trim() === "--- /dev/null") cur.isNew = true;
+      cur.lines.push({ kind: "meta", text: line });
+    } else if (line.startsWith("+++ ")) {
+      const target = line.slice(4).trim().replace(/^b\//, "");
+      if (target && target !== "/dev/null" && (cur.file === "patch" || !cur.file)) cur.file = target;
+      cur.lines.push({ kind: "meta", text: line });
+    } else if (line.startsWith("@@")) {
+      cur.lines.push({ kind: "hunk", text: line });
+    } else if (line.startsWith("+")) {
+      cur.added += 1;
+      cur.lines.push({ kind: "add", text: line });
+    } else if (line.startsWith("-")) {
+      cur.removed += 1;
+      cur.lines.push({ kind: "del", text: line });
+    } else {
+      cur.lines.push({ kind: "ctx", text: line });
+    }
+  }
+  const totalAdd = files.reduce((s, f) => s + f.added, 0);
+  const totalDel = files.reduce((s, f) => s + f.removed, 0);
+  return { files, totalAdd, totalDel };
+}
+
+export function renderUnifiedDiff(container, diffText, opts = {}) {
+  if (!container) return;
+  container.textContent = "";
+  const parsed = parseUnifiedDiff(diffText);
+  const backendFiles = Array.isArray(opts.fileStats) ? opts.fileStats : [];
+  if (!parsed.files.length && !backendFiles.length) return;
+
+  const wrap = document.createElement("div");
+  wrap.className = "udiff-wrap";
+
+  const head = document.createElement("div");
+  head.className = "udiff-head mono";
+  const fileCount = parsed.files.length || backendFiles.length;
+  const totalAdd = parsed.files.length
+    ? parsed.totalAdd
+    : backendFiles.reduce((s, f) => s + Number(f.added || f.additions || 0), 0);
+  const totalDel = parsed.files.length
+    ? parsed.totalDel
+    : backendFiles.reduce((s, f) => s + Number(f.removed || f.deletions || 0), 0);
+
+  const summary = document.createElement("span");
+  summary.className = "udiff-summary";
+  summary.textContent = `${fileCount} file${fileCount === 1 ? "" : "s"}`;
+  head.appendChild(summary);
+
+  const addBadge = document.createElement("span");
+  addBadge.className = "udiff-stat-add";
+  addBadge.textContent = `+${totalAdd}`;
+  head.appendChild(addBadge);
+
+  const delBadge = document.createElement("span");
+  delBadge.className = "udiff-stat-del";
+  delBadge.textContent = `-${totalDel}`;
+  head.appendChild(delBadge);
+
+  if (opts.truncated) {
+    const tr = document.createElement("span");
+    tr.className = "udiff-trunc";
+    tr.textContent = "truncated (64 KiB cap)";
+    head.appendChild(tr);
+  }
+
+  const sha = String(opts.diffSha256 || "").trim();
+  if (sha) {
+    const shaEl = document.createElement("span");
+    shaEl.className = "udiff-sha";
+    shaEl.title = `SHA-256: ${sha}`;
+    shaEl.textContent = `sha256:${sha.slice(0, 16)}`;
+    head.appendChild(shaEl);
+  }
+  wrap.appendChild(head);
+
+  const list = parsed.files.length ? parsed.files : backendFiles.map((f) => ({
+    file: String(f.file || f.path || "file"),
+    added: Number(f.added || f.additions || 0),
+    removed: Number(f.removed || f.deletions || 0),
+    isNew: Boolean(f.is_new || f.status === "A"),
+    lines: [],
+  }));
+
+  list.forEach((f) => {
+    const det = document.createElement("details");
+    det.className = "udiff-file";
+    det.open = true;
+
+    const sum = document.createElement("summary");
+    sum.className = "udiff-file-head mono";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "udiff-file-name";
+    nameEl.textContent = f.file;
+    sum.appendChild(nameEl);
+
+    if (f.isNew) {
+      const np = document.createElement("span");
+      np.className = "udiff-new-pill";
+      np.textContent = "NEW";
+      sum.appendChild(np);
+    }
+
+    const stats = document.createElement("span");
+    stats.className = "udiff-file-stats";
+    const fa = document.createElement("span");
+    fa.className = "udiff-stat-add";
+    fa.textContent = `+${f.added}`;
+    const fd = document.createElement("span");
+    fd.className = "udiff-stat-del";
+    fd.textContent = `-${f.removed}`;
+    stats.appendChild(fa);
+    stats.appendChild(fd);
+    sum.appendChild(stats);
+    det.appendChild(sum);
+
+    if (f.lines.length) {
+      const pre = document.createElement("pre");
+      pre.className = "udiff-pre mono";
+      f.lines.forEach((ln, idx) => {
+        const span = document.createElement("span");
+        span.className = `cli-diff-line cli-diff-${ln.kind}`;
+        span.textContent = ln.text;
+        pre.appendChild(span);
+        if (idx < f.lines.length - 1) pre.appendChild(document.createTextNode("\n"));
+      });
+      det.appendChild(pre);
+    }
+    wrap.appendChild(det);
+  });
+
+  container.appendChild(wrap);
 }

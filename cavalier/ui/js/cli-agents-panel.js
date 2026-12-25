@@ -1,7 +1,9 @@
-/* Cavalier CLI Agent Mission Runner (v64)
+/* Cavalier CLI Agent Mission Runner (v65)
  * Bounded dispatch UI for read-only CLI deep dives, isolated git worktree patch diffs,
- * and Diffuser capability probes. Strict CSP, all dynamic text escaped, zero eval.
+ * and Diffuser capability probes with 1.5s live redacted tail and safe DOM unified diff viewer.
+ * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
+import { renderUnifiedDiff } from "./diff-compare.js?v=65";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -11,6 +13,7 @@ const FALLBACK_AGENTS = [
 ];
 
 const ACTIVE_STATUSES = new Set(["queued", "running", "waking", "starting"]);
+const POLL_MS = 1500;
 
 function defaultEsc(v) {
   return String(v ?? "")
@@ -40,6 +43,20 @@ function statusTone(st) {
   return "muted";
 }
 
+function receiptTone(st) {
+  const s = String(st || "").toLowerCase();
+  if (s === "accepted") return "emerald";
+  if (s === "rejected") return "red";
+  return "amber";
+}
+
+function receiptLabel(st) {
+  const s = String(st || "").toLowerCase();
+  if (s === "accepted") return "Accepted";
+  if (s === "rejected") return "Rejected";
+  return "Outcome unknown";
+}
+
 function describeCliError(res, fallback) {
   const d = (res && res.data) || {};
   if (res && res.status === 423) return "HALT is active. Release HALT before launching or cancelling CLI missions.";
@@ -50,19 +67,18 @@ function describeCliError(res, fallback) {
   return d.message || d.error || fallback;
 }
 
-function formatDiffLines(diffText, esc) {
-  return String(diffText || "").split("\n").map((line) => {
-    const cls = line.startsWith("+++") || line.startsWith("---")
-      ? "cli-diff-meta"
-      : line.startsWith("@@")
-        ? "cli-diff-hunk"
-        : line.startsWith("+")
-          ? "cli-diff-add"
-          : line.startsWith("-")
-            ? "cli-diff-del"
-            : "";
-    return `<span class="cli-diff-line ${cls}">${esc(line)}</span>`;
-  }).join("\n");
+function runLogText(run) {
+  const stdout = String(run.stdout_excerpt ?? run.output ?? run.stdout ?? run.log ?? "");
+  const stderr = String(run.stderr_excerpt ?? run.stderr ?? "");
+  const fallback = !stdout && !stderr && run.summary ? String(run.summary) : "";
+  const body = stdout || fallback;
+  if (body && stderr) return `${body}\n--- stderr ---\n${stderr}`;
+  if (stderr) return `--- stderr ---\n${stderr}`;
+  return body;
+}
+
+function runDiffText(run) {
+  return String(run.diff_text ?? run.diff ?? run.git_diff ?? run.patch_diff ?? "");
 }
 
 export function createCliAgentsPanel(ctx) {
@@ -85,6 +101,7 @@ export function createCliAgentsPanel(ctx) {
     busy: false,
     flash: null,
     pollTimer: 0,
+    lastLogLen: 0,
     bound: false,
   };
 
@@ -119,7 +136,7 @@ export function createCliAgentsPanel(ctx) {
     st.pollTimer = setInterval(() => {
       if (!state.authenticated || document.hidden) return;
       loadRuns({ silent: true });
-    }, 2500);
+    }, POLL_MS);
   }
 
   async function loadCatalog() {
@@ -141,6 +158,8 @@ export function createCliAgentsPanel(ctx) {
 
   async function loadRuns(opts = {}) {
     if (!state.authenticated) return;
+    const prevRun = st.runs.find((r) => String(r.id || r.run_id || "") === st.selectedRunId);
+    const prevWasActive = Boolean(prevRun && ACTIVE_STATUSES.has(String(prevRun.status || "").toLowerCase()));
     const res = await api("/api/cli-agents/runs");
     if (res && res.ok && res.data) {
       st.runs = Array.isArray(res.data.runs) ? res.data.runs : [];
@@ -149,8 +168,12 @@ export function createCliAgentsPanel(ctx) {
       ensurePoll();
       if (st.selectedRunId) {
         const cur = st.runs.find((r) => String(r.id || r.run_id || "") === st.selectedRunId);
-        if (!st.details[st.selectedRunId] || (cur && ACTIVE_STATUSES.has(String(cur.status || "").toLowerCase()))) {
+        const nowActive = Boolean(cur && ACTIVE_STATUSES.has(String(cur.status || "").toLowerCase()));
+        if (!st.details[st.selectedRunId] || nowActive || prevWasActive) {
           await loadRunDetail(st.selectedRunId, { silent: true });
+        }
+        if (prevWasActive && !nowActive && cur && cur.agent_id === "diffuser-fleet-probe") {
+          try { window.dispatchEvent(new CustomEvent("cavalier:receipts-updated")); } catch {}
         }
       }
       render();
@@ -204,10 +227,14 @@ export function createCliAgentsPanel(ctx) {
         if (rid) {
           st.selectedRunId = rid;
           st.details[rid] = run;
+          st.lastLogLen = 0;
         }
         st.prompt = "";
         setFlash(`Mission ${rid || "dispatched"} started (${ag.label || ag.id}).`, "ok");
         if (showToast) showToast(`CLI mission ${rid || "dispatched"} launched.`);
+        if (ag.id === "diffuser-fleet-probe") {
+          try { window.dispatchEvent(new CustomEvent("cavalier:receipts-updated")); } catch {}
+        }
         await loadRuns({ silent: true });
       } else {
         const msg = describeCliError(res, "Mission dispatch failed.");
@@ -244,20 +271,32 @@ export function createCliAgentsPanel(ctx) {
     }
   }
 
-  function runDetailHtml() {
+  function selectedRun() {
     const summary = st.runs.find((r) => String(r.id || r.run_id || "") === st.selectedRunId) || null;
-    const run = st.details[st.selectedRunId] || summary;
+    return st.details[st.selectedRunId] || summary;
+  }
+
+  function runDetailHtml(run) {
     if (!run) {
-      return `<div class="mc-empty"><strong>No CLI mission selected</strong><span>Launch a bounded read-only deep dive or isolated worktree patch to inspect logs and git diffs here.</span></div>`;
+      return `<div class="mc-empty"><strong>No CLI mission selected</strong><span>Launch a bounded read-only deep dive or isolated worktree patch to inspect live redacted logs and unified diffs here.</span></div>`;
     }
     const rid = String(run.id || run.run_id || "");
     const status = String(run.status || "unknown");
     const active = ACTIVE_STATUSES.has(status.toLowerCase());
-    const output = String(run.output || run.stdout || run.log || run.summary || "");
-    const stderr = String(run.stderr || "");
-    const diff = String(run.diff || run.git_diff || run.patch_diff || "");
-    const dur = run.duration_ms != null ? `${(Number(run.duration_ms) / 1000).toFixed(1)}s` : (run.elapsed_secs != null ? `${Number(run.elapsed_secs).toFixed(1)}s` : "");
+    const logTxt = runLogText(run);
+    const diffTxt = runDiffText(run);
+    const ms = run.elapsed_ms ?? run.duration_ms;
+    const dur = ms != null ? `${(Number(ms) / 1000).toFixed(1)}s` : (run.elapsed_secs != null ? `${Number(run.elapsed_secs).toFixed(1)}s` : "");
     const halted = Boolean(state.status && state.status.halted);
+    const rcpt = run.receipt && typeof run.receipt === "object" ? run.receipt : null;
+    const rcptHtml = rcpt ? `<div class="mc-card cli-rcpt-inline">
+      <div class="mc-card-head">
+        <span class="mc-card-title">Fleet Job Receipt · ${esc(rcpt.capability || "diffuser")}</span>
+        <span class="mc-badge is-${receiptTone(rcpt.status)} mono">${esc(receiptLabel(rcpt.status))}${rcpt.http_status ? ` (${esc(rcpt.http_status)})` : ""}</span>
+      </div>
+      <div class="cli-detail-meta mono">${rcpt.job_id ? `job:${esc(rcpt.job_id)} · ` : ""}${rcpt.receipt_id ? esc(rcpt.receipt_id) : ""}${rcpt.reason_scrubbed ? ` · ${esc(rcpt.reason_scrubbed)}` : ""}</div>
+    </div>` : "";
+
     return `<div class="cli-detail-card">
       <div class="cli-detail-head">
         <div>
@@ -265,6 +304,7 @@ export function createCliAgentsPanel(ctx) {
           <div class="cli-detail-meta mono">${esc(run.agent_id || "")} · ${esc(run.profile || "read_only")}${run.workspace_slug ? ` · ${esc(run.workspace_slug)}` : ""}${dur ? ` · ${esc(dur)}` : ""}</div>
         </div>
         <div class="cli-detail-badges">
+          ${active ? `<span class="cli-tail-live mono"><i aria-hidden="true"></i>Live tail (1.5s)</span>` : ""}
           <span class="mc-badge is-${statusTone(status)} mono">${esc(status.toUpperCase())}</span>
           ${run.case_id ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="open-case" data-id="${esc(run.case_id)}">Dossier ${esc(run.case_id)}</button>` : ""}
           ${active ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-run" data-id="${esc(rid)}" ${halted || st.busy ? "disabled" : ""}>Cancel</button>` : ""}
@@ -272,23 +312,56 @@ export function createCliAgentsPanel(ctx) {
       </div>
       ${run.prompt ? `<div class="cli-prompt-echo"><span class="mc-k mono">Prompt</span><div>${esc(run.prompt)}</div></div>` : ""}
       ${run.error ? `<div class="mc-auto-flash is-error">${esc(run.error)}</div>` : ""}
+      ${rcptHtml}
       <details class="mc-trace cli-receipt-box" open>
-        <summary class="mono">Sanitized Output Log (${output.length} chars)</summary>
-        <pre class="cli-log-pre mono">${output ? esc(output) : "No output captured yet."}${stderr ? `\n--- stderr ---\n${esc(stderr)}` : ""}</pre>
+        <summary class="mono">Redacted Live Output Tail (${logTxt.length} chars)</summary>
+        <pre id="cli-live-log" class="cli-log-pre mono"></pre>
       </details>
-      ${diff ? `<details class="mc-trace cli-receipt-box" open>
-        <summary class="mono">Isolated Worktree Diff Receipt (${diff.length} bytes)</summary>
-        <pre class="cli-diff-pre mono">${formatDiffLines(diff, esc)}</pre>
+      ${diffTxt ? `<details class="mc-trace cli-receipt-box" open>
+        <summary class="mono">Isolated Worktree Diff Receipt (${diffTxt.length} bytes)</summary>
+        <div id="cli-diff-mount" class="cli-diff-mount"></div>
       </details>` : ""}
     </div>`;
+  }
+
+  function hydrateDetailDom(run, prevScroll) {
+    if (!run) return;
+    const logEl = $("cli-live-log");
+    const logTxt = runLogText(run);
+    const active = ACTIVE_STATUSES.has(String(run.status || "").toLowerCase());
+    if (logEl) {
+      logEl.textContent = logTxt || (active ? "Streaming live output..." : "No output captured yet.");
+      const grew = logTxt.length > st.lastLogLen;
+      st.lastLogLen = logTxt.length;
+      if (active && (grew || prevScroll.nearBottom)) {
+        logEl.scrollTop = logEl.scrollHeight;
+      } else if (!active && prevScroll.top > 0) {
+        logEl.scrollTop = prevScroll.top;
+      }
+    }
+    const diffEl = $("cli-diff-mount");
+    const diffTxt = runDiffText(run);
+    if (diffEl && diffTxt) {
+      renderUnifiedDiff(diffEl, diffTxt, {
+        diffSha256: run.diff_sha256 || "",
+        fileStats: run.diff_files || run.file_stats || [],
+        truncated: Boolean(run.diff_truncated),
+      });
+    }
   }
 
   function render() {
     const root = rootEl();
     if (!root) return;
+    const oldLog = $("cli-live-log");
+    const prevScroll = oldLog
+      ? { top: oldLog.scrollTop, nearBottom: oldLog.scrollHeight - oldLog.scrollTop - oldLog.clientHeight < 48 }
+      : { top: 0, nearBottom: true };
+
     const ag = currentAgentObj();
     const canWorktree = agentSupportsWorktree(ag);
     const halted = Boolean(state.status && state.status.halted);
+    const curRun = selectedRun();
     const wsOptions = [
       `<option value="">${st.workspaces.length ? "None (fleet probe / default)" : "No configured workspaces"}</option>`,
       ...st.workspaces.map((w) => `<option value="${esc(w.slug)}"${w.slug === st.workspace ? " selected" : ""}>${esc(w.label)}</option>`),
@@ -309,7 +382,7 @@ export function createCliAgentsPanel(ctx) {
         <div class="hud-head">
           <div>
             <h2 class="hud-title serif">CLI Agent Mission Runner</h2>
-            <div class="hud-stage-sub mono">Bounded shell=False lanes · Read-only or isolated worktree diff</div>
+            <div class="hud-stage-sub mono">Bounded shell=False lanes · Live 1.5s redacted tail &amp; worktree diff</div>
           </div>
           <button type="button" class="hw-btn hw-btn-sm" data-cli-act="refresh">Refresh</button>
         </div>
@@ -368,10 +441,12 @@ export function createCliAgentsPanel(ctx) {
         </div>
         <div class="bay-scroll hud-stage-body cli-runs-body">
           <div class="cli-runs-list">${runsHtml}</div>
-          <div class="cli-detail-wrap">${runDetailHtml()}</div>
+          <div class="cli-detail-wrap">${runDetailHtml(curRun)}</div>
         </div>
       </div>
     </div>`;
+
+    hydrateDetailDom(curRun, prevScroll);
   }
 
   function bind() {
@@ -408,7 +483,7 @@ export function createCliAgentsPanel(ctx) {
       const id = actEl.getAttribute("data-id") || "";
       if (act === "launch") dispatchRun();
       else if (act === "refresh") { loadCatalog(); loadRuns(); }
-      else if (act === "select-run") { st.selectedRunId = id; render(); loadRunDetail(id); }
+      else if (act === "select-run") { st.selectedRunId = id; st.lastLogLen = 0; render(); loadRunDetail(id); }
       else if (act === "cancel-run") cancelRun(id);
       else if (act === "open-case") {
         if (typeof switchPage === "function") switchPage("automations");
@@ -420,7 +495,7 @@ export function createCliAgentsPanel(ctx) {
       if (typeof switchPage === "function") switchPage("dispatch");
       const cliTab = document.querySelector('#runs-submodes [data-runs-tab="cli"]');
       if (cliTab) cliTab.click();
-      if (rid) st.selectedRunId = rid;
+      if (rid) { st.selectedRunId = rid; st.lastLogLen = 0; }
       loadCatalog();
       loadRuns();
       if (rid) loadRunDetail(rid);

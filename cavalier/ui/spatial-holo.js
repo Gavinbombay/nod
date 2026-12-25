@@ -28,7 +28,7 @@
  * hidden), reduced motion renders single still frames on data change only, a frame-time
  * governor drops to a still frame (never a crash), context-loss fallback, and full dispose().
  */
-import * as THREE from "/vendor/three.module.js?v=64";
+import * as THREE from "/vendor/three.module.js?v=65";
 
 const DPR_CAP = 1.5;
 const SLOW_FRAME_MS = 95;
