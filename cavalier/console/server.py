@@ -1226,6 +1226,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             auto_bridge_post = (
                 path in ("/api/automations/investigate", "/api/automations/pulse", "/api/automations/rules/distill")
                 or (path.startswith("/api/automations/cases/") and path.endswith("/stage") and len([p for p in path.split("/") if p]) == 5)
+                or (path.startswith("/api/automations/runbooks/") and path.endswith("/simulate") and len([p for p in path.split("/") if p]) == 5)
                 or (path.startswith("/api/automations/rules/") and path.endswith("/replay") and len([p for p in path.split("/") if p]) == 5)
             )
             bridge_safe_post = bridge_safe_post or auto_bridge_post or path == "/api/studio/evidence-snippet"
@@ -3722,6 +3723,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 st_r, res_r = app.automations.upsert_runbook(body)
                 self._send_json(st_r, res_r)
                 return
+
+            if path.startswith("/api/automations/runbooks/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] == "simulate":
+                    st_sim, res_sim = app.automations.simulate_runbook(parts[3], body)
+                    self._send_json(st_sim, res_sim)
+                    return
 
             if path == "/api/automations/pulse":
                 if self._halt_blocked("AUTOMATION_HALTED", "pulse", "HALT is active. Release HALT before running automation pulses."):
