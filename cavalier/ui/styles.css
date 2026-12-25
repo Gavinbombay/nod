@@ -12466,3 +12466,106 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   color: var(--ink-secondary);
   overflow-wrap: anywhere;
 }
+
+/* ==========================================================================
+ * v75 ROUND 11: CLI MISSION TEMPLATES (R11-C) & STUDIO DRAFT FILTER (R11-B)
+ * ========================================================================== */
+
+.cli-form-body {
+  padding: 8px 14px 10px;
+  gap: 6px;
+}
+.cli-template-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  max-height: 34px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 1px 0;
+}
+.cli-template-bar::-webkit-scrollbar {
+  display: none;
+}
+.cli-tpl-pill {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.28);
+  background: rgba(var(--holo-a-rgb), 0.08);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cli-tpl-pill:hover,
+.cli-tpl-pill:focus-visible {
+  border-color: rgba(var(--holo-a-rgb), 0.58);
+  color: var(--ink);
+}
+.cli-tpl-pill.is-active {
+  border-color: rgba(var(--holo-a-rgb), 0.72);
+  background: rgba(var(--holo-a-rgb), 0.2);
+  color: var(--ink);
+}
+.cli-launch-foot .is-recommended {
+  box-shadow: 0 0 0 2px rgba(var(--holo-a-rgb), 0.42);
+}
+
+.studio-filter-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.studio-filter-q {
+  width: 100%;
+  min-width: 0;
+  font-size: 12px;
+  padding: 6px 9px;
+}
+.studio-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.studio-fchip {
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.studio-fchip.is-active {
+  border-color: rgba(var(--holo-a-rgb), 0.55);
+  background: rgba(var(--holo-a-rgb), 0.16);
+  color: var(--ink);
+}
+.studio-list-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.studio-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+@media (max-width: 768px) {
+  .studio-filter-q {
+    font-size: 16px;
+  }
+}

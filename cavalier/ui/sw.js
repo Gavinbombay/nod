@@ -1,4 +1,4 @@
-const CACHE_NAME = "cavalier-mfd-v74";
+const CACHE_NAME = "cavalier-mfd-v75";
 const ASSETS = ["/", "/css/tokens.css", "/styles.css", "/css/mission-control.css", "/app.js", "/js/apps-deck.js", "/js/debrief.js", "/js/gallery-preview.js", "/js/diff-compare.js", "/js/sparklines.js", "/js/chat-markdown.js", "/js/approval-rail.js", "/js/command-palette.js", "/js/timeline.js", "/js/thread-rail.js", "/js/deck-overview.js", "/js/fleet-view.js", "/js/social-triage.js", "/js/media-lightbox.js", "/js/chat-view.js", "/js/memory-view.js", "/js/holo-deck.js", "/js/hud-director.js", "/js/hud-kinetics.js", "/js/mobile-glass.js", "/js/persona-store.js", "/js/metrics-panel.js", "/js/chat-capabilities.js", "/js/automations-view.js", "/js/cli-agents-panel.js", "/js/evidence-picker.js", "/js/artifact-viewer.js", "/js/ops-attention.js", "/js/social-hub.js", "/js/oss-worker-panel.js", "/manifest.json", "/icon.svg", "/cavalier-hero.jpg"];
 
 self.addEventListener("install", (event) => {

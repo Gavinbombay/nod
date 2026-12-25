@@ -1,29 +1,29 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=74";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=75";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=74";
-import { createDebrief } from "/js/debrief.js?v=74";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=74";
-import { createDiffCompare } from "/js/diff-compare.js?v=74";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=74";
-import { createMobileGlass } from "/js/mobile-glass.js?v=74";
-import { createApprovalRail } from "/js/approval-rail.js?v=74";
-import { createCommandPalette } from "/js/command-palette.js?v=74";
-import { createTimeline } from "/js/timeline.js?v=74";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=74";
-import { createDeckOverview } from "/js/deck-overview.js?v=74";
-import { createFleetView } from "/js/fleet-view.js?v=74";
-import { createSocialTriage } from "/js/social-triage.js?v=74";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=74";
-import { createChatView } from "/js/chat-view.js?v=74";
-import { createMemoryView } from "/js/memory-view.js?v=74";
-import { createHoloDeck } from "/js/holo-deck.js?v=74";
-import { createHudDirector } from "/js/hud-director.js?v=74";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=74";
-import { createSocialHub } from "/js/social-hub.js?v=74";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=74";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=74";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=74";
-import { initOpsAttention } from "/js/ops-attention.js?v=74";
+import { createAppsDeck } from "/js/apps-deck.js?v=75";
+import { createDebrief } from "/js/debrief.js?v=75";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=75";
+import { createDiffCompare } from "/js/diff-compare.js?v=75";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=75";
+import { createMobileGlass } from "/js/mobile-glass.js?v=75";
+import { createApprovalRail } from "/js/approval-rail.js?v=75";
+import { createCommandPalette } from "/js/command-palette.js?v=75";
+import { createTimeline } from "/js/timeline.js?v=75";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=75";
+import { createDeckOverview } from "/js/deck-overview.js?v=75";
+import { createFleetView } from "/js/fleet-view.js?v=75";
+import { createSocialTriage } from "/js/social-triage.js?v=75";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=75";
+import { createChatView } from "/js/chat-view.js?v=75";
+import { createMemoryView } from "/js/memory-view.js?v=75";
+import { createHoloDeck } from "/js/holo-deck.js?v=75";
+import { createHudDirector } from "/js/hud-director.js?v=75";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=75";
+import { createSocialHub } from "/js/social-hub.js?v=75";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=75";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=75";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=75";
+import { initOpsAttention } from "/js/ops-attention.js?v=75";
 (() => {
   "use strict";
 
@@ -811,7 +811,7 @@ import { initOpsAttention } from "/js/ops-attention.js?v=74";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=74");
+      mod = await import("/spatial-stage.js?v=75");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -861,7 +861,7 @@ import { initOpsAttention } from "/js/ops-attention.js?v=74";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=74");
+      mod = await import("/spatial-core.js?v=75");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2369,6 +2369,47 @@ import { initOpsAttention } from "/js/ops-attention.js?v=74";
     return `<div class="social-card-meta mono">${pills.join("")}${age ? `<span class="social-card-age">${esc(age)}</span>` : ""}</div>`;
   }
 
+  const STUDIO_FILTER_CHIPS = [
+    { id: "all", label: "All" },
+    { id: "drafting", label: "Drafting" },
+    { id: "proofed", label: "Proofed" },
+    { id: "media", label: "Media" },
+    { id: "article", label: "Article" },
+    { id: "warn", label: "Rule Warn" },
+  ];
+
+  function studioGroupMatchesFilter(g, f) {
+    if (!f || f === "all") return true;
+    const items = (g.posts || []).map((p) => p.item);
+    if (f === "drafting") return items.some((it) => ["DRAFTING", "INBOX", "SAVED"].includes(String(it.status || "").toUpperCase()));
+    if (f === "proofed") return items.some((it) => String(it.status || "").toUpperCase() === "PROOFED");
+    if (f === "media") return items.some((it) => Boolean(String(it.media_path || "").trim()));
+    if (f === "article") return items.some((it) => String(it.content_format || "").toLowerCase() === "article" || String(it.niche_tag || "").startsWith("ARTICLE:"));
+    if (f === "warn") {
+      return items.some((it) => {
+        const pf = it.proof_preflight;
+        const list = pf ? (Array.isArray(pf.checks) ? pf.checks : (Array.isArray(pf.leds) ? pf.leds : [])) : [];
+        return list.some((c) => {
+          const s = String(c.status || (c.passed === false ? "FAIL" : "PASS")).toUpperCase();
+          return s === "WARN" || s === "FAIL";
+        });
+      });
+    }
+    return true;
+  }
+
+  function studioGroupMatchesQuery(g, q) {
+    if (!q) return true;
+    const hay = [
+      g.key,
+      ...(g.posts || []).map((p) => {
+        const it = p.item || {};
+        return `${it.niche_tag || ""} ${it.status || ""} ${it.author_handle || ""} ${it.final_text || ""} ${it.proofed_reply || ""} ${it.user_reply || ""}`;
+      }),
+    ].join(" ").toLowerCase();
+    return hay.includes(q);
+  }
+
   function renderStudioDesk(studioItems) {
     const deskEl = $("social-pane-desk");
     const listEl = $("social-list-col");
@@ -2382,15 +2423,90 @@ import { initOpsAttention } from "/js/ops-attention.js?v=74";
       return;
     }
 
-    const groups = groupStudioThreads(studioItems);
-    if (!state.studioSelectedThread || !groups.some((g) => g.key === state.studioSelectedThread)) {
+    const allGroups = groupStudioThreads(studioItems);
+    if ($("social-cnt-studio")) $("social-cnt-studio").textContent = String(allGroups.length);
+
+    const curQ = String(state.studioQuery || "").trim().toLowerCase();
+    const curF = String(state.studioFilter || "all");
+    const groups = allGroups.filter((g) => studioGroupMatchesFilter(g, curF) && studioGroupMatchesQuery(g, curQ));
+
+    // Preserve selection whenever it remains visible after filter changes
+    if (groups.length && (!state.studioSelectedThread || !groups.some((g) => g.key === state.studioSelectedThread))) {
       state.studioSelectedThread = groups[0].key;
     }
 
-    // Update Studio tab pill count to show number of threads/draft groups cleanly
-    if ($("social-cnt-studio")) $("social-cnt-studio").textContent = String(groups.length);
+    const prevQInput = listEl.querySelector("#studio-filter-q");
+    const hadQFocus = Boolean(prevQInput && document.activeElement === prevQInput);
+    const qCaret = hadQFocus ? prevQInput.selectionStart : 0;
 
-    listEl.innerHTML = groups.map((g) => {
+    listEl.textContent = "";
+    const bar = document.createElement("div");
+    bar.className = "studio-filter-bar";
+    bar.id = "studio-filter-bar";
+
+    const qInput = document.createElement("input");
+    qInput.type = "search";
+    qInput.id = "studio-filter-q";
+    qInput.className = "mfd-input studio-filter-q mono";
+    qInput.placeholder = "Filter drafts, threads, tags...";
+    qInput.setAttribute("aria-label", "Filter Studio drafts");
+    qInput.value = String(state.studioQuery || "");
+    qInput.addEventListener("input", () => {
+      state.studioQuery = qInput.value;
+      renderStudioDesk(studioItems);
+    });
+    bar.appendChild(qInput);
+
+    const chipRow = document.createElement("div");
+    chipRow.className = "studio-filter-chips";
+    chipRow.setAttribute("role", "tablist");
+    chipRow.setAttribute("aria-label", "Filter Studio drafts by status or rule");
+    STUDIO_FILTER_CHIPS.forEach((ch) => {
+      const cnt = allGroups.filter((g) => studioGroupMatchesFilter(g, ch.id) && studioGroupMatchesQuery(g, curQ)).length;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `studio-fchip mono${curF === ch.id ? " is-active" : ""}`;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(curF === ch.id));
+      btn.setAttribute("data-studio-filter", ch.id);
+      btn.textContent = `${ch.label} (${cnt})`;
+      btn.addEventListener("click", () => {
+        state.studioFilter = ch.id;
+        renderStudioDesk(studioItems);
+      });
+      chipRow.appendChild(btn);
+    });
+    bar.appendChild(chipRow);
+    listEl.appendChild(bar);
+
+    const cardsWrap = document.createElement("div");
+    cardsWrap.className = "studio-list-cards";
+    if (!groups.length) {
+      const empty = document.createElement("div");
+      empty.className = "studio-filter-empty";
+      const msg = document.createElement("div");
+      msg.textContent = "No drafts match this filter.";
+      const clr = document.createElement("button");
+      clr.type = "button";
+      clr.className = "hw-btn hw-btn-sm";
+      clr.textContent = "Clear Filter";
+      clr.addEventListener("click", () => {
+        state.studioQuery = "";
+        state.studioFilter = "all";
+        renderStudioDesk(studioItems);
+      });
+      empty.appendChild(msg);
+      empty.appendChild(clr);
+      cardsWrap.appendChild(empty);
+      listEl.appendChild(cardsWrap);
+      if (hadQFocus) {
+        qInput.focus();
+        try { qInput.setSelectionRange(qCaret, qCaret); } catch {}
+      }
+      return;
+    }
+
+    cardsWrap.innerHTML = groups.map((g) => {
       const sel = g.key === state.studioSelectedThread;
       const firstBody = g.posts[0].item.final_text || g.posts[0].item.proofed_reply || g.posts[0].item.user_reply || "";
       return `<button type="button" class="social-card ${sel ? "is-selected" : ""}" data-studio-thread="${esc(g.key)}">
@@ -2403,8 +2519,14 @@ import { initOpsAttention } from "/js/ops-attention.js?v=74";
         ${studioGroupMeta(g)}
       </button>`;
     }).join("");
+    listEl.appendChild(cardsWrap);
 
-    listEl.querySelectorAll("[data-studio-thread]").forEach((btn) => {
+    if (hadQFocus) {
+      qInput.focus();
+      try { qInput.setSelectionRange(qCaret, qCaret); } catch {}
+    }
+
+    cardsWrap.querySelectorAll("[data-studio-thread]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.studioSelectedThread = btn.getAttribute("data-studio-thread");
         if (window.innerWidth < 900) deskEl.classList.add("mobile-editing");

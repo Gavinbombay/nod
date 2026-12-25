@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=74";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=75";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -37,10 +37,8 @@ export function createFleetView(ctx) {
     { min: 10.5, max: 13.5, model: "RTX 3060" },
     { min: 6.5, max: 9.5, model: "RTX 2070" },
   ];
-  const FLEET_CO_UTIL = 10;
   /* v38: a lane that finished a real Diffuser job within this window shows a calm conduit pulse. */
   const FLEET_PULSE_RECENT_MS = 2 * 60 * 60 * 1000;
-  const FLEET_CO_VRAM_GB = 0.3;
 
   function fleetHostFor(workerId) {
     const id = String(workerId || "").toLowerCase();
@@ -189,7 +187,6 @@ export function createFleetView(ctx) {
     (workers || []).forEach((w) => {
       const id = String(w.worker_id || "");
       if (fleetIsNuc(id)) { map.set(id, "nuc"); return; }
-      const h = fleetHostFor(id);
       const base = h ? h.key : (id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "lane");
       let k = base;
       let i = 2;
@@ -198,19 +195,6 @@ export function createFleetView(ctx) {
       map.set(id, k);
     });
     return map;
-  }
-  /* Linked cards genuinely working together: 2+ cards computing, 2+ cards holding VRAM,
-   * or a live Diffuser job on the host. */
-  function fleetCoCompute(cards, running) {
-    if (!cards || cards.length < 2) return false;
-    const hot = cards.filter((c) => c.util !== null && c.util >= FLEET_CO_UTIL).length;
-    const loaded = cards.filter((c) => c.usedGb !== null && c.usedGb >= FLEET_CO_VRAM_GB).length;
-    return hot >= 2 || loaded >= 2 || running > 0;
-  }
-  function fleetRunningOn(workerId) {
-    const d = telemetryStore.get("fleetJobs");
-    const jobs = d && Array.isArray(d.jobs) ? d.jobs : [];
-    return jobs.filter((j) => String(j.worker_id) === String(workerId) && JOB_ACTIVE_STATES.has(String(j.status))).length;
   }
 
   function fleetBarHtml(kind, pct, readout, tone, sparkHtml) {
@@ -255,13 +239,6 @@ export function createFleetView(ctx) {
   function fleetNpuClockText(n) {
     const f = fleetNum(n.freq_mhz);
     return f ? `${Math.round(f)} MHz` : "Clock idle";
-  }
-  function fleetNpuList() {
-    const v = fleetVitalsFresh();
-    return v && Array.isArray(v.npus) ? v.npus : [];
-  }
-  function fleetNpuByHost(host) {
-    return fleetNpuList().find((n) => n && n.host === host) || null;
   }
   function bgeShort(model) {
     const m = String(model || "");
@@ -372,7 +349,7 @@ export function createFleetView(ctx) {
   }
   const clPick = (...vals) => { for (const v of vals) { const n = fleetNum(v); if (n !== null) return n; } return null; };
 
-  function clGpuCards(d) {
+  function clGpuCards() {
     const out = [];
     fleetLiveWorkers().forEach((w) => {
       const id = String(w.worker_id || "");
@@ -865,7 +842,7 @@ export function createFleetView(ctx) {
     try {
       const v = localStorage.getItem(FLEET_VIEW_KEY);
       if (v === "3d" || v === "2d") return v;
-    } catch (_) {}
+    } catch {}
     return spatialIsMobile() || prefersReducedMotion() ? "2d" : "3d";
   }
   function fleet3dWanted() {
@@ -901,14 +878,14 @@ export function createFleetView(ctx) {
   function setFleetView(view) {
     fleetMap.view = view === "3d" ? "3d" : "2d";
     fleetMap.paused = "";
-    try { localStorage.setItem(FLEET_VIEW_KEY, fleetMap.view); } catch (_) {}
+    try { localStorage.setItem(FLEET_VIEW_KEY, fleetMap.view); } catch {}
     if (fleetMap.view === "3d" && !spatial.on) { setSpatialMode(true); return; }  // startSpatial re-applies
     applyFleetView();
   }
   function stopFleetMap() {
     fleetMap.token++;
     fleetMap.loading = false;
-    if (fleetMap.core) { try { fleetMap.core.dispose(); } catch (_) {} }
+    if (fleetMap.core) { try { fleetMap.core.dispose(); } catch {} }
     fleetMap.core = null;
     const stage = $("fleet-topo-stage");
     if (stage) stage.classList.remove("is-ready");
@@ -928,8 +905,8 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=74");
-    } catch (_) {
+      mod = await import("/spatial-fleet.js?v=75");
+    } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
     }
@@ -1078,7 +1055,6 @@ export function createFleetView(ctx) {
       if (fleetIsNuc(id)) return;
       const key = keyOf(id);
       const cloud = fleetIsCloud(id);
-      const h = fleetHostFor(id);
       const cards = fleetCards(w);
       const status = String(w.status || "unknown");
       const vitHost = ((fleetVitalsFresh() || {}).gpu_thermals || []).find((g) => {
@@ -1330,7 +1306,7 @@ export function createFleetView(ctx) {
     try {
       const { ok, data } = await api("/api/fleet/jobs?limit=25");
       telemetryStore.publish("fleetJobs", ok && data ? data : { online: false, jobs: [], error: "unavailable" });
-    } catch (_) {
+    } catch {
       telemetryStore.publish("fleetJobs", { online: false, jobs: [], error: "unavailable" });
     }
   }
@@ -1917,7 +1893,7 @@ export function createFleetView(ctx) {
     const id = btn.getAttribute("data-job-copy") || "";
     if (!id) return;
     let ok = false;
-    try { ok = await copyText(id); } catch (_) { ok = false; }
+    try { ok = await copyText(id); } catch { ok = false; }
     if (!ok) { showToast("Could not copy the job ID."); return; }
     btn.textContent = "Copied";
     btn.classList.add("is-copied");
@@ -2009,12 +1985,6 @@ export function createFleetView(ctx) {
         ${fleetBarHtml("VRAM", vramPct, n.vramTotal ? `${n.vramUsed.toFixed(1)} / ${n.vramTotal.toFixed(1)} GB` : "--", fleetVramTone(ws, vramPct), sv)}
         ${fleetBarHtml("GPU", n.util, n.util !== null ? `${Math.round(n.util)}%` : "--", "is-emerald", su)}
       </div>`;
-  }
-
-  function fleetInspectorXdnaHtml(n) {
-    const x = n.xdna || {};
-    const online = String(x.status || "offline") === "online";
-    return `<div class="fleet-bar-line"><span class="led-dot ${online ? "is-pass" : ""}"></span><span class="mono">RTX 4060 · XDNA NPU</span><span class="mono muted">${online ? "Online" : "Offline"} · 16 TOPS · util not exposed</span></div>`;
   }
 
   function fleetInspectorHostHtml(h) {
@@ -2230,7 +2200,7 @@ export function createFleetView(ctx) {
   async function copyFleetSnapshot() {
     const btn = $("btn-fleet-snapshot");
     let ok = false;
-    try { ok = await copyText(fleetSnapshotText()); } catch (_) { ok = false; }
+    try { ok = await copyText(fleetSnapshotText()); } catch { ok = false; }
     if (!ok) { showToast("Could not copy the Fleet snapshot.", true); return; }
     if (!btn) return;
     clearTimeout(snapshotTimer);

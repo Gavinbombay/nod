@@ -3,14 +3,53 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=74";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=74";
+import { renderUnifiedDiff } from "./diff-compare.js?v=75";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=75";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
   { id: "codex-astra-architect", label: "Codex Astra Architect", description: "Read-only architecture and product synthesis", profiles: ["read_only"], available: true },
   { id: "cursor-ultra-inspect", label: "Cursor Ultra Inspect", description: "Read-only inspection or isolated worktree patch diff", profiles: ["read_only", "worktree_patch"], available: true },
   { id: "diffuser-fleet-probe", label: "Diffuser Capability Probe", description: "Bounded Diffuser fleet capability check with optional auto-wake", profiles: ["read_only"], available: true, supports_auto_wake: true },
+];
+
+const MISSION_TEMPLATES = [
+  {
+    id: "audit_diff",
+    label: "Audit Diff",
+    target: "mission",
+    agent: "codex-luna-audit",
+    profile: "read_only",
+    timeoutSecs: 120,
+    prompt: "Inspect the current branch diff for security, CSP, and regression risks in 5 concise bullets citing file paths.",
+  },
+  {
+    id: "check_tests",
+    label: "Check Tests",
+    target: "mission",
+    agent: "cursor-ultra-inspect",
+    profile: "read_only",
+    timeoutSecs: 120,
+    prompt: "Inspect test coverage for recently modified modules and list concrete edge cases that should be verified.",
+  },
+  {
+    id: "fleet_probe",
+    label: "Fleet Probe",
+    target: "mission",
+    agent: "diffuser-fleet-probe",
+    profile: "read_only",
+    timeoutSecs: 60,
+    prompt: "Run a read-only Diffuser fleet capability and worker health probe.",
+  },
+  {
+    id: "blinded_council",
+    label: "Blinded Council",
+    target: "council",
+    agent: "codex-luna-audit",
+    profile: "read_only",
+    timeoutSecs: 120,
+    prompt: "Compare two independent proposals for the highest-leverage safety or UX improvement in this workspace, citing exact file paths.",
+  },
 ];
 
 const ACTIVE_STATUSES = new Set(["queued", "running", "waking", "starting", "wave1", "wave1_running", "wave2", "wave2_arbitrating", "arbitrating"]);
@@ -207,6 +246,10 @@ export function createCliAgentsPanel(ctx) {
     autoWake: false,
     timeoutSecs: 120,
     prompt: "",
+    lastTemplatePrompt: "",
+    templateTarget: "mission",
+    activeTemplateId: "",
+    pendingTemplate: null,
     busy: false,
     flash: null,
     pollTimer: 0,
@@ -346,6 +389,40 @@ export function createCliAgentsPanel(ctx) {
       }
       if (!opts.silent || st.rightMode === "councils") render();
     }
+  }
+
+  function applyFormDraft(spec) {
+    if (!spec) return;
+    if (spec.agent && st.agents.some((a) => a.id === spec.agent)) st.selectedAgent = spec.agent;
+    const ag = currentAgentObj();
+    st.profile = spec.profile === "worktree_patch" && agentSupportsWorktree(ag) ? "worktree_patch" : "read_only";
+    if (spec.timeoutSecs) st.timeoutSecs = Number(spec.timeoutSecs) || 120;
+    if (spec.workspace !== undefined) st.workspace = String(spec.workspace || "");
+    if (spec.caseId !== undefined) st.caseIdInput = String(spec.caseId || "");
+    st.prompt = String(spec.prompt || "");
+    st.lastTemplatePrompt = st.prompt;
+    st.templateTarget = spec.target === "council" ? "council" : "mission";
+    st.activeTemplateId = String(spec.id || "");
+    st.pendingTemplate = null;
+    setFlash(`Loaded "${spec.label}" into form (form-fill only; review and click ${st.templateTarget === "council" ? "Blinded Council" : "Launch Mission"}).`, "info");
+    render();
+  }
+
+  function requestFormDraft(spec) {
+    if (!spec) return;
+    const curPrompt = String(st.prompt || "").trim();
+    const isCustom = Boolean(curPrompt) && curPrompt !== String(st.lastTemplatePrompt || "").trim() && curPrompt !== String(spec.prompt || "").trim();
+    if (!isCustom) {
+      applyFormDraft(spec);
+      return;
+    }
+    const changes = [];
+    if (spec.agent && spec.agent !== st.selectedAgent) changes.push(`Agent -> ${spec.agent}`);
+    if (spec.profile && spec.profile !== st.profile) changes.push(`Profile -> ${spec.profile}`);
+    if (spec.timeoutSecs && Number(spec.timeoutSecs) !== Number(st.timeoutSecs)) changes.push(`Timeout -> ${spec.timeoutSecs}s`);
+    changes.push("Prompt");
+    st.pendingTemplate = { spec, changes };
+    render();
   }
 
   async function dispatchRun() {
@@ -531,6 +608,7 @@ export function createCliAgentsPanel(ctx) {
           ${active ? `<span class="cli-tail-live mono"><i aria-hidden="true"></i>Live tail (1.5s)</span>` : ""}
           <span class="mc-badge is-${statusTone(status)} mono">${esc(status.toUpperCase())}</span>
           ${run.case_id ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="open-case" data-id="${esc(run.case_id)}">Dossier ${esc(run.case_id)}</button>` : ""}
+          <button type="button" class="hw-btn hw-btn-sm" data-cli-act="load-run-form" data-id="${esc(rid)}" title="Copy this mission settings into the form without executing">Load into Form</button>
           ${active ? `<button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-run" data-id="${esc(rid)}" ${halted || st.busy ? "disabled" : ""}>Cancel</button>` : ""}
         </div>
       </div>
@@ -817,6 +895,10 @@ export function createCliAgentsPanel(ctx) {
           <button type="button" class="hw-btn hw-btn-sm" data-cli-act="refresh">Refresh</button>
         </div>
         <div class="bay-scroll hud-stage-body cli-form-body">
+          <div class="cli-template-bar" role="group" aria-label="Mission templates (form-fill only)">
+            ${MISSION_TEMPLATES.map((t) => `<button type="button" class="cli-tpl-pill mono${st.activeTemplateId === t.id ? " is-active" : ""}" data-cli-tpl="${esc(t.id)}" title="Fill form with ${esc(t.label)} preset (never auto-executes)">${esc(t.label)}</button>`).join("")}
+          </div>
+          ${st.pendingTemplate ? `<div class="fp-confirm-row cli-tpl-confirm mono" role="alert"><span>Overwrite custom prompt with ${esc(st.pendingTemplate.spec.label)}? (${esc(st.pendingTemplate.changes.join(", "))})</span><div class="fp-confirm-btns"><button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-cli-act="confirm-tpl">Apply Template</button><button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-tpl">Cancel</button></div></div>` : ""}
           ${st.flash ? `<div class="mc-auto-flash is-${esc(st.flash.tone)}" role="status">${esc(st.flash.text)}</div>` : ""}
           <div class="field-group">
             <label class="field-label" for="cli-agent-select">Agent Lane</label>
@@ -859,8 +941,8 @@ export function createCliAgentsPanel(ctx) {
             <textarea id="cli-prompt-input" class="mfd-textarea" rows="3" placeholder="Audit the Wake-on-LAN boundary or launch a blinded Luna vs Astra council...">${esc(st.prompt)}</textarea>
           </div>
           <div class="cli-launch-foot">
-            <button type="button" id="btn-cli-launch" class="hw-btn hw-btn-primary" data-cli-act="launch" ${halted || st.busy ? "disabled" : ""}>${st.busy ? "Launching..." : "Launch Mission"}</button>
-            <button type="button" id="btn-cli-council" class="hw-btn" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt">Blinded Council (Luna vs Astra)</button>
+            <button type="button" id="btn-cli-launch" class="hw-btn ${st.templateTarget === "council" ? "" : "hw-btn-primary"}${st.activeTemplateId && st.templateTarget !== "council" ? " is-recommended" : ""}" data-cli-act="launch" ${halted || st.busy ? "disabled" : ""}>${st.busy ? "Launching..." : "Launch Mission"}</button>
+            <button type="button" id="btn-cli-council" class="hw-btn ${st.templateTarget === "council" ? "hw-btn-primary is-recommended" : ""}" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt">Blinded Council (Luna vs Astra)</button>
           </div>
           <div class="mc-note mono">${halted ? "HALT active: dispatch blocked (423)" : "Operator PIN enforced · Max 2 concurrent runs · Human-gated"}</div>
         </div>
@@ -915,6 +997,13 @@ export function createCliAgentsPanel(ctx) {
         if (st.rightMode === "councils") loadCouncils({ silent: true });
         return;
       }
+      const tplBtn = e.target.closest("[data-cli-tpl]");
+      if (tplBtn) {
+        const tid = tplBtn.getAttribute("data-cli-tpl") || "";
+        const tpl = MISSION_TEMPLATES.find((t) => t.id === tid);
+        if (tpl) requestFormDraft(tpl);
+        return;
+      }
       const prof = e.target.closest("[data-cli-profile]");
       if (prof && !prof.disabled) {
         st.profile = prof.getAttribute("data-cli-profile");
@@ -928,6 +1017,32 @@ export function createCliAgentsPanel(ctx) {
       if (act === "preview-artifact") {
         const run = st.details[id] || st.runs.find((r) => String(r.id || r.run_id || "") === id);
         if (run && run.receipt) previewReceiptArtifact(run.receipt);
+        return;
+      }
+      if (act === "confirm-tpl") {
+        if (st.pendingTemplate && st.pendingTemplate.spec) applyFormDraft(st.pendingTemplate.spec);
+        return;
+      }
+      if (act === "cancel-tpl") {
+        st.pendingTemplate = null;
+        render();
+        return;
+      }
+      if (act === "load-run-form") {
+        const run = st.details[id] || st.runs.find((r) => String(r.id || r.run_id || "") === id);
+        if (run) {
+          requestFormDraft({
+            id: `run:${id}`,
+            label: `Run ${id}`,
+            target: "mission",
+            agent: run.agent_id || st.selectedAgent,
+            profile: run.profile || "read_only",
+            timeoutSecs: run.timeout_secs || 120,
+            workspace: run.workspace_slug || st.workspace,
+            caseId: run.case_id || "",
+            prompt: run.prompt || "",
+          });
+        }
         return;
       }
       if (act === "launch") dispatchRun();
