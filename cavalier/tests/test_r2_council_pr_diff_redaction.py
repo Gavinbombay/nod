@@ -204,7 +204,7 @@ class TestR2CDeeperPRDiff(unittest.TestCase):
             "--- a/src/auth.py\n"
             "+++ b/src/auth.py\n"
             "@@ -1,2 +1,6 @@\n"
-            "+# note \u2014 Bearer TopSecretPrToken123456 on 10.0.0.250\n"
+            "+# note \u2014 Bearer TopSecretPrToken123456 on 10.99.99.99\n"
             "+# -----BEGIN RSA PRIVATE KEY-----\n"
             "+# MIIEPrSecretKeyMaterial99999\n"
             "+# -----END RSA PRIVATE KEY-----\n"
@@ -278,7 +278,7 @@ class TestR2CDeeperPRDiff(unittest.TestCase):
         self.assertEqual(wrapped.count("<untrusted_external_content"), 1)
         self.assertEqual(wrapped.count("</untrusted_external_content>"), 1)
         self.assertNotIn("TopSecretPrToken123456", wrapped)
-        self.assertNotIn("10.0.0.250", wrapped)
+        self.assertNotIn("10.99.99.99", wrapped)
         self.assertNotIn("MIIEPrSecretKeyMaterial99999", wrapped)
         self.assertNotIn("\u2014", wrapped)
         self.assertIn("[REDACTED]", wrapped)
