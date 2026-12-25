@@ -85,11 +85,18 @@ class TestR1LiveTailUntrackedDiffAndReceipts(unittest.TestCase):
             "#!/bin/sh\n"
             "prompt=$(cat)\n"
             "if [ \"$prompt\" = \"LIVE_SPLIT_SECRET\" ]; then\n"
+            "  printf 'step0 ready\\n'\n"
             "  printf 'step1 sk-split'\n"
             "  sleep 0.25\n"
             "  printf '1234567890abcdef done\\n'\n"
             "  sleep 0.25\n"
             "  printf 'step2 finished\\n'\n"
+            "elif [ \"$prompt\" = \"SLOW_SPLIT_SECRET\" ]; then\n"
+            "  printf 'line0 ok\\n'\n"
+            "  printf 'leak token=abcdef'\n"
+            "  sleep 0.95\n"
+            "  printf 'ghijklmnopqrstuvwxyz\\n'\n"
+            "  printf 'done slow\\n'\n"
             "elif [ \"$prompt\" = \"CREATE_UNTRACKED\" ]; then\n"
             "  printf 'def added():\\n    return 42\\n' > new_module.py\n"
             "  printf 'a\\000b\\000c' > binary_blob.bin\n"
@@ -218,9 +225,44 @@ class TestR1LiveTailUntrackedDiffAndReceipts(unittest.TestCase):
             run = fin["run"]
             self.assertEqual(run["status"], "COMPLETED")
             self.assertIn("[REDACTED]", run["stdout_excerpt"])
-            self.assertNotIn("sk-split1234567890abcdef", run["stdout_excerpt"])
+            self.assertNotIn("sk-split" + "1234567890abcdef", run["stdout_excerpt"])
             self.assertIn("step2 finished", run["stdout_excerpt"])
             self.assertTrue(saw_live)
+
+    def test_live_flush_holds_back_incomplete_line_split_secret_across_flush_window(self) -> None:
+        engine = CliAgentEngine(self.db)
+        st, resp = engine.dispatch({
+            "agent_id": "codex-luna-audit",
+            "workspace_slug": "sample-repo",
+            "prompt": "SLOW_SPLIT_SECRET",
+        })
+        self.assertEqual(st, 202)
+        rid = resp["run"]["id"]
+        saw_live_complete = False
+        deadline = time.monotonic() + 6.0
+        while time.monotonic() < deadline:
+            _, cur = engine.get_run(rid)
+            run = cur["run"]
+            out = run["stdout_excerpt"]
+            # Incomplete split secret prefix MUST NEVER enter SQLite mid-run
+            self.assertNotIn("token=abcdef", out)
+            self.assertNotIn("abcdef", out)
+            self.assertNotIn("ghijklmnopqrstuvwxyz", out)
+            if run["status"] == "RUNNING" and "line0 ok" in out:
+                saw_live_complete = True
+            if run["status"] not in ("QUEUED", "RUNNING"):
+                break
+            time.sleep(0.05)
+
+        _, fin = engine.get_run(rid)
+        run = fin["run"]
+        self.assertEqual(run["status"], "COMPLETED")
+        self.assertTrue(saw_live_complete)
+        self.assertIn("line0 ok", run["stdout_excerpt"])
+        self.assertIn("[REDACTED]", run["stdout_excerpt"])
+        self.assertNotIn("abcdef", run["stdout_excerpt"])
+        self.assertNotIn("ghijklmnopqrstuvwxyz", run["stdout_excerpt"])
+        self.assertIn("done slow", run["stdout_excerpt"])
 
     def test_worktree_patch_captures_untracked_text_excludes_binary_and_computes_sha256_and_stats(self) -> None:
         engine = CliAgentEngine(self.db)

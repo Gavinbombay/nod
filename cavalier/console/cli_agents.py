@@ -993,15 +993,23 @@ class CliAgentEngine:
                     buf_lock = threading.Lock()
                     raw_out = ""
                     raw_err = ""
-                    last_flush = [time.monotonic()]
+                    last_flush = [0.0]
 
-                    def _flush_live(force: bool = False) -> None:
+                    def _complete_lines_only(text: str) -> str:
+                        idx = text.rfind("\n")
+                        if idx == -1:
+                            return ""
+                        return text[: idx + 1]
+
+                    def _flush_live(force: bool = False, final: bool = False) -> None:
                         now_m = time.monotonic()
-                        if not force and (now_m - last_flush[0]) < LIVE_FLUSH_INTERVAL_SECS:
+                        if not force and not final and (now_m - last_flush[0]) < LIVE_FLUSH_INTERVAL_SECS:
                             return
                         with buf_lock:
-                            snap_out = redact_cli_output(raw_out, MAX_LOG_CHARS, keep_tail=True)
-                            snap_err = redact_cli_output(raw_err, MAX_LOG_CHARS, keep_tail=True)
+                            src_out = raw_out if final else _complete_lines_only(raw_out)
+                            src_err = raw_err if final else _complete_lines_only(raw_err)
+                            snap_out = redact_cli_output(src_out, MAX_LOG_CHARS, keep_tail=True)
+                            snap_err = redact_cli_output(src_err, MAX_LOG_CHARS, keep_tail=True)
                             last_flush[0] = now_m
                         self.db.update_cli_agent_run(
                             run_id,
