@@ -14,17 +14,23 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .db import CavalierDB
 
 DEFAULT_POWERD_URL = "http://127.0.0.1:5839"
 NODE_ID_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 CAPABILITY_RE = re.compile(r"^[a-z0-9._/-]{1,80}$")
+IDEM_KEY_RE = re.compile(r"^[A-Za-z0-9._:-]{1,96}$")
+
+THERMAL_WARN_C = 80
+THERMAL_HOT_C = 92
 
 _MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -89,6 +95,17 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
         except (TypeError, ValueError):
             return None
 
+    def _opt_temp_c(v: Any) -> float | None:
+        if isinstance(v, bool) or v is None or v == "":
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        if not (0.0 < f < 130.0) or f != f:
+            return None
+        return round(f, 1)
+
     gpus = [scrub_power_text(g, 80) for g in (raw.get("gpus") or []) if str(g or "").strip()][:8]
     caps = [scrub_power_text(c, 80) for c in (raw.get("cached_capabilities") or []) if str(c or "").strip()][:24]
 
@@ -96,6 +113,17 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
     can_wake = wol_capable and state not in ("awake", "waking")
     can_lease = power_mode != "always_on"
     can_sleep = wol_capable and state in ("awake", "idle", "online")
+
+    lease_rem = _opt_int(raw.get("lease_remaining_secs"))
+    raw_exp = scrub_power_text(raw.get("lease_expires_at") or "", 40) or None
+    if not raw_exp and lease_rem is not None and lease_rem > 0:
+        raw_exp = (datetime.now(timezone.utc) + timedelta(seconds=lease_rem)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    temp_c = _opt_temp_c(
+        raw.get("temp_c")
+        if raw.get("temp_c") is not None
+        else (raw.get("gpu_temp_c") if raw.get("gpu_temp_c") is not None else raw.get("cpu_temp_c"))
+    )
 
     return {
         "id": nid,
@@ -109,8 +137,10 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
         "running_jobs": _opt_int(raw.get("running_jobs")) or 0,
         "pinned_awake": bool(raw.get("pinned_awake", False)),
         "idle_remaining_secs": _opt_int(raw.get("idle_remaining_secs")),
-        "lease_remaining_secs": _opt_int(raw.get("lease_remaining_secs")),
+        "lease_remaining_secs": lease_rem,
+        "lease_expires_at": raw_exp,
         "lease_reason": scrub_power_text(raw.get("lease_reason") or "", 160) or None,
+        "temp_c": temp_c,
         "last_wake_reason": scrub_power_text(raw.get("last_wake_reason") or "", 160) or None,
         "last_wake_ts": scrub_power_text(raw.get("last_wake_ts") or "", 40) or None,
         "last_sleep_reason": scrub_power_text(raw.get("last_sleep_reason") or "", 160) or None,
@@ -118,6 +148,41 @@ def _normalize_node(raw: Any) -> dict[str, Any] | None:
         "can_lease": can_lease,
         "can_sleep": can_sleep,
     }
+
+
+def _compute_thermal_guard(
+    nodes: list[dict[str, Any]],
+    *,
+    host_temp_c: float | None = None,
+) -> dict[str, Any]:
+    """Compute fleet thermal_guard status from scrubbed node temperatures + host package temp."""
+    temps: list[float] = []
+    if host_temp_c is not None and not isinstance(host_temp_c, bool) and 0.0 < float(host_temp_c) < 130.0:
+        temps.append(round(float(host_temp_c), 1))
+    for n in nodes:
+        t = n.get("temp_c")
+        if isinstance(t, (int, float)) and not isinstance(t, bool) and 0.0 < float(t) < 130.0:
+            temps.append(round(float(t), 1))
+    max_t = max(temps) if temps else None
+    if max_t is not None and max_t >= THERMAL_HOT_C:
+        status = "hot"
+    elif max_t is not None and max_t >= THERMAL_WARN_C:
+        status = "warn"
+    else:
+        status = "ok"
+    return {
+        "status": status,
+        "max_temp_c": max_t,
+        "warn_c": THERMAL_WARN_C,
+        "hot_c": THERMAL_HOT_C,
+    }
+
+
+def _normalize_idempotency_key(raw: Any, action: str) -> str:
+    cand = str(raw or "").strip()
+    if cand and IDEM_KEY_RE.match(cand):
+        return cand
+    return f"cav-pwr-{action}-{secrets.token_hex(4).upper()}"
 
 
 def _normalize_audit(raw_events: Any, limit: int = 30) -> list[dict[str, Any]]:
@@ -152,11 +217,25 @@ class PowerHub:
         url: str | None = None,
         bearer_file: Path | str | None = None,
         opener: Any | None = None,
+        temp_reader: Callable[[], float | None] | None = None,
     ) -> None:
         self.db = db
         self._url_override = url
         self._bearer_file_override = bearer_file
         self._opener = opener or _OPENER
+        self._temp_reader = temp_reader
+
+    def _read_host_temp_c(self) -> float | None:
+        if self._temp_reader is not None:
+            try:
+                return self._temp_reader()
+            except Exception:
+                return None
+        try:
+            from .fleet_vitals import _cpu_temp_c
+            return _cpu_temp_c()
+        except Exception:
+            return None
 
     def _base_url(self) -> str:
         raw = self._url_override if self._url_override is not None else os.environ.get("CAVALIER_POWERD_URL", DEFAULT_POWERD_URL)
@@ -186,6 +265,7 @@ class PowerHub:
         *,
         timeout: float = 8.0,
         require_bearer: bool = True,
+        idempotency_key: str = "",
     ) -> tuple[int, dict[str, Any]]:
         base = self._base_url()
         if not _is_loopback_url(base):
@@ -196,6 +276,8 @@ class PowerHub:
         headers: dict[str, str] = {"Accept": "application/json"}
         if tok:
             headers["Authorization"] = f"Bearer {tok}"
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -224,6 +306,7 @@ class PowerHub:
 
     def get_power_status(self, *, audit_limit: int = 25) -> dict[str, Any]:
         code_s, data_s = self._request("GET", "/v1/power/status", timeout=5.0, require_bearer=True)
+        host_temp = self._read_host_temp_c()
         if code_s != 200 or not isinstance(data_s, dict) or data_s.get("ok") is False:
             return {
                 "ok": True,
@@ -231,6 +314,7 @@ class PowerHub:
                 "blackout_mode": False,
                 "nodes": [],
                 "audit": [],
+                "thermal_guard": _compute_thermal_guard([], host_temp_c=host_temp),
                 "error": scrub_power_text(data_s.get("error") if isinstance(data_s, dict) else "powerd_offline", 120),
             }
         nodes = [n for n in (_normalize_node(x) for x in (data_s.get("nodes") or [])) if n is not None]
@@ -242,6 +326,7 @@ class PowerHub:
             "blackout_mode": bool(data_s.get("blackout_mode", False)),
             "nodes": nodes,
             "audit": _normalize_audit(raw_events, limit=audit_limit),
+            "thermal_guard": _compute_thermal_guard(nodes, host_temp_c=host_temp),
             "error": "",
         }
 
@@ -270,6 +355,26 @@ class PowerHub:
             return None, None, "Non-empty reason (<=160 chars) is required."
         return nid, clean_r, ""
 
+    def _record_power_receipt(
+        self,
+        *,
+        action: str,
+        target: str,
+        code: int,
+        idempotency_key: str,
+        res: dict[str, Any],
+    ) -> dict[str, Any]:
+        rec_status = "accepted" if code < 400 else ("outcome_unknown" if code == 503 else "rejected")
+        return self.db.create_fleet_receipt({
+            "status": rec_status,
+            "http_status": code,
+            "job_id": "",
+            "idempotency_key": idempotency_key,
+            "capability": target[:96],
+            "source": f"power_{action}",
+            "reason_scrubbed": "" if code < 400 else scrub_power_text(res.get("error") or f"{action}_failed", 160),
+        })
+
     def wake(
         self,
         *,
@@ -277,6 +382,7 @@ class PowerHub:
         reason: str,
         lease_mins: int | None = None,
         wait: bool = False,
+        idempotency_key: str = "",
     ) -> tuple[int, dict[str, Any]]:
         nid, clean_r, err = self._validate_node_and_reason(node, reason)
         if err or not nid or not clean_r:
@@ -290,15 +396,27 @@ class PowerHub:
             if lm < 5 or lm > 240:
                 return 400, {"ok": False, "error": "invalid_lease_mins", "message": "lease_mins must be between 5 and 240."}
             payload["lease_mins"] = lm
-        code, res = self._request("POST", "/v1/power/wake", body=payload, timeout=15.0)
-        self.db.log_audit("FLEET_POWER_WAKE", nid, f"http={code} reason={clean_r[:80]}")
+        idem = _normalize_idempotency_key(idempotency_key, "wake")
+        code, res = self._request("POST", "/v1/power/wake", body=payload, timeout=15.0, idempotency_key=idem)
+        self.db.log_audit("FLEET_POWER_WAKE", nid, f"http={code} idem={idem} reason={clean_r[:80]}")
+        rec = self._record_power_receipt(action="wake", target=nid, code=code, idempotency_key=idem, res=res)
         if code >= 400:
-            return code, {"ok": False, "node": nid, "error": scrub_power_text(res.get("error") or "wake_failed", 160)}
+            return code, {
+                "ok": False,
+                "node": nid,
+                "idempotency_key": idem,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+                "error": scrub_power_text(res.get("error") or "wake_failed", 160),
+            }
         return 200, {
             "ok": True,
             "node": nid,
             "action": "wake",
             "reason": clean_r,
+            "idempotency_key": idem,
+            "receipt_id": rec["receipt_id"],
+            "receipt": rec,
             "state": scrub_power_text(res.get("state") or "waking", 32),
             "result": _scrub_shallow_dict(res),
         }
@@ -309,6 +427,7 @@ class PowerHub:
         capability: str,
         vram_gb: float | None = None,
         reason: str = "",
+        idempotency_key: str = "",
     ) -> tuple[int, dict[str, Any]]:
         cap = str(capability or "").strip()
         if not CAPABILITY_RE.match(cap):
@@ -325,22 +444,15 @@ class PowerHub:
             if vg < 0 or vg > 256:
                 return 400, {"ok": False, "error": "invalid_vram_gb"}
             payload["vram_gb"] = vg
-        code, res = self._request("POST", "/v1/power/wake-for-job", body=payload, timeout=15.0)
-        self.db.log_audit("FLEET_POWER_WAKE_FOR_JOB", cap[:60], f"http={code} reason={clean_r[:80]}")
-        rec_status = "accepted" if code < 400 else ("outcome_unknown" if code == 503 else "rejected")
-        rec = self.db.create_fleet_receipt({
-            "status": rec_status,
-            "http_status": code,
-            "job_id": "",
-            "idempotency_key": "",
-            "capability": cap,
-            "source": "power_wake_for_job",
-            "reason_scrubbed": "" if code < 400 else scrub_power_text(res.get("error") or "wake_for_job_failed", 160),
-        })
+        idem = _normalize_idempotency_key(idempotency_key, "wake_for_job")
+        code, res = self._request("POST", "/v1/power/wake-for-job", body=payload, timeout=15.0, idempotency_key=idem)
+        self.db.log_audit("FLEET_POWER_WAKE_FOR_JOB", cap[:60], f"http={code} idem={idem} reason={clean_r[:80]}")
+        rec = self._record_power_receipt(action="wake_for_job", target=cap, code=code, idempotency_key=idem, res=res)
         if code >= 400:
             return code, {
                 "ok": False,
                 "capability": cap,
+                "idempotency_key": idem,
                 "error": scrub_power_text(res.get("error") or "wake_for_job_failed", 160),
                 "receipt_id": rec["receipt_id"],
                 "receipt": rec,
@@ -350,12 +462,13 @@ class PowerHub:
             "capability": cap,
             "action": "wake_for_job",
             "reason": clean_r,
+            "idempotency_key": idem,
             "result": _scrub_shallow_dict(res),
             "receipt_id": rec["receipt_id"],
             "receipt": rec,
         }
 
-    def lease(self, *, node: str, mins: int, reason: str) -> tuple[int, dict[str, Any]]:
+    def lease(self, *, node: str, mins: int, reason: str, idempotency_key: str = "") -> tuple[int, dict[str, Any]]:
         nid, clean_r, err = self._validate_node_and_reason(node, reason)
         if err or not nid or not clean_r:
             return 400, {"ok": False, "error": "invalid_request", "message": err}
@@ -366,33 +479,89 @@ class PowerHub:
         if lm < 5 or lm > 240:
             return 400, {"ok": False, "error": "invalid_lease_mins", "message": "mins must be between 5 and 240."}
         payload = {"node": nid, "mins": lm, "duration_mins": lm, "reason": clean_r}
-        code, res = self._request("POST", "/v1/power/lease", body=payload, timeout=10.0)
-        self.db.log_audit("FLEET_POWER_LEASE", nid, f"http={code} mins={lm} reason={clean_r[:80]}")
+        idem = _normalize_idempotency_key(idempotency_key, "lease")
+        code, res = self._request("POST", "/v1/power/lease", body=payload, timeout=10.0, idempotency_key=idem)
+        self.db.log_audit("FLEET_POWER_LEASE", nid, f"http={code} mins={lm} idem={idem} reason={clean_r[:80]}")
+        rec = self._record_power_receipt(action="lease", target=nid, code=code, idempotency_key=idem, res=res)
         if code >= 400:
-            return code, {"ok": False, "node": nid, "error": scrub_power_text(res.get("error") or "lease_failed", 160)}
-        return 200, {"ok": True, "node": nid, "action": "lease", "mins": lm, "reason": clean_r, "result": _scrub_shallow_dict(res)}
+            return code, {
+                "ok": False,
+                "node": nid,
+                "idempotency_key": idem,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+                "error": scrub_power_text(res.get("error") or "lease_failed", 160),
+            }
+        return 200, {
+            "ok": True,
+            "node": nid,
+            "action": "lease",
+            "mins": lm,
+            "reason": clean_r,
+            "idempotency_key": idem,
+            "receipt_id": rec["receipt_id"],
+            "receipt": rec,
+            "result": _scrub_shallow_dict(res),
+        }
 
-    def unpin(self, *, node: str, reason: str) -> tuple[int, dict[str, Any]]:
+    def unpin(self, *, node: str, reason: str, idempotency_key: str = "") -> tuple[int, dict[str, Any]]:
         nid, clean_r, err = self._validate_node_and_reason(node, reason)
         if err or not nid or not clean_r:
             return 400, {"ok": False, "error": "invalid_request", "message": err}
-        code, res = self._request("POST", "/v1/power/unpin", body={"node": nid, "reason": clean_r}, timeout=10.0)
-        self.db.log_audit("FLEET_POWER_UNPIN", nid, f"http={code} reason={clean_r[:80]}")
+        idem = _normalize_idempotency_key(idempotency_key, "unpin")
+        code, res = self._request("POST", "/v1/power/unpin", body={"node": nid, "reason": clean_r}, timeout=10.0, idempotency_key=idem)
+        self.db.log_audit("FLEET_POWER_UNPIN", nid, f"http={code} idem={idem} reason={clean_r[:80]}")
+        rec = self._record_power_receipt(action="unpin", target=nid, code=code, idempotency_key=idem, res=res)
         if code >= 400:
-            return code, {"ok": False, "node": nid, "error": scrub_power_text(res.get("error") or "unpin_failed", 160)}
-        return 200, {"ok": True, "node": nid, "action": "unpin", "reason": clean_r, "result": _scrub_shallow_dict(res)}
+            return code, {
+                "ok": False,
+                "node": nid,
+                "idempotency_key": idem,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+                "error": scrub_power_text(res.get("error") or "unpin_failed", 160),
+            }
+        return 200, {
+            "ok": True,
+            "node": nid,
+            "action": "unpin",
+            "reason": clean_r,
+            "idempotency_key": idem,
+            "receipt_id": rec["receipt_id"],
+            "receipt": rec,
+            "result": _scrub_shallow_dict(res),
+        }
 
-    def sleep(self, *, node: str, reason: str) -> tuple[int, dict[str, Any]]:
+    def sleep(self, *, node: str, reason: str, idempotency_key: str = "") -> tuple[int, dict[str, Any]]:
         nid, clean_r, err = self._validate_node_and_reason(node, reason)
         if err or not nid or not clean_r:
             return 400, {"ok": False, "error": "invalid_request", "message": err}
         # Hard invariant: ALWAYS pass force=False; never force-sleep or cold-shutdown.
         payload = {"node": nid, "reason": clean_r, "force": False}
-        code, res = self._request("POST", "/v1/power/sleep", body=payload, timeout=15.0)
-        self.db.log_audit("FLEET_POWER_SLEEP", nid, f"http={code} force=False reason={clean_r[:80]}")
+        idem = _normalize_idempotency_key(idempotency_key, "sleep")
+        code, res = self._request("POST", "/v1/power/sleep", body=payload, timeout=15.0, idempotency_key=idem)
+        self.db.log_audit("FLEET_POWER_SLEEP", nid, f"http={code} force=False idem={idem} reason={clean_r[:80]}")
+        rec = self._record_power_receipt(action="sleep", target=nid, code=code, idempotency_key=idem, res=res)
         if code >= 400:
-            return code, {"ok": False, "node": nid, "error": scrub_power_text(res.get("error") or "sleep_failed", 160)}
-        return 200, {"ok": True, "node": nid, "action": "sleep", "force": False, "reason": clean_r, "result": _scrub_shallow_dict(res)}
+            return code, {
+                "ok": False,
+                "node": nid,
+                "idempotency_key": idem,
+                "receipt_id": rec["receipt_id"],
+                "receipt": rec,
+                "error": scrub_power_text(res.get("error") or "sleep_failed", 160),
+            }
+        return 200, {
+            "ok": True,
+            "node": nid,
+            "action": "sleep",
+            "force": False,
+            "reason": clean_r,
+            "idempotency_key": idem,
+            "receipt_id": rec["receipt_id"],
+            "receipt": rec,
+            "result": _scrub_shallow_dict(res),
+        }
 
 
 def _scrub_shallow_dict(raw: Any) -> dict[str, Any]:

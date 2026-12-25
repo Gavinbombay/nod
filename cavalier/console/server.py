@@ -60,6 +60,7 @@ from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
 from .cli_agents import CliAgentEngine
+from .evidence_composer import EvidenceComposer
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
@@ -585,6 +586,7 @@ class CavalierApp:
         self.automations = AutomationsHub(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
+        self.evidence_composer = EvidenceComposer(self.db)
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
         pf = run_preflight(
@@ -1012,6 +1014,8 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/cases",
                         "/api/automations/rules",
                         "/api/fleet/power",
+                        "/api/power/status",
+                        "/api/studio/evidence-sources",
                         "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
@@ -1093,7 +1097,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 or (path.startswith("/api/automations/cases/") and path.endswith("/stage") and len([p for p in path.split("/") if p]) == 5)
                 or (path.startswith("/api/automations/rules/") and path.endswith("/replay") and len([p for p in path.split("/") if p]) == 5)
             )
-            bridge_safe_post = bridge_safe_post or auto_bridge_post
+            bridge_safe_post = bridge_safe_post or auto_bridge_post or path == "/api/studio/evidence-snippet"
             operator_only_post = (
                 path in (
                     "/api/fleet/power/wake",
@@ -1101,6 +1105,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     "/api/fleet/power/lease",
                     "/api/fleet/power/unpin",
                     "/api/fleet/power/sleep",
+                    "/api/power/wake",
+                    "/api/power/wake-for-job",
+                    "/api/power/lease",
+                    "/api/power/unpin",
+                    "/api/power/sleep",
                     "/api/cli-agents/dispatch",
                     "/api/cli-agents/council",
                 )
@@ -1481,8 +1490,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, {"ok": True, "rules": app.db.list_rules(status=st_q)})
                 return
 
-            if path == "/api/fleet/power":
+            if path in ("/api/fleet/power", "/api/power/status"):
                 self._send_json(HTTPStatus.OK, app.power_hub.get_power_status())
+                return
+
+            if path == "/api/studio/evidence-sources":
+                lim_q = arg_int((qs.get("limit") or ["20"])[0], 20, 1, 50, "limit")
+                self._send_json(HTTPStatus.OK, app.evidence_composer.list_sources(limit=lim_q))
                 return
 
             if path == "/api/fleet/receipts":
@@ -3449,56 +3463,71 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     self._send_json(st_a, data_a)
                     return
 
-            if path == "/api/fleet/power/wake":
+            if path == "/api/studio/evidence-snippet":
+                st_ev, res_ev = app.evidence_composer.build_snippet(body)
+                self._send_json(st_ev, res_ev)
+                return
+
+            if path in ("/api/fleet/power/wake", "/api/power/wake"):
                 if self._halt_blocked("FLEET_POWER_HALTED", "wake", "HALT is active. Release HALT before waking fleet nodes."):
                     return
+                idem_hdr = (self.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip()
                 st_w, res_w = app.power_hub.wake(
                     node=str(body.get("node") or ""),
                     reason=str(body.get("reason") or ""),
                     lease_mins=body.get("lease_mins"),
                     wait=bool(body.get("wait", False)),
+                    idempotency_key=idem_hdr,
                 )
                 self._send_json(st_w, res_w)
                 return
 
-            if path == "/api/fleet/power/wake-for-job":
+            if path in ("/api/fleet/power/wake-for-job", "/api/power/wake-for-job"):
                 if self._halt_blocked("FLEET_POWER_HALTED", "wake-for-job", "HALT is active. Release HALT before waking fleet nodes."):
                     return
+                idem_hdr = (self.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip()
                 st_w, res_w = app.power_hub.wake_for_job(
                     capability=str(body.get("capability") or ""),
                     vram_gb=body.get("vram_gb"),
                     reason=str(body.get("reason") or ""),
+                    idempotency_key=idem_hdr,
                 )
                 self._send_json(st_w, res_w)
                 return
 
-            if path == "/api/fleet/power/lease":
+            if path in ("/api/fleet/power/lease", "/api/power/lease"):
                 if self._halt_blocked("FLEET_POWER_HALTED", "lease", "HALT is active. Release HALT before setting power leases."):
                     return
+                idem_hdr = (self.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip()
                 st_l, res_l = app.power_hub.lease(
                     node=str(body.get("node") or ""),
                     mins=body.get("mins") if body.get("mins") is not None else body.get("duration_mins"),
                     reason=str(body.get("reason") or ""),
+                    idempotency_key=idem_hdr,
                 )
                 self._send_json(st_l, res_l)
                 return
 
-            if path == "/api/fleet/power/unpin":
+            if path in ("/api/fleet/power/unpin", "/api/power/unpin"):
                 if self._halt_blocked("FLEET_POWER_HALTED", "unpin", "HALT is active. Release HALT before releasing power leases."):
                     return
+                idem_hdr = (self.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip()
                 st_u, res_u = app.power_hub.unpin(
                     node=str(body.get("node") or ""),
                     reason=str(body.get("reason") or ""),
+                    idempotency_key=idem_hdr,
                 )
                 self._send_json(st_u, res_u)
                 return
 
-            if path == "/api/fleet/power/sleep":
+            if path in ("/api/fleet/power/sleep", "/api/power/sleep"):
                 if self._halt_blocked("FLEET_POWER_HALTED", "sleep", "HALT is active. Release HALT before sleeping fleet nodes."):
                     return
+                idem_hdr = (self.headers.get("Idempotency-Key") or body.get("idempotency_key") or "").strip()
                 st_s, res_s = app.power_hub.sleep(
                     node=str(body.get("node") or ""),
                     reason=str(body.get("reason") or ""),
+                    idempotency_key=idem_hdr,
                 )
                 self._send_json(st_s, res_s)
                 return
