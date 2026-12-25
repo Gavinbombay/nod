@@ -10526,7 +10526,30 @@ html[data-hud="holo"] .mfd-shell.deck-resolve .holo-dock {
     padding: 8px 2px 9px;
   }
   html[data-hud="holo"] .hcw-body {
-    padding: 12px 22px 14px 18px;
+    padding: 12px 22px 20px 18px;
+  }
+  html[data-hud="holo"] .hcw-pv-media[hidden],
+  .studio-media-wrap[hidden] {
+    display: none !important;
+  }
+  html[data-hud="holo"] .hcw-pv-video {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(var(--holo-a-rgb), 0.28);
+    background: rgba(var(--holo-a-rgb), 0.1);
+    color: rgb(var(--holo-a-rgb));
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    width: fit-content;
+  }
+  html[data-hud="holo"] .hcw-dossiers-actions {
+    flex: none;
+    margin-top: 2px;
+    margin-bottom: 10px;
+    padding-bottom: 4px;
   }
   html[data-hud="holo"] .hcw-mini {
     padding: 10px 22px 18px 18px;

@@ -573,7 +573,15 @@ export function createHoloDeck(ctx) {
     }
     const meta = parseThreadMeta ? parseThreadMeta(it) : { key: "Draft", index: 1, total: 1 };
     const body = draftBody ? draftBody(it) : "";
-    const media = it.media_path && mediaUrlForPath ? mediaUrlForPath(it.media_path) : "";
+    const mediaRaw = String(it.media_path || "");
+    const media = mediaRaw && mediaUrlForPath ? mediaUrlForPath(mediaRaw) : "";
+    const isVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(mediaRaw) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(media);
+    const isImg = Boolean(media) && !isVideo && (/\.(png|jpe?g|webp|gif|avif|svg)(\?|$)/i.test(mediaRaw) || /\.(png|jpe?g|webp|gif|avif|svg)(\?|$)/i.test(media));
+    const mediaHtml = isVideo
+      ? `<div class="hcw-pv-video mono">Video attached</div>`
+      : isImg
+        ? `<img class="hcw-pv-media" src="${esc(media)}" alt="" loading="lazy" decoding="async" data-lightbox="holo-preview" data-lightbox-name="Attached media">`
+        : "";
     const age = relAge && it.updated_at ? relAge(it.updated_at) : "";
     const len = body.length;
     return `<div class="hcw-eyebrow mono">Post Composer · ${esc(it.status || "")}</div>
@@ -581,7 +589,7 @@ export function createHoloDeck(ctx) {
       <article class="hcw-preview" aria-label="Quick preview of the latest Studio draft">
         <header class="hcw-pv-head"><img src="/cavalier-hero.jpg" alt="" width="26" height="26"><span class="hcw-pv-name">${esc(getPersona().display_name || "Operator")}</span><span class="hcw-pv-handle mono">${esc(getPersona().handle || "@operator")}</span></header>
         <div class="hcw-pv-text">${body ? esc(body) : '<span class="muted">Empty draft</span>'}</div>
-        ${media ? `<img class="hcw-pv-media" src="${esc(media)}" alt="" loading="lazy" decoding="async" data-lightbox="holo-preview" data-lightbox-name="Attached media">` : ""}
+        ${mediaHtml}
         <footer class="hcw-pv-foot mono"><span>${len} chars</span>${age ? `<span>${esc(age)}</span>` : ""}<span class="hcw-gate">Approval required</span></footer>
       </article>
       ${stats}
@@ -857,7 +865,7 @@ export function createHoloDeck(ctx) {
       <div class="hcw-case-list">${caseCards}</div>
       <div class="hcw-eyebrow mono" style="margin-top:6px">Recent Heartbeats</div>
       <div class="hcw-pulse-list">${pulseRows}</div>
-      <div class="hcw-actions">
+      <div class="hcw-actions hcw-dossiers-actions">
         <button type="button" class="hcw-btn is-primary" data-holo-act="run-dry-pulse" ${halted || holo.autoPulsing ? "disabled" : ""}>${holo.autoPulsing ? "Pulsing..." : "Run Dry Pulse"}</button>
         <button type="button" class="hcw-btn" data-holo-act="open-automations">Open Automations</button>
       </div>`;
