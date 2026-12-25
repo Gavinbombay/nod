@@ -5,8 +5,8 @@
  * context banner and the shared Ask Cavalier context builder, extracted verbatim from app.js.
  * The live balloon only animates while /api/chat/live reports busy; nothing is invented.
  */
-import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=72";
-import { createChatCapabilities } from "/js/chat-capabilities.js?v=72";
+import { renderChatMarkdown, bindCodeCopy, bindBubbleCopy, chatPlainText } from "/js/chat-markdown.js?v=73";
+import { createChatCapabilities } from "/js/chat-capabilities.js?v=73";
 
 export function createChatView(ctx) {
   const {

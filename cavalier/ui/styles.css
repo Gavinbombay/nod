@@ -12366,3 +12366,40 @@ html[data-theme="mission"] .mc-pr-chk {
   background: #141820;
   border-color: #2a3140;
 }
+
+/* ==========================================================================
+ * v73 ROUND 9: DOSSIER STATUS FILTER CHIPS (R9-D)
+ * ========================================================================== */
+
+.mc-case-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.mc-case-chip {
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mc-case-chip:hover,
+.mc-case-chip:focus-visible {
+  border-color: rgba(var(--holo-a-rgb), 0.45);
+  color: var(--ink);
+}
+.mc-case-chip.is-active {
+  border-color: rgba(var(--holo-a-rgb), 0.58);
+  background: rgba(var(--holo-a-rgb), 0.16);
+  color: var(--ink);
+}
+html[data-theme="mission"] .mc-case-chip.is-active {
+  border-color: rgba(255, 193, 118, 0.45);
+  background: #2E2419;
+  color: #FFC176;
+}

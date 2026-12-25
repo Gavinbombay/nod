@@ -370,10 +370,25 @@ function kpiHtml() {
   }).join("")}</div>`;
 }
 
+const CASE_FILTER_CHIPS = [
+  { id: "", label: "All" },
+  { id: "OPEN", label: "OPEN" },
+  { id: "STAGED", label: "STAGED" },
+  { id: "APPROVED", label: "APPROVED" },
+];
+
+function matchesCaseFilter(c, filter) {
+  if (!filter) return true;
+  const s = String((c && c.status) || "").toUpperCase();
+  if (filter === "APPROVED") return s === "APPROVED" || s === "APPROVED_STAGED";
+  return s === filter;
+}
+
 function caseListHtml() {
-  const list = st.cases.filter((c) => !st.caseFilter || String(c.status || "").toUpperCase() === st.caseFilter);
+  const list = st.cases.filter((c) => matchesCaseFilter(c, st.caseFilter));
   if (!list.length) {
-    return `<div class="mc-empty"><strong>${st.caseFilter ? "No staged dossiers" : "No dossiers yet"}</strong><span>Investigate a GitHub issue or PR URL above, or run a heartbeat pulse.</span></div>`;
+    const emptyLbl = st.caseFilter ? `No ${st.caseFilter.toLowerCase()} dossiers` : "No dossiers yet";
+    return `<div class="mc-empty"><strong>${esc(emptyLbl)}</strong><span>Investigate a GitHub issue or PR URL above, or run a heartbeat pulse.</span></div>`;
   }
   return list.map((c) => {
     const target = c.repo ? `${c.repo}${c.number ? `#${c.number}` : ""}` : (c.target_url || c.target_kind || "");
@@ -491,6 +506,7 @@ function dossiersHtml() {
     <div class="mc-auto-split">
       <div class="mc-case-list" aria-label="Dossiers">
         <div class="mc-list-head mono"><span>Dossiers</span>${st.caseFilter ? `<button type="button" class="mc-link-btn mono" data-act="clear-filter">Clear ${esc(st.caseFilter)} filter</button>` : ""}</div>
+        <div id="mc-case-filter-chips" class="mc-case-chips" role="tablist" aria-label="Filter dossiers by status"></div>
         ${caseListHtml()}
       </div>
       <div class="mc-case-pane">${caseDetailHtml()}</div>
@@ -605,6 +621,31 @@ function rulesHtml() {
         </div>
       </div>`;
     }).join("")}</div>`;
+}
+
+function hydrateCaseFilterChipsDom() {
+  if (!st.root || st.view !== "dossiers") return;
+  const mount = st.root.querySelector("#mc-case-filter-chips");
+  if (!mount) return;
+  mount.textContent = "";
+  const frag = document.createDocumentFragment();
+  CASE_FILTER_CHIPS.forEach((chip) => {
+    const cnt = st.cases.filter((c) => matchesCaseFilter(c, chip.id)).length;
+    const active = String(st.caseFilter || "") === chip.id;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `mc-case-chip mono${active ? " is-active" : ""}`;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(active));
+    b.setAttribute("data-case-chip", chip.id);
+    b.textContent = `${chip.label} (${cnt})`;
+    b.addEventListener("click", () => {
+      st.caseFilter = chip.id;
+      render();
+    });
+    frag.appendChild(b);
+  });
+  mount.appendChild(frag);
 }
 
 function hydratePrChecklistDom() {
@@ -731,6 +772,7 @@ function render() {
     ${kpiHtml()}
     <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
     <div class="mc-auto-body">${body}</div>`;
+  hydrateCaseFilterChipsDom();
   hydratePrChecklistDom();
   if (hadFocus) {
     const nta = st.root.querySelector("#mc-case-draft");

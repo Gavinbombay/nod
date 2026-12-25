@@ -70,7 +70,7 @@ export function createCommandPalette(ctx) {
     for (const raw of rawList) {
       if (out.length >= INDEX_MAX_ITEMS) break;
       if (!raw || typeof raw !== "object") continue;
-      if (raw.nav_only === false) continue;
+      if (raw.nav_only !== true) continue;
       const t = String(raw.type || "").toUpperCase();
       if (!ALLOWED_TYPES.has(t)) continue;
       const id = String(raw.id || "").trim();
@@ -87,6 +87,7 @@ export function createCommandPalette(ctx) {
         hint: `${id} ${t} ${subtitle}`,
         keys: [],
         dynamic: true,
+        nav_only: true,
         run: navForRecord({ ...raw, id, type: t }),
       });
     }
@@ -253,6 +254,7 @@ export function createCommandPalette(ctx) {
   function runPaletteItem(idx) {
     const c = palette.items[idx];
     if (!c) return;
+    if (c.dynamic && c.nav_only !== true) return;
     closePalette(false);
     try {
       c.run();
