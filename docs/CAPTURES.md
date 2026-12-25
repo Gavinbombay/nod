@@ -1,35 +1,28 @@
 # Screenshot Captures
 
-Public screenshots stored under `docs/captures/` are captured from the **5-bay Optical Holo v66 / Mission Control** cockpit (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) against a **disposable temporary SQLite database and synthetic demo persona** (`@demo_builder`, modeled on `cavalier/config/persona.example.json`). Zero live accounts, private posts, personal names, tokens, MAC addresses, or LAN IPs appear in any capture.
+Public screenshots stored under `docs/captures/` are captured from **Optical Holo v73** (`1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck`) using **synthetic `@demo_builder` mock data only** (zero live accounts, private posts, personal names, tokens, MAC addresses, or LAN IPs). Every PNG is stripped of all metadata chunks (`tEXt`, `iTXt`, `zTXt`, `eXIf`; verified `meta_chunks=[]`).
 
-## Optical Holo v66 Capture Set (Pixel-Audited, Metadata-Stripped)
+## Optical Holo v73 Capture Set (Current)
 
-| File | Viewport | Dimensions / Size | Description |
+| File | Viewport | Surface | Description |
 | --- | --- | --- | --- |
-| `docs/captures/holo-stage-v66.png` | `1440x900` | `1440x900` RGB, `877,795 B` (`info_keys=[]`) | Default Optical Holo v66 3D Stage with radar topology, sleeping WoL node state, and right context wing |
-| `docs/captures/holo-cli-council-v66.png` | `1440x900` | `1440x900` RGB, `361,289 B` (`info_keys=[]`) | CLI Agent Mission Runner with live redacted tail, bounded diff viewer, and 2-Wave Blinded Council (`COUNCIL-<hex>`) |
-| `docs/captures/holo-automations-v66.png` | `1440x900` | `1440x900` RGB, `359,144 B` (`info_keys=[]`) | GitHub Automations & Living Dossiers dock with quiet `NO_REPLY` runbooks and byte-bound SHA-256 approvals |
-| `docs/captures/holo-mobile-v66.png` | `390x844` | `390x844` RGB, `188,686 B` (`info_keys=[]`) | Mobile Optical Holo v66 layout with bottom thumb dock and `0px` horizontal overflow |
+| `docs/captures/holo-stage-ops-v73.png` | `1440x900` | Optical Holo Stage | Default 3D Stage with right context wing Operations & Attention (`brief.ops`) and Thermal Guard status |
+| `docs/captures/holo-command-palette-v73.png` | `1440x900` | Unified Command Palette | `Cmd/Ctrl+K` palette with `CASE`/`COUNCIL`/`RCPT`/`RUNBOOK`/`NODE`/`SKILL` badges, fail-closed `nav_only === true` indexing, and updated placeholder |
+| `docs/captures/holo-compare-sim-v73.png` | `1440x900` | Automations & Dossiers | `All`/`OPEN`/`STAGED`/`APPROVED` dossier filter chips, Zero-Write Heartbeat Simulator output, and PR Review Checklist |
 
-## Earlier Reference Captures
+## Archived Earlier Captures
 
-| File | Viewport | Bay | Description |
-| --- | --- | --- | --- |
-| `docs/captures/engage-desk.png` | `1440x900` | 2 Social (Inbox) | Optical Holo Swipe Deck with synthetic `@systems_peer` mention and Reply Draft composer |
-| `docs/captures/studio-article-5x2.png` | `1440x900` | 2 Social (Studio) | X Article Studio mode with `1500x600` (`5:2`) cover validator, `#` single-H1 mobile indicator, sequential reply-chain copy, and 10-check preflight LEDs |
-| `docs/captures/studio-reply-chain.png` | `1440x900` | 2 Social (Studio) | Visual Thread Rail and Post / Thread composer with 10-check voice, AI-slop, and claims receipt LED inspector |
-| `docs/captures/operations-2d.png` | `1440x900` | 4 Fleet | Optical Holo 3D Spatial Fleet stage with synthetic CPU/RAM/thermal/Disk gauges, zero budget leakage, and 2D/3D toggle |
-| `docs/captures/mobile-engage.png` | `390x844` (2x DPR) | 2 Social (mobile) | Mobile thumb dock, Metrics row cleanly above `+New Post`, Swipe Deck, `touch-action: manipulation`, and `0px` horizontal overflow |
+- **Optical Holo v66:** `holo-stage-v66.png`, `holo-cli-council-v66.png`, `holo-automations-v66.png`, `holo-mobile-v66.png` (`meta_chunks=[]`).
+- **Optical Holo v61/v62:** `engage-desk.png`, `studio-article-5x2.png`, `studio-reply-chain.png`, `operations-2d.png`, `mobile-engage.png`.
 
 ## Verification Summary
 
-- Optical Holo `v66` captures verified on disk with `0` PNG metadata chunks (`info_keys=[]` via Pillow).
-- Round 2 security delta audit (`r2-luna-delta`, `070a9e4a..11a269a1`): **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Info, `0` Needs Validation; test fixture scrubbed at `fae0f0d1`).
-- Prior verified baselines: Cavalier v1.2 / Optical Holo `v64` (`c21bc375`, `CLEAN_PASS`, `333` passing offline tests); Optical Holo `v63b` (`d2c8ddd3`, `CLEAN_PASS`, `287` passing offline tests).
-- Final Round 3 test-count stamp and closing audit SHA are updated by `@sec-auditor` / coordinator upon Round 3 closeout.
+- Cavalier baseline checks (`AUDIT.md`): **`417` Cavalier checks** (`351` Python `unittest` + `22` Nod TS + `7` `diffuser-powerd` + `37` JS `node --check`).
+- Rounds 3 to 7 Codex Luna delta audits (`009599d9..13c0fd2d`): **`CLEAN_PASS`** (`0/0/0/0/0/0`). Round 8 (`1311a051`): `0` confirmed vulns (`HYGIENE_NOTE` fixed in `94cc7031`, pending `r9-luna-delta`).
+- Zero PNG metadata chunks (`meta_chunks=[]`) and manual pixel inspection verified on all 3 v73 captures.
 
 ## Reproduction Notes
 
-1. Start `cavalier.console` against a fresh temporary SQLite DB with `CAVALIER_DISABLE_BACKGROUND_WORKERS=1`, empty/nonexistent `CAVALIER_BUDGET_LEDGER_PATH`, and synthetic persona JSON.
-2. Run headless Chromium via Playwright (`playwright` optional extra) at `1440x900` and `390x844`.
-3. Re-save every captured PNG via Pillow to strip EXIF/metadata chunks (`info_keys=[]`) before committing to `docs/captures/`.
+1. Serve `cavalier/ui/` on loopback (`127.0.0.1`) with Playwright route interception supplying synthetic `@demo_builder` mock JSON for `/api/*` (zero live backend/DB data required).
+2. Capture at `1440x900` via headless Chromium (`--use-gl=swiftshader` for WebGL stage rendering).
+3. Re-save every captured PNG via Pillow with clean RGB buffer copy (`info_keys=[]`) and verify zero `tEXt`/`iTXt`/`zTXt`/`eXIf` chunks before committing.

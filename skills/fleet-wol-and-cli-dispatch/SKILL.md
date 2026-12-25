@@ -74,3 +74,13 @@ For high-stakes decisions, security reviews, or contested architecture changes, 
 - **Wave 1 (Independent Blinded Pass):** Run two independent reviewers on the same bounded target without showing either reviewer the other's output, preventing anchoring bias.
 - **Wave 2 (Adversarial Synthesis):** Compare agreements, disagreements, and blind spots side by side, attaching redacted evidence excerpts and explicit severity/risk trade-offs.
 - **Operator verdict required:** Only the authenticated human operator chooses whether to act on a council synthesis, opening a separate approved mission or draft when warranted.
+
+## 7. Optical Holo v73 Operational Parity Features
+
+Coordinate WoL/CLI work cleanly alongside the v73 read-only inspection and triage surfaces:
+
+- **`GET /api/palette/index` (fail-closed `nav_only === true`):** Bounded read-only index across `CASE`, `COUNCIL`, `RCPT`, `RUNBOOK`, `NODE`, and `SKILL` items. Every entry is strictly navigation-only; clients must drop any dynamic item lacking strict boolean `nav_only === true` at both ingestion and activation.
+- **`simulate_runbook` (`POST /api/automations/runbooks/<id>/simulate` / `dry_run=true`):** Zero-write heartbeat preview showing candidate decisions, quiet skips, HALT state, and scrubbed approval digest previews without mutating queues or dispatching outbound calls.
+- **`compare` (`GET /api/automations/compare?left=<id>&right=<id>`):** Read-only side-by-side comparison strictly over validated `CASE`, `COUNCIL`, and `RCPT` IDs with scrubbed text output.
+- **`pr_checklist`:** Deterministic, scrubbed PR review checklist attached to Living Dossiers (`truncated` warning propagated cleanly when diffs hit byte caps).
+- **`brief.ops`:** Morning operations digest consolidating `thermal_guard` status (`ok` / `warn` / `hot`), waiting approvals, staged dossiers, recent receipts, and attention links inside the right context wing.

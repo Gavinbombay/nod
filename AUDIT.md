@@ -116,6 +116,22 @@ These controls live outside repository source and must be enforced by the deploy
 - **Verdict (`11a269a1`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational, `0` Needs Validation).
 - **Validators (`r2-luna-delta/`)**: `validate-findings.cjs` -> `PASS: 0 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 5 coverage units valid`.
 
-## Round 3 Closeout (Pending Final Stamp)
+## Rounds 3 to 8 Delta Audit Receipts (`009599d9..1311a051`)
 
-- Final Round 3 audited runtime SHA, docs HEAD SHA (verifying `git diff <runtime_sha>..HEAD -- cavalier/ src/` is empty), and updated offline test count will be stamped by `@sec-auditor` and coordinator upon Round 3 closeout.
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R3 | `r3-luna-final` | `11a269a1..009599d9` | `009599d9` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Final v67 polish, v66 captures, R1/R2 closure |
+| R4 | `r4-luna-delta` | `009599d9..540d9812` | `540d9812` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Studio evidence composer, `thermal_guard`, WoL idempotency receipts |
+| R5 | `r5-luna-delta` | `540d9812..405f10c0` | `405f10c0` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Deterministic related earlier cases endpoint + strict scrubbing |
+| R6 | `r6-luna-delta` | `405f10c0..14a0a2d3` | `14a0a2d3` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Morning brief `ops` section + verified `O_NOFOLLOW` receipt artifact preview |
+| R7 | `r7-luna-delta` | `14a0a2d3..13c0fd2d` | `13c0fd2d` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Zero-write `simulate_runbook` dry-run + read-only `/api/automations/compare` |
+| R8 | `r8-luna-delta` | `13c0fd2d..1311a051` | `1311a051` | `0/0/0/0/0/0` | `4` | FALSE | `HYGIENE_NOTE` | `0` confirmed vulns; flagged synthetic test fixture hygiene strings + client accepting absent `nav_only` (hardened in `94cc7031`) |
+
+## Round 9 Milestone Consolidation (`94cc7031`, Optical Holo v73)
+
+- **Audited Runtime SHA (pending R9 Luna delta):** `94cc7031` (`R9-D`: fail-closed `nav_only === true` ingestion + shared mouse/Enter activation guard in `command-palette.js`, helpful `#cmd-input` placeholder, and `All`/`OPEN`/`STAGED`/`APPROVED` dossier filter chips in `automations-view.js`).
+- **Docs HEAD SHA:** The commit immediately following `94cc7031` containing only docs, metadata-stripped synthetic v73 captures, and skill parity updates (`git diff 94cc7031..HEAD -- cavalier/ src/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`417` checks):** `351` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `37` UI JS `node --check` checks.
+- **Note:** Prior `r7-luna-delta` (`13c0fd2d`) is the latest full `CLEAN_PASS` runtime receipt on disk pending `r9-luna-delta` sign-off on `94cc7031`.
