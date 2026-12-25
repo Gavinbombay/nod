@@ -621,6 +621,14 @@ class CavalierDB:
                 ):
                     if cname not in cli_cols:
                         conn.execute(f"ALTER TABLE cli_agent_runs ADD COLUMN {cname} {cdef}")
+                rcpt_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(fleet_receipts)").fetchall()}
+                for cname, cdef in (
+                    ("artifact_name", "TEXT NOT NULL DEFAULT ''"),
+                    ("artifact_sha256", "TEXT NOT NULL DEFAULT ''"),
+                    ("artifact_mime", "TEXT NOT NULL DEFAULT ''"),
+                ):
+                    if cname not in rcpt_cols:
+                        conn.execute(f"ALTER TABLE fleet_receipts ADD COLUMN {cname} {cdef}")
                 now = utc_now()
                 seed_runbooks = (
                     (
@@ -2800,11 +2808,34 @@ class CavalierDB:
                 conn.close()
 
     # ------------------------------------------------------------------
-    # Canonical Fleet Job Receipts (R1-E)
+    # Canonical Fleet Job Receipts (R1-E + R6-A additive artifact metadata)
     # ------------------------------------------------------------------
+    @staticmethod
+    def _clean_artifact_name(raw: Any) -> str:
+        name = _safe_media_path_value(raw)
+        if not name:
+            return ""
+        if Path(name).suffix.lower() not in (".png", ".mp4"):
+            return ""
+        return name
+
+    @staticmethod
+    def _clean_artifact_sha256(raw: Any) -> str:
+        s = str(raw or "").strip().lower()
+        return s if (len(s) == 64 and all(c in "0123456789abcdef" for c in s)) else ""
+
+    @staticmethod
+    def _clean_artifact_mime(raw: Any) -> str:
+        s = str(raw or "").strip().lower()
+        return s if s in ("image/png", "video/mp4") else ""
+
     @staticmethod
     def _row_to_fleet_receipt(row: sqlite3.Row) -> dict[str, Any]:
         rid = str(row["id"])
+        keys = set(row.keys())
+        art_name = str(row["artifact_name"] or "") if "artifact_name" in keys else ""
+        art_sha = str(row["artifact_sha256"] or "") if "artifact_sha256" in keys else ""
+        art_mime = str(row["artifact_mime"] or "") if "artifact_mime" in keys else ""
         return {
             "receipt_id": rid,
             "id": rid,
@@ -2817,6 +2848,10 @@ class CavalierDB:
             "run_id": str(row["run_id"] or ""),
             "reason_scrubbed": str(row["reason_scrubbed"] or ""),
             "output_excerpt": str(row["output_excerpt"] or ""),
+            "artifact_name": art_name,
+            "artifact_sha256": art_sha,
+            "artifact_mime": art_mime,
+            "artifact_url": f"/api/fleet/receipts/{rid}/artifact" if art_name else "",
             "last_checked_at": str(row["last_checked_at"] or ""),
             "created_at": str(row["created_at"]),
             "updated_at": str(row["updated_at"]),
@@ -2828,6 +2863,9 @@ class CavalierDB:
         st = str(data.get("status") or "outcome_unknown").strip().lower()
         if st not in ("accepted", "rejected", "outcome_unknown"):
             st = "outcome_unknown"
+        art_name = self._clean_artifact_name(data.get("artifact_name"))
+        art_sha = self._clean_artifact_sha256(data.get("artifact_sha256"))
+        art_mime = self._clean_artifact_mime(data.get("artifact_mime"))
         with self._lock:
             conn = self._connect()
             try:
@@ -2835,9 +2873,10 @@ class CavalierDB:
                     """
                     INSERT INTO fleet_receipts (
                         id, status, http_status, job_id, idempotency_key, capability,
-                        source, run_id, reason_scrubbed, output_excerpt, last_checked_at,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        source, run_id, reason_scrubbed, output_excerpt,
+                        artifact_name, artifact_sha256, artifact_mime,
+                        last_checked_at, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         rid,
@@ -2850,6 +2889,9 @@ class CavalierDB:
                         str(data.get("run_id") or "")[:64],
                         strip_dashes(str(data.get("reason_scrubbed") or ""))[:280],
                         strip_dashes(str(data.get("output_excerpt") or ""))[:4000],
+                        art_name,
+                        art_sha,
+                        art_mime,
                         str(data.get("last_checked_at") or "")[:40],
                         now,
                         now,
@@ -2885,7 +2927,10 @@ class CavalierDB:
 
     def update_fleet_receipt(self, receipt_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
         now = utc_now()
-        allowed = {"status", "http_status", "job_id", "reason_scrubbed", "output_excerpt", "last_checked_at"}
+        allowed = {
+            "status", "http_status", "job_id", "reason_scrubbed", "output_excerpt",
+            "artifact_name", "artifact_sha256", "artifact_mime", "last_checked_at",
+        }
         sets: list[str] = []
         vals: list[Any] = []
         for k, v in patch.items():
@@ -2900,6 +2945,15 @@ class CavalierDB:
             elif k == "http_status":
                 sets.append("http_status = ?")
                 vals.append(int(v or 0))
+            elif k == "artifact_name":
+                sets.append("artifact_name = ?")
+                vals.append(self._clean_artifact_name(v))
+            elif k == "artifact_sha256":
+                sets.append("artifact_sha256 = ?")
+                vals.append(self._clean_artifact_sha256(v))
+            elif k == "artifact_mime":
+                sets.append("artifact_mime = ?")
+                vals.append(self._clean_artifact_mime(v))
             else:
                 sets.append(f"{k} = ?")
                 vals.append(strip_dashes(str(v or "")))

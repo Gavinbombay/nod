@@ -494,6 +494,12 @@ class TestR2BBlindedCouncil(unittest.TestCase):
                 self.assertEqual(final["status"], "CANCELLED")
                 self.assertEqual(db.get_cli_agent_run(luna_id)["status"], "CANCELLED")
                 self.assertEqual(db.get_cli_agent_run(astra_id)["status"], "CANCELLED")
+                cleanup_deadline = time.monotonic() + 2.0
+                while time.monotonic() < cleanup_deadline:
+                    with engine._lock:
+                        if len(engine._active) == 0 and len(engine._active_councils) == 0:
+                            break
+                    time.sleep(0.02)
                 with engine._lock:
                     self.assertEqual(len(engine._active), 0)
                     self.assertEqual(len(engine._active_councils), 0)

@@ -13,6 +13,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import stat
 import http.cookies
 import json
 import mimetypes
@@ -977,6 +978,134 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if self.command != "HEAD":
                 self.wfile.write(data)
 
+        def _serve_receipt_artifact(self, receipt_id: str) -> None:
+            """R6-A: Serve PNG/MP4 artifact recorded on a fleet_receipt with magic, size, and SHA-256 checks."""
+            rid = str(receipt_id or "").strip()
+            if not rid or not re.match(r"^[A-Za-z0-9._-]{1,64}$", rid):
+                self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_receipt_id"})
+                return
+            rec = app.db.get_fleet_receipt(rid)
+            if not rec:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "receipt_not_found"})
+                return
+            art_name = str(rec.get("artifact_name") or "").strip()
+            if not art_name or "/" in art_name or "\\" in art_name or ".." in art_name:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "artifact_not_recorded"})
+                return
+            target = _find_media_file(art_name, app.media_dir)
+            if target is None:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "artifact_file_missing"})
+                return
+
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+            try:
+                fd = os.open(str(target), flags)
+            except OSError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "artifact_open_failed"})
+                return
+
+            try:
+                st = os.fstat(fd)
+                if not stat.S_ISREG(st.st_mode):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "artifact_not_regular_file"})
+                    return
+                if st.st_size > 32 * 1024 * 1024:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "artifact_too_large"})
+                    return
+                with os.fdopen(fd, "rb") as fh:
+                    fd = -1
+                    head = fh.read(16)
+                    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+                        sniffed_mime = "image/png"
+                        max_bytes = 10 * 1024 * 1024
+                    elif len(head) >= 8 and head[4:8] == b"ftyp":
+                        sniffed_mime = "video/mp4"
+                        max_bytes = 32 * 1024 * 1024
+                    else:
+                        self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"ok": False, "error": "unsupported_media_type"})
+                        return
+
+                    expected_mime = str(rec.get("artifact_mime") or "").strip().lower()
+                    if expected_mime and expected_mime != sniffed_mime:
+                        self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"ok": False, "error": "artifact_mime_mismatch"})
+                        return
+
+                    buf = bytearray(head)
+                    h = hashlib.sha256(head)
+                    while True:
+                        chunk = fh.read(65536)
+                        if not chunk:
+                            break
+                        if len(buf) + len(chunk) > max_bytes:
+                            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "artifact_too_large"})
+                            return
+                        buf.extend(chunk)
+                        h.update(chunk)
+            finally:
+                if fd >= 0:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+
+            digest_hex = h.hexdigest()
+            expected_sha = str(rec.get("artifact_sha256") or "").strip().lower()
+            if expected_sha and not hmac.compare_digest(digest_hex, expected_sha):
+                self._send_json(
+                    HTTPStatus.CONFLICT,
+                    {"ok": False, "error": "artifact_digest_mismatch", "message": "Recorded SHA-256 does not match file bytes."},
+                )
+                return
+
+            fsize = len(buf)
+            range_hdr = (self.headers.get("Range") or "").strip()
+            if range_hdr.startswith("bytes="):
+                spec = range_hdr[6:].split(",")[0].strip()
+                p0, _, p1 = spec.partition("-")
+                try:
+                    if not p0 and p1:
+                        suffix = int(p1)
+                        start = max(0, fsize - suffix)
+                        end = fsize - 1
+                    else:
+                        start = int(p0) if p0 else 0
+                        end = int(p1) if p1 else (fsize - 1)
+                except ValueError:
+                    self._send_json(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE, {"ok": False, "error": "invalid_range"})
+                    return
+                if start < 0 or start >= fsize or end < start:
+                    self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                    self._send_common_headers()
+                    self.send_header("Content-Range", f"bytes */{fsize}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                end = min(fsize - 1, end)
+                length = end - start + 1
+                self.send_response(HTTPStatus.PARTIAL_CONTENT)
+                self._send_common_headers()
+                self.send_header("Content-Type", sniffed_mime)
+                self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+                self.send_header("X-Artifact-SHA256", digest_hex)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Range", f"bytes {start}-{end}/{fsize}")
+                self.send_header("Content-Length", str(length))
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(bytes(buf[start : end + 1]))
+                return
+
+            self.send_response(HTTPStatus.OK)
+            self._send_common_headers()
+            self.send_header("Content-Type", sniffed_mime)
+            self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+            self.send_header("X-Artifact-SHA256", digest_hex)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(fsize))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(bytes(buf))
+
         def do_HEAD(self) -> None:
             self.do_GET()
 
@@ -1023,6 +1152,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/automations/cases/") and path.endswith("/related") and len([p for p in path.split("/") if p]) == 5)
+                    or (path.startswith("/api/fleet/receipts/") and path.endswith("/artifact") and len([p for p in path.split("/") if p]) == 5)
                     or (path.startswith("/api/cli-agents/runs/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/cli-agents/councils/") and len([p for p in path.split("/") if p]) == 4)
                 )
@@ -1351,9 +1481,12 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, get_arena_summary())
                 return
 
-            # ---- v47: Unified Morning Command Brief + Laya gate status (PIN session only) ----
+            # ---- v47 + R6-B: Unified Morning Command Brief + Laya gate status (PIN session only) ----
             if path == "/api/brief/morning":
-                self._send_json(HTTPStatus.OK, morning_brief.build_brief(app.db, slow_jobs=app.brief_slow_jobs))
+                self._send_json(
+                    HTTPStatus.OK,
+                    morning_brief.build_brief(app.db, slow_jobs=app.brief_slow_jobs, power_hub=app.power_hub),
+                )
                 return
 
             if path == "/api/laya/status":
@@ -1509,6 +1642,12 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 lim_q = arg_int((qs.get("limit") or ["40"])[0], 40, 1, 200, "limit")
                 self._send_json(HTTPStatus.OK, app.cli_agents.list_fleet_receipts(limit=lim_q))
                 return
+
+            if path.startswith("/api/fleet/receipts/"):
+                parts = [seg for seg in path.split("/") if seg]
+                if len(parts) == 5 and parts[4] == "artifact":
+                    self._serve_receipt_artifact(parts[3])
+                    return
 
             if path == "/api/cli-agents/catalog":
                 self._send_json(HTTPStatus.OK, app.cli_agents.catalog())
@@ -2005,7 +2144,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/brief/morning/project":
-                brief = morning_brief.build_brief(app.db, slow_jobs=app.brief_slow_jobs)
+                brief = morning_brief.build_brief(app.db, slow_jobs=app.brief_slow_jobs, power_hub=app.power_hub)
                 try:
                     clean_b = validate_hud_directive(brief["card"], app.media_dir)
                 except HudError as exc:

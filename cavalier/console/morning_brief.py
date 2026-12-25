@@ -18,14 +18,16 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 from . import focus_hub
+from .evidence_composer import _case_display_title, scrub_evidence_text
 
 BRIEF_TITLE = "Morning Command Brief"
 SLOW_DEADLINE_SECS = 2.5
 DISK_WARN_PCT = 80.0
+STALE_DOSSIER_HOURS = 24.0
 MAX_ITEMS = 5
 _MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
 _DATE_RE = re.compile(r"\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?,?\s+(\d{4})\b", re.IGNORECASE)
@@ -194,6 +196,153 @@ def social_section(badges: dict[str, Any] | None, pending_comms: int | None) -> 
     }
 
 
+def _parse_utc_ts(raw: Any) -> datetime | None:
+    s = str(raw or "").strip()
+    if not s:
+        return None
+    try:
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def ops_section(
+    cases: list[dict[str, Any]] | None,
+    pulses: list[dict[str, Any]] | None,
+    power_status: dict[str, Any] | None,
+    *,
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Read-only Operations & Attention section: dossiers, quiet skips, sleeping rigs, thermal guard."""
+    now = now_utc or datetime.now(timezone.utc)
+    case_rows = [c for c in (cases or []) if isinstance(c, dict)]
+    pulse_rows = [p for p in (pulses or []) if isinstance(p, dict)]
+    pwr = power_status if isinstance(power_status, dict) else {}
+
+    open_count = 0
+    staged_count = 0
+    stale_dossiers: list[dict[str, Any]] = []
+    for c in case_rows:
+        st = str(c.get("status") or "").upper()
+        if st == "OPEN":
+            open_count += 1
+        elif st in ("STAGED", "APPROVED_STAGED"):
+            staged_count += 1
+        if st in ("OPEN", "STAGED"):
+            ts = _parse_utc_ts(c.get("updated_at") or c.get("created_at"))
+            if ts is not None:
+                age_h = (now - ts).total_seconds() / 3600.0
+                if age_h >= STALE_DOSSIER_HOURS:
+                    stale_dossiers.append({
+                        "case_id": scrub_evidence_text(c.get("id") or "", 64),
+                        "title": _case_display_title(c, 100),
+                        "status": st,
+                        "age_hours": round(age_h, 1),
+                        "verdict": scrub_evidence_text(c.get("verdict") or "", 40),
+                        "target_tab": "automations",
+                    })
+    stale_dossiers.sort(key=lambda x: (-float(x["age_hours"]), str(x["case_id"])))
+    stale_dossiers = stale_dossiers[:10]
+
+    quiet_skips = 0
+    for p in pulse_rows:
+        if str(p.get("outcome") or "").upper() != "NO_REPLY":
+            continue
+        ts = _parse_utc_ts(p.get("created_at") or p.get("ts"))
+        if ts is not None and (now - ts).total_seconds() <= 86400.0:
+            quiet_skips += 1
+
+    sleeping_states = {"sleeping", "asleep", "off", "s5", "offline", "suspended"}
+    sleeping_nodes: list[dict[str, Any]] = []
+    for node in (pwr.get("nodes") or []):
+        if not isinstance(node, dict):
+            continue
+        st = str(node.get("state") or "").strip().lower()
+        nid = scrub_evidence_text(node.get("id") or "", 32).lower()
+        if nid and st in sleeping_states:
+            sleeping_nodes.append({
+                "id": nid,
+                "state": st,
+                "role": scrub_evidence_text(node.get("role") or "", 32).lower(),
+                "can_wake": bool(node.get("can_wake", False)),
+                "target_tab": "fleet",
+            })
+    sleeping_nodes = sleeping_nodes[:12]
+
+    tg_raw = pwr.get("thermal_guard") if isinstance(pwr.get("thermal_guard"), dict) else {}
+    tg_status = str(tg_raw.get("status") or "ok").strip().lower()
+    if tg_status not in ("ok", "warn", "hot"):
+        tg_status = "ok"
+    max_temp = tg_raw.get("max_temp_c")
+    if isinstance(max_temp, bool) or not isinstance(max_temp, (int, float)):
+        max_temp = None
+    else:
+        max_temp = round(float(max_temp), 1)
+    thermal_guard = {
+        "status": tg_status,
+        "max_temp_c": max_temp,
+        "warn_c": int(tg_raw.get("warn_c") or 80),
+        "hot_c": int(tg_raw.get("hot_c") or 92),
+    }
+
+    action_links: list[dict[str, Any]] = []
+    if thermal_guard["status"] in ("warn", "hot"):
+        temp_s = f"{thermal_guard['max_temp_c']}C" if thermal_guard["max_temp_c"] is not None else "elevated"
+        action_links.append({
+            "kind": "thermal",
+            "label": f"Thermal {thermal_guard['status'].upper()} ({temp_s})",
+            "detail": "Inspect Fleet thermal guard and pause heavy local renders if needed.",
+            "target_tab": "fleet",
+            "case_id": "",
+            "node_id": "",
+        })
+    if staged_count > 0:
+        action_links.append({
+            "kind": "approvals",
+            "label": f"Review {_plural(staged_count, 'staged dossier')}",
+            "detail": "SHA-256 approvals waiting in Automations before anything posts.",
+            "target_tab": "automations",
+            "case_id": stale_dossiers[0]["case_id"] if stale_dossiers else "",
+            "node_id": "",
+        })
+    if stale_dossiers:
+        top_stale = stale_dossiers[0]
+        action_links.append({
+            "kind": "dossier",
+            "label": _clean(f"Stale dossier {top_stale['case_id']} ({top_stale['age_hours']}h)", 48),
+            "detail": _clean(top_stale["title"], 140),
+            "target_tab": "automations",
+            "case_id": top_stale["case_id"],
+            "node_id": "",
+        })
+    if sleeping_nodes:
+        names = ", ".join(n["id"] for n in sleeping_nodes[:3])
+        action_links.append({
+            "kind": "fleet",
+            "label": f"{_plural(len(sleeping_nodes), 'sleeping node')}: {names}",
+            "detail": "Wake on demand from the Fleet tab when a GPU job needs them.",
+            "target_tab": "fleet",
+            "case_id": "",
+            "node_id": sleeping_nodes[0]["id"],
+        })
+
+    return {
+        "available": True,
+        "open_dossiers_count": open_count,
+        "staged_approvals_count": staged_count,
+        "stale_dossiers": stale_dossiers,
+        "quiet_no_reply_skips": quiet_skips,
+        "sleeping_nodes": sleeping_nodes,
+        "thermal_guard": thermal_guard,
+        "action_links": action_links[:6],
+    }
+
+
 # ---------------------------------------------------------------------------
 # Card composition
 # ---------------------------------------------------------------------------
@@ -205,12 +354,31 @@ def build_actions(brief: dict[str, Any]) -> list[dict[str, str]]:
     """Prioritized, presentational action bullets (label <= 48, detail <= 160, badge <= 18)."""
     acts: list[tuple[int, dict[str, str]]] = []
     focus, hunts, upd, social = brief["focus"], brief["hunts"], brief["updates"], brief["social"]
+    ops = brief.get("ops") if isinstance(brief.get("ops"), dict) else {}
     if brief.get("halted"):
         acts.append((0, {"label": "HALT is engaged", "detail": "Outbound actions stay blocked until you release HALT.", "badge": "Safety"}))
+    tg = ops.get("thermal_guard") if isinstance(ops.get("thermal_guard"), dict) else {}
+    if tg.get("status") == "hot":
+        t_s = f" at {tg['max_temp_c']}C" if tg.get("max_temp_c") is not None else ""
+        acts.append((1, {"label": _clean(f"Thermal guard HOT{t_s}", 48),
+                         "detail": "Open Fleet telemetry and let rigs cool before launching heavy jobs.", "badge": "Thermal"}))
+    elif tg.get("status") == "warn":
+        t_s = f" at {tg['max_temp_c']}C" if tg.get("max_temp_c") is not None else ""
+        acts.append((4, {"label": _clean(f"Thermal guard WARN{t_s}", 48),
+                         "detail": "Check Fleet temperatures before queuing another local GPU batch.", "badge": "Thermal"}))
     if focus.get("wip_over_cap"):
         acts.append((1, {"label": "Trim active WIP",
                          "detail": f"{focus['wip_active']} active against a cap of {focus['wip_cap']}. Subtract before adding.",
                          "badge": "Focus"}))
+    if ops.get("staged_approvals_count"):
+        acts.append((2, {"label": f"Approve {_plural(int(ops['staged_approvals_count']), 'staged dossier')}",
+                         "detail": "Open Automations to verify SHA-256 digests before anything ships.", "badge": "Approve"}))
+    stale_list = ops.get("stale_dossiers") or []
+    if stale_list:
+        top_st = stale_list[0]
+        acts.append((3, {"label": _clean(f"Stale dossier: {top_st['case_id']}", 48),
+                         "detail": _clean(f"{top_st['title']} ({top_st['age_hours']}h old). Open Automations to triage.", 160),
+                         "badge": "Stale"}))
     if social.get("comms_pending"):
         acts.append((2, {"label": f"Review {_plural(social['comms_pending'], 'Comms approval')}",
                          "detail": "Staged and waiting on your Approve. Nothing posts without it.", "badge": "Approve"}))
@@ -299,11 +467,19 @@ def _default_slow_jobs() -> dict[str, Callable[[], Any]]:
     }
 
 
-def build_brief(db: Any, slow_jobs: dict[str, Callable[[], Any]] | None = None,
-                deadline: float = SLOW_DEADLINE_SECS, today: date | None = None) -> dict[str, Any]:
-    """Aggregate the four sections plus the HUD card. Never raises for a missing source."""
+def build_brief(
+    db: Any,
+    slow_jobs: dict[str, Callable[[], Any]] | None = None,
+    deadline: float = SLOW_DEADLINE_SECS,
+    today: date | None = None,
+    power_hub: Any | None = None,
+    now_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Aggregate the five sections plus the HUD card. Never raises for a missing source."""
     t0 = time.monotonic()
-    jobs = slow_jobs if slow_jobs is not None else _default_slow_jobs()
+    jobs = dict(slow_jobs) if slow_jobs is not None else _default_slow_jobs()
+    if power_hub is not None and "power" not in jobs:
+        jobs["power"] = power_hub.get_power_status
     slow = _gather_slow(jobs, deadline) if jobs else {}
 
     try:
@@ -326,8 +502,17 @@ def build_brief(db: Any, slow_jobs: dict[str, Callable[[], Any]] | None = None,
         halted = bool(db.is_halted()[0])
     except Exception:
         halted = False
+    try:
+        cases = db.list_cases(limit=200) if hasattr(db, "list_cases") else []
+    except Exception:
+        cases = []
+    try:
+        pulses = db.list_pulses(limit=200) if hasattr(db, "list_pulses") else []
+    except Exception:
+        pulses = []
 
     laya_raw = slow.get("laya") if isinstance(slow.get("laya"), dict) else {}
+    power_raw = slow.get("power") if isinstance(slow.get("power"), dict) else None
     brief: dict[str, Any] = {
         "ok": True,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -338,6 +523,7 @@ def build_brief(db: Any, slow_jobs: dict[str, Callable[[], Any]] | None = None,
         "hunts": hunts_section(rows, slow.get("schedule"), today=today),
         "updates": updates_section(slow.get("updates")),
         "social": social_section(badges, pending),
+        "ops": ops_section(cases, pulses, power_raw, now_utc=now_utc),
         "laya": {
             "online": laya_raw.get("online"),
             "avg_ms": laya_raw.get("avg_ms"),
