@@ -47,6 +47,15 @@ _INTERNAL_PATH_RE = re.compile(
     re.IGNORECASE,
 )
 _PUBLIC_URL_RE = re.compile(r"^https://(?:github\.com|x\.com|twitter\.com)/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+$")
+_GH_PR_URL_RE = re.compile(
+    r"^https://github\.com/([A-Za-z0-9][A-Za-z0-9._-]{0,38})/([A-Za-z0-9][A-Za-z0-9._-]{0,99})/(?:issues|pull)/([0-9]{1,8})/?$",
+    re.IGNORECASE,
+)
+_GH_PR_TEXT_RE = re.compile(
+    r"\b([A-Za-z0-9][A-Za-z0-9._-]{0,38}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}#[0-9]{1,8})\b"
+)
+_CASE_ID_MENTION_RE = re.compile(r"\b(CASE-[A-Za-z0-9._-]{2,24})\b", re.IGNORECASE)
+_COUNCIL_ID_MENTION_RE = re.compile(r"\b(COUNCIL-[A-Za-z0-9._-]{2,24})\b", re.IGNORECASE)
 
 
 def scrub_evidence_text(value: Any, max_chars: int = 600) -> str:
@@ -88,6 +97,143 @@ def _safe_public_url(url: Any) -> str:
     return s if _PUBLIC_URL_RE.match(s) else ""
 
 
+def _norm_target_url(url: Any) -> str:
+    safe = _safe_public_url(url)
+    return safe.rstrip("/").lower() if safe else ""
+
+
+def _case_display_title(case: dict[str, Any], max_chars: int = 140) -> str:
+    raw_title = str(case.get("title") or "").strip()
+    if raw_title:
+        return scrub_evidence_text(raw_title, max_chars)
+    repo = str(case.get("repo") or "").strip()
+    num = case.get("number")
+    if repo and num:
+        return scrub_evidence_text(f"{repo}#{num}", max_chars)
+    council_obj = case.get("council") if isinstance(case.get("council"), dict) else {}
+    inv = council_obj.get("investigator") if isinstance(council_obj.get("investigator"), dict) else {}
+    inv_sum = str(inv.get("summary") or "").strip()
+    if inv_sum:
+        return scrub_evidence_text(inv_sum, max_chars)
+    draft = str(case.get("draft_text") or "").strip()
+    if draft:
+        return scrub_evidence_text(draft, max_chars)
+    return scrub_evidence_text(case.get("id") or "", max_chars)
+
+
+def _case_text_blobs(case: dict[str, Any]) -> list[str]:
+    blobs: list[str] = []
+    for k in ("title", "draft_text", "target_url", "repo"):
+        val = str(case.get(k) or "").strip()
+        if val:
+            blobs.append(val)
+    council_obj = case.get("council") if isinstance(case.get("council"), dict) else {}
+    inv = council_obj.get("investigator") if isinstance(council_obj.get("investigator"), dict) else {}
+    if str(inv.get("summary") or "").strip():
+        blobs.append(str(inv["summary"]))
+    for f in (inv.get("findings") or [])[:8]:
+        if str(f or "").strip():
+            blobs.append(str(f))
+    for tr in (case.get("tool_trace") or [])[:16]:
+        if not isinstance(tr, dict):
+            continue
+        for tk in ("summary", "council_id", "target"):
+            tv = str(tr.get(tk) or "").strip()
+            if tv:
+                blobs.append(tv)
+    return blobs
+
+
+def _extract_case_refs(case: dict[str, Any]) -> dict[str, Any]:
+    self_id = str(case.get("id") or "").strip().upper()
+    norm_url = _norm_target_url(case.get("target_url"))
+    repo_prs: set[str] = set()
+    case_ids: set[str] = set()
+    council_ids: set[str] = set()
+
+    if norm_url:
+        m = _GH_PR_URL_RE.match(norm_url)
+        if m:
+            repo_prs.add(f"{m.group(1).lower()}/{m.group(2).lower()}#{m.group(3)}")
+    repo_val = str(case.get("repo") or "").strip()
+    num_val = case.get("number")
+    if repo_val and num_val and "/" in repo_val:
+        repo_prs.add(f"{repo_val.lower()}#{num_val}")
+
+    for blob in _case_text_blobs(case):
+        for ref in _GH_PR_TEXT_RE.findall(blob):
+            repo_prs.add(ref.lower())
+        for cid in _CASE_ID_MENTION_RE.findall(blob):
+            up = cid.upper()
+            if up != self_id:
+                case_ids.add(up)
+        for coid in _COUNCIL_ID_MENTION_RE.findall(blob):
+            council_ids.add(coid.upper())
+
+    return {
+        "target_url": norm_url,
+        "repo_prs": repo_prs,
+        "case_ids": case_ids,
+        "council_ids": council_ids,
+    }
+
+
+def _extract_council_refs(council: dict[str, Any]) -> dict[str, Any]:
+    linked_case = str(council.get("case_id") or "").strip().upper()
+    case_ids: set[str] = set()
+    if linked_case:
+        case_ids.add(linked_case)
+    repo_prs: set[str] = set()
+
+    blobs: list[str] = [
+        str(council.get("prompt") or ""),
+        str(council.get("summary") or ""),
+    ]
+    for prop in (council.get("proposals") or []):
+        if not isinstance(prop, dict):
+            continue
+        for c in (prop.get("citations") or []):
+            blobs.append(str(c or ""))
+        blobs.append(str(prop.get("summary") or ""))
+
+    for blob in blobs:
+        for ref in _GH_PR_TEXT_RE.findall(blob):
+            repo_prs.add(ref.lower())
+        for cid in _CASE_ID_MENTION_RE.findall(blob):
+            case_ids.add(cid.upper())
+
+    return {
+        "linked_case_id": linked_case,
+        "case_ids": case_ids,
+        "repo_prs": repo_prs,
+    }
+
+
+def _case_cited_passage(case: dict[str, Any]) -> str:
+    council_obj = case.get("council") if isinstance(case.get("council"), dict) else {}
+    inv = council_obj.get("investigator") if isinstance(council_obj.get("investigator"), dict) else {}
+    findings = [str(f or "").strip() for f in (inv.get("findings") or []) if str(f or "").strip()]
+    if findings:
+        return scrub_evidence_text(findings[0], 220)
+    for tr in (case.get("tool_trace") or []):
+        if isinstance(tr, dict) and str(tr.get("summary") or "").strip():
+            return scrub_evidence_text(tr["summary"], 220)
+    if str(case.get("draft_text") or "").strip():
+        return scrub_evidence_text(case["draft_text"], 220)
+    return scrub_evidence_text(case.get("title") or case.get("id") or "", 220)
+
+
+def _council_cited_passage(council: dict[str, Any]) -> str:
+    arb = council.get("arbiter") if isinstance(council.get("arbiter"), dict) else {}
+    rationale = str(arb.get("rationale") or "").strip()
+    dissent = council.get("minority_dissent") if isinstance(council.get("minority_dissent"), dict) else {}
+    dissent_s = str(dissent.get("summary") or "").strip() if dissent.get("present") else ""
+    bits = [b for b in (rationale, f"Dissent: {dissent_s}" if dissent_s else "") if b]
+    if bits:
+        return scrub_evidence_text(" ".join(bits), 220)
+    return scrub_evidence_text(council.get("summary") or council.get("prompt") or council.get("id") or "", 220)
+
+
 class EvidenceComposer:
     """Read-only citation snippet engine backed by CavalierDB."""
 
@@ -107,7 +253,7 @@ class EvidenceComposer:
             items.append({
                 "source_id": cid,
                 "source_type": "case",
-                "title": scrub_evidence_text(case.get("title") or cid, 140),
+                "title": _case_display_title(case, 140),
                 "target_kind": scrub_evidence_text(case.get("target_kind") or "case", 40),
                 "verdict": scrub_evidence_text(case.get("verdict") or case.get("status") or "", 48),
                 "citation_label": f"[{cid} sha256:{prefix}]",
@@ -187,7 +333,7 @@ class EvidenceComposer:
         prefix = digest[:12]
         label = f"[{cid} sha256:{prefix}]"
 
-        title = scrub_evidence_text(case.get("title") or "", 140)
+        title = _case_display_title(case, 140)
         url = _safe_public_url(case.get("target_url"))
         verdict = scrub_evidence_text(case.get("verdict") or "", 48)
         council_obj = case.get("council") if isinstance(case.get("council"), dict) else {}
@@ -277,4 +423,132 @@ class EvidenceComposer:
             "snippet_text": snippet,
             "citations": citations[:6],
             "verified_at": str(council.get("finished_at") or council.get("updated_at") or utc_now()),
+        }
+
+    def find_related_cases(self, case_id: str, *, limit: int = 5) -> tuple[int, dict[str, Any]]:
+        """Return deterministic cited earlier cases/councils linked by explicit citation, URL, or repo/PR."""
+        cid_raw = str(case_id or "").strip()
+        if not cid_raw or not ID_RE.match(cid_raw):
+            return 400, {"ok": False, "error": "invalid_case_id"}
+
+        target = self.db.get_case(cid_raw)
+        if not target:
+            return 404, {"ok": False, "error": "case_not_found"}
+
+        lim = max(1, min(20, int(limit or 5)))
+        cur_id = str(target.get("id") or "").strip().upper()
+        cur_refs = _extract_case_refs(target)
+        matches: list[tuple[int, str, dict[str, Any]]] = []
+
+        for other in self.db.list_cases(limit=200):
+            oid = str(other.get("id") or "").strip()
+            oid_up = oid.upper()
+            if not oid or oid_up == cur_id:
+                continue
+            other_refs = _extract_case_refs(other)
+            reason = ""
+            matched_ref = ""
+            prio = 99
+
+            if cur_id in other_refs["case_ids"]:
+                reason = "explicit_case_citation"
+                matched_ref = cur_id
+                prio = 0
+            elif oid_up in cur_refs["case_ids"]:
+                reason = "explicit_case_citation"
+                matched_ref = oid
+                prio = 0
+            elif cur_refs["target_url"] and cur_refs["target_url"] == other_refs["target_url"]:
+                reason = "shared_target_url"
+                matched_ref = _safe_public_url(other.get("target_url"))
+                prio = 1
+            else:
+                shared_prs = sorted(cur_refs["repo_prs"] & other_refs["repo_prs"])
+                if shared_prs:
+                    reason = "shared_repo_pr"
+                    matched_ref = shared_prs[0]
+                    prio = 2
+
+            if not reason:
+                continue
+
+            digest = _case_digest(other)
+            updated = str(other.get("updated_at") or other.get("created_at") or "")
+            matches.append((
+                prio,
+                updated,
+                {
+                    "case_id": oid,
+                    "source_type": "case",
+                    "title": _case_display_title(other, 140),
+                    "matched_ref": scrub_evidence_text(matched_ref, 160),
+                    "cited_passage": _case_cited_passage(other),
+                    "reason": reason,
+                    "digest_prefix": digest[:12],
+                    "updated_at": updated,
+                },
+            ))
+
+        for council in self.db.list_cli_councils(limit=100):
+            if str(council.get("status") or "").upper() != "COMPLETED":
+                continue
+            coid = str(council.get("id") or "").strip()
+            coid_up = coid.upper()
+            digest = str(council.get("digest_sha256") or "").strip().lower()
+            if not coid or len(digest) != 64:
+                continue
+            c_refs = _extract_council_refs(council)
+            reason = ""
+            matched_ref = ""
+            prio = 99
+
+            if c_refs["linked_case_id"] == cur_id or cur_id in c_refs["case_ids"]:
+                reason = "explicit_case_citation"
+                matched_ref = cur_id
+                prio = 0
+            elif coid_up in cur_refs["council_ids"]:
+                reason = "explicit_case_citation"
+                matched_ref = coid
+                prio = 0
+            else:
+                shared_prs = sorted(cur_refs["repo_prs"] & c_refs["repo_prs"])
+                if shared_prs:
+                    reason = "shared_repo_pr"
+                    matched_ref = shared_prs[0]
+                    prio = 2
+
+            if not reason:
+                continue
+
+            updated = str(council.get("finished_at") or council.get("updated_at") or council.get("created_at") or "")
+            matches.append((
+                prio,
+                updated,
+                {
+                    "case_id": coid,
+                    "source_type": "council",
+                    "title": scrub_evidence_text(council.get("prompt") or council.get("summary") or coid, 140),
+                    "matched_ref": scrub_evidence_text(matched_ref, 160),
+                    "cited_passage": _council_cited_passage(council),
+                    "reason": reason,
+                    "digest_prefix": digest[:12],
+                    "updated_at": updated,
+                },
+            ))
+
+        # Deterministic sort: strongest link reason first, then newest updated_at, then case_id.
+        matches.sort(key=lambda item: (item[0], ""), reverse=False)
+        # Re-sort cleanly with priority ASC, updated_at DESC, id ASC.
+        by_prio: dict[int, list[tuple[str, dict[str, Any]]]] = {}
+        for prio, upd, obj in matches:
+            by_prio.setdefault(prio, []).append((upd, obj))
+        ordered: list[dict[str, Any]] = []
+        for prio in sorted(by_prio.keys()):
+            bucket = sorted(by_prio[prio], key=lambda x: (x[0], x[1]["case_id"]), reverse=True)
+            ordered.extend(obj for _, obj in bucket)
+
+        return 200, {
+            "ok": True,
+            "case_id": str(target.get("id") or cid_raw),
+            "related": ordered[:lim],
         }

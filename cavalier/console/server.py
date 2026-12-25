@@ -1022,6 +1022,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/cli-agents/councils",
                     )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
+                    or (path.startswith("/api/automations/cases/") and path.endswith("/related") and len([p for p in path.split("/") if p]) == 5)
                     or (path.startswith("/api/cli-agents/runs/") and len([p for p in path.split("/") if p]) == 4)
                     or (path.startswith("/api/cli-agents/councils/") and len([p for p in path.split("/") if p]) == 4)
                 )
@@ -1483,6 +1484,11 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "case_not_found"})
                         return
                     self._send_json(HTTPStatus.OK, {"ok": True, "case": case_obj})
+                    return
+                if len(parts) == 5 and parts[4] == "related":
+                    lim_q = arg_int((qs.get("limit") or ["5"])[0], 5, 1, 20, "limit")
+                    st_rel, res_rel = app.evidence_composer.find_related_cases(parts[3], limit=lim_q)
+                    self._send_json(st_rel, res_rel)
                     return
 
             if path == "/api/automations/rules":
