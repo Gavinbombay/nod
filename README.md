@@ -130,7 +130,7 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Mission Control v62 cockpit (`cavalier/ui/`) | Ready (pending v62 verify) | 4 themes, Agent Capabilities Row, GitHub Automations & Living Dossiers, 3D Fleet/Memory stages, mobile thumb dock |
+| 5-bay Mission Control v62 cockpit (`cavalier/ui/`) | Ready (v62b `CLEAN_PASS`) | 4 themes, Agent Capabilities Row, GitHub Automations & Living Dossiers, 3D Fleet/Memory stages, mobile thumb dock |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |
