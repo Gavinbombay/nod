@@ -24,7 +24,15 @@ from typing import Any
 
 from ..bridge.github_tools import BANNED_PUBLIC_PHRASES
 from ..core.config import load_persona
-from ..core.preflight import EM_DASH, EN_DASH, NUMERIC_CLAIM_RE, inspect_image_dimensions
+from ..core.preflight import (
+    EM_DASH,
+    EN_DASH,
+    INTERNAL_PATH_RE,
+    NUMERIC_CLAIM_RE,
+    PRIVATE_IP_RE,
+    SECRET_TOKEN_RE,
+    inspect_image_dimensions,
+)
 from .db import CavalierDB
 from .preflight import run_preflight
 
@@ -33,15 +41,74 @@ _ACTIVE_QUEUE_STATUSES = frozenset({"SAVED", "QUEUED", "SHIPPING", "FAILED"})
 _VALID_BUCKETS = frozenset({"all", "queue", "inbox", "scout"})
 _H2_HEADING_RE = re.compile(r"(?m)^##\s+\S")
 _H1_HEADING_RE = re.compile(r"(?m)^#\s+\S")
+_MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
+_EMAIL_ADDR_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_INTERNAL_ROUTER_TOKEN = "uai" + "-diffuser"
+
+# Closed static allowlist of safe privacy_leak_gate categories (R13-B).
+# Never echoes raw matched substrings, offsets, lengths, or persona banned_term values.
+PRIVACY_LEAK_CATEGORIES = frozenset({
+    "private_ip",
+    "local_path",
+    "secret_token_shape",
+    "mac_address",
+    "email_addr",
+    "internal_binary_name",
+    "persona_banned_term",
+    "unknown",
+})
+
 _SECRET_SCRUB_RE = re.compile(
     r"(?i)(bearer\s+[A-Za-z0-9._\-]{8,}|"
     r"(?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*[\"']?[A-Za-z0-9._\-/+=]{6,}[\"']?|"
     r"sk-[A-Za-z0-9_\-]{12,}|gh[pousr]_[A-Za-z0-9]{12,}|hf_[A-Za-z0-9]{12,}|"
     r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b|"
+    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|"
     r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
-    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})\b|"
+    r"172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|127\.0\.0\.1(?::\d{2,5})?)\b|"
     r"/(?:srv|home|etc|var/lib|root)/[^\s\"']+)"
 )
+
+
+def classify_privacy_leak_categories(
+    body: str,
+    check_detail: str = "",
+    persona: dict[str, Any] | None = None,
+) -> list[str]:
+    """Map privacy_leak_gate signals strictly onto the closed PRIVACY_LEAK_CATEGORIES allowlist.
+
+    NEVER forwards check_detail raw (preflight.py embeds banned_term:<term> in detail).
+    """
+    cats: set[str] = set()
+    text = str(body or "")
+    detail_low = str(check_detail or "").lower()
+
+    if PRIVATE_IP_RE.search(text) or "private_ip" in detail_low:
+        cats.add("private_ip")
+    if INTERNAL_PATH_RE.search(text) or "internal_path" in detail_low:
+        cats.add("local_path")
+    if SECRET_TOKEN_RE.search(text) or "secret_token" in detail_low:
+        cats.add("secret_token_shape")
+    if _MAC_ADDR_RE.search(text):
+        cats.add("mac_address")
+    if _EMAIL_ADDR_RE.search(text):
+        cats.add("email_addr")
+    if re.search(rf"\b{re.escape(_INTERNAL_ROUTER_TOKEN)}\b", text, re.IGNORECASE) or "internal_binary_name" in detail_low:
+        cats.add("internal_binary_name")
+
+    has_banned = "banned_term:" in detail_low
+    if not has_banned and text:
+        low_text = text.lower()
+        for term in (persona or {}).get("banned_terms") or []:
+            t = str(term or "").strip()
+            if t and t.lower() in low_text:
+                has_banned = True
+                break
+    if has_banned:
+        cats.add("persona_banned_term")
+
+    safe_cats = sorted(c for c in cats if c in PRIVACY_LEAK_CATEGORIES)
+    return safe_cats or ["unknown"]
 
 
 def _scrub_title(raw: Any, fallback: str, banned_terms: list[str]) -> str:
@@ -208,6 +275,7 @@ class SocialQueueAuditor:
         summary_missing = 0
         summary_failed = 0
         gate_counts: dict[str, int] = {}
+        privacy_categories: dict[str, int] = {}
         drafts_out: list[dict[str, Any]] = []
 
         for item in items:
@@ -228,9 +296,20 @@ class SocialQueueAuditor:
 
             findings: list[dict[str, Any]] = []
 
-            def _add(gate: str, field: str, sev: str, count: int = 1) -> None:
+            def _add(
+                gate: str,
+                field: str,
+                sev: str,
+                count: int = 1,
+                *,
+                categories: list[str] | None = None,
+            ) -> None:
                 c = max(1, int(count))
-                findings.append({"gate": gate, "field": field, "status": sev, "count": c})
+                entry: dict[str, Any] = {"gate": gate, "field": field, "status": sev, "count": c}
+                if categories is not None:
+                    safe_c = sorted({str(x) for x in categories if str(x) in PRIVACY_LEAK_CATEGORIES}) or ["unknown"]
+                    entry["categories"] = safe_c
+                findings.append(entry)
                 gate_counts[gate] = gate_counts.get(gate, 0) + c
 
             if not body:
@@ -297,6 +376,7 @@ class SocialQueueAuditor:
                 cover_dimensions=cover_dims,
             )
 
+            privacy_gate_added = False
             for chk in pf.get("checks") or []:
                 cid = str(chk.get("id") or "").strip()
                 cstatus = str(chk.get("status") or "").strip().upper()
@@ -306,7 +386,11 @@ class SocialQueueAuditor:
                     n_dash = body.count(EM_DASH) + body.count(EN_DASH)
                     _add(cid, "text", "failed", max(1, n_dash))
                 elif cid == "privacy_leak_gate":
-                    _add(cid, "text", "failed", 1)
+                    cats = classify_privacy_leak_categories(body, str(chk.get("detail") or ""), persona)
+                    _add(cid, "text", "failed", 1, categories=cats)
+                    for cat in cats:
+                        privacy_categories[cat] = privacy_categories.get(cat, 0) + 1
+                    privacy_gate_added = True
                 elif cid == "ai_disclosure_gate":
                     _add(cid, "text", "failed", 1)
                 elif cid == "claims_receipt_sweep":
@@ -327,6 +411,13 @@ class SocialQueueAuditor:
                         _add(cid, "media_path", "failed" if cstatus == "FAIL" else "warning", 1)
                 else:
                     _add(cid, "text", "failed" if cstatus == "FAIL" else "warning", 1)
+
+            # Catch MAC addresses and email addresses directly even when preflight did not flag them.
+            if not privacy_gate_added and body and (_MAC_ADDR_RE.search(body) or _EMAIL_ADDR_RE.search(body)):
+                cats = classify_privacy_leak_categories(body, "", persona)
+                _add("privacy_leak_gate", "text", "failed", 1, categories=cats)
+                for cat in cats:
+                    privacy_categories[cat] = privacy_categories.get(cat, 0) + 1
 
             if format_kind == "article" and body:
                 h1_count = len(_H1_HEADING_RE.findall(body))
@@ -380,6 +471,7 @@ class SocialQueueAuditor:
                 "missing_evidence": summary_missing,
                 "failed": summary_failed,
                 "gate_counts": dict(sorted(gate_counts.items())),
+                "privacy_categories": dict(sorted(privacy_categories.items())),
             },
             "drafts": drafts_out,
             "elapsed_ms": elapsed_ms,
