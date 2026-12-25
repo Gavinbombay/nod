@@ -1,27 +1,27 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=68";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=69";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=68";
-import { createDebrief } from "/js/debrief.js?v=68";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=68";
-import { createDiffCompare } from "/js/diff-compare.js?v=68";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=68";
-import { createMobileGlass } from "/js/mobile-glass.js?v=68";
-import { createApprovalRail } from "/js/approval-rail.js?v=68";
-import { createCommandPalette } from "/js/command-palette.js?v=68";
-import { createTimeline } from "/js/timeline.js?v=68";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=68";
-import { createDeckOverview } from "/js/deck-overview.js?v=68";
-import { createFleetView } from "/js/fleet-view.js?v=68";
-import { createSocialTriage } from "/js/social-triage.js?v=68";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=68";
-import { createChatView } from "/js/chat-view.js?v=68";
-import { createMemoryView } from "/js/memory-view.js?v=68";
-import { createHoloDeck } from "/js/holo-deck.js?v=68";
-import { createHudDirector } from "/js/hud-director.js?v=68";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=68";
-import { createSocialHub } from "/js/social-hub.js?v=68";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=68";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=68";
+import { createAppsDeck } from "/js/apps-deck.js?v=69";
+import { createDebrief } from "/js/debrief.js?v=69";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=69";
+import { createDiffCompare } from "/js/diff-compare.js?v=69";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=69";
+import { createMobileGlass } from "/js/mobile-glass.js?v=69";
+import { createApprovalRail } from "/js/approval-rail.js?v=69";
+import { createCommandPalette } from "/js/command-palette.js?v=69";
+import { createTimeline } from "/js/timeline.js?v=69";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=69";
+import { createDeckOverview } from "/js/deck-overview.js?v=69";
+import { createFleetView } from "/js/fleet-view.js?v=69";
+import { createSocialTriage } from "/js/social-triage.js?v=69";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=69";
+import { createChatView } from "/js/chat-view.js?v=69";
+import { createMemoryView } from "/js/memory-view.js?v=69";
+import { createHoloDeck } from "/js/holo-deck.js?v=69";
+import { createHudDirector } from "/js/hud-director.js?v=69";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=69";
+import { createSocialHub } from "/js/social-hub.js?v=69";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=69";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=69";
 (() => {
   "use strict";
 
@@ -808,7 +808,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=68";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=68");
+      mod = await import("/spatial-stage.js?v=69");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -858,7 +858,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=68";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=68");
+      mod = await import("/spatial-core.js?v=69");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;

@@ -208,6 +208,7 @@ const st = {
   cases: [],
   selectedId: "",
   caseDetail: {},
+  relatedByCase: {},
   drafts: {},
   halted: false,
   loading: false,
@@ -267,6 +268,21 @@ async function loadCases() {
   }
 }
 
+const RELATED_REASON_LABELS = {
+  explicit_case_citation: "Explicit case citation",
+  shared_target_url: "Shared target URL",
+  shared_repo_pr: "Shared repo / PR",
+};
+
+async function loadRelatedCases(id) {
+  if (!id) return;
+  const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}/related?limit=5`);
+  if (res.ok && res.data) {
+    st.relatedByCase[id] = Array.isArray(res.data.related) ? res.data.related : [];
+    if (st.selectedId === id) render();
+  }
+}
+
 export async function loadCase(id) {
   if (!id) return null;
   const res = await mcFetch(`/api/automations/cases/${encodeURIComponent(id)}`);
@@ -276,6 +292,7 @@ export async function loadCase(id) {
       st.caseDetail[c.id] = c;
       if (st.drafts[c.id] === undefined) st.drafts[c.id] = String(c.draft_text || "");
       render();
+      loadRelatedCases(c.id);
       return c;
     }
   } else {
@@ -366,6 +383,36 @@ function caseListHtml() {
   }).join("");
 }
 
+function relatedCasesHtml(caseId) {
+  const list = Array.isArray(st.relatedByCase[caseId]) ? st.relatedByCase[caseId] : [];
+  if (!list.length) return "";
+  const rows = list.slice(0, 5).map((item) => {
+    const rid = String(item.case_id || "");
+    const srcType = String(item.source_type || "case").toLowerCase() === "council" ? "council" : "case";
+    const badgeLbl = srcType === "council" ? "COUNCIL" : "CASE";
+    const reasonKey = String(item.reason || "");
+    const reasonLbl = RELATED_REASON_LABELS[reasonKey] || reasonKey || "Linked evidence";
+    const refTxt = item.matched_ref ? ` · ${item.matched_ref}` : "";
+    const digTxt = item.digest_prefix ? ` · sha256:${item.digest_prefix}` : "";
+    return `<div class="mc-related-row">
+      <div class="mc-related-main">
+        <div class="mc-related-top mono">
+          <span class="ev-picker-badge ${srcType === "council" ? "is-council" : "is-case"}">${badgeLbl}</span>
+          <span class="mc-related-id">${esc(rid)}</span>
+          <span class="mc-related-meta">${esc(reasonLbl)}${esc(refTxt)}${esc(digTxt)}</span>
+        </div>
+        ${item.title ? `<div class="mc-related-title">${esc(item.title)}</div>` : ""}
+        ${item.cited_passage ? `<div class="mc-related-passage">${esc(item.cited_passage)}</div>` : ""}
+      </div>
+      <button type="button" class="hw-btn hw-btn-sm mc-related-open" data-act="open-related" data-id="${esc(rid)}" data-src-type="${esc(srcType)}">Open</button>
+    </div>`;
+  }).join("");
+  return `<section class="mc-related-box" id="mc-related-cases" aria-label="Related Earlier Cases">
+    <div class="mc-k mono">Related Earlier Cases (${list.length})</div>
+    <div class="mc-related-list">${rows}</div>
+  </section>`;
+}
+
 function caseDetailHtml() {
   const base = st.cases.find((c) => c.id === st.selectedId) || null;
   const c = st.caseDetail[st.selectedId] || base;
@@ -383,6 +430,7 @@ function caseDetailHtml() {
     ${unknowns.length ? `<div class="mc-kv"><span class="mc-k mono">Unknowns</span><ul class="mc-list">${unknowns.map((x) => `<li>${esc(typeof x === "string" ? x : (x.text || ""))}</li>`).join("")}</ul></div>` : ""}
     ${ch.authentic_addition ? `<div class="mc-addition"><span class="mc-k mono">Authentic addition</span><span>${esc(ch.authentic_addition)}</span></div>` : ""}
     ${toolTraceHtml(c.tool_trace)}
+    ${relatedCasesHtml(c.id)}
     <div class="mc-draft-block">
       <label class="mc-k mono" for="mc-case-draft">Draft reply (never auto-posts)</label>
       <textarea id="mc-case-draft" class="mfd-textarea mc-case-draft" rows="6" data-id="${esc(c.id)}" maxlength="4000">${esc(draft)}</textarea>
@@ -533,6 +581,18 @@ async function runAction(btn) {
     st.view = "dossiers";
     render();
     loadCase(id);
+    return;
+  }
+  if (act === "open-related") {
+    const srcType = String(btn.getAttribute("data-src-type") || "case").toLowerCase();
+    if (srcType === "council") {
+      try { window.dispatchEvent(new CustomEvent("cavalier:open-council", { detail: { councilId: id } })); } catch {}
+    } else if (id) {
+      st.selectedId = id;
+      st.view = "dossiers";
+      render();
+      loadCase(id);
+    }
     return;
   }
   if (st.busy) return;

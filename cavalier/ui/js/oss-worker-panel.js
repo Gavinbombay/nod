@@ -2,7 +2,7 @@
  *
  * Modular OSS Worker queue panel. Same factory shape as social-hub.js:
  *
- *   import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=68";
+ *   import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=69";
  *   const oss = createOssWorkerPanel({ api, esc, showToast });
  *   oss.mount(document.getElementById("oss-worker-panel"));
  *
