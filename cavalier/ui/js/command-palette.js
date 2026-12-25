@@ -1,19 +1,118 @@
-/* Cavalier MFD: Command Palette (Cmd/Ctrl+K, /) + Shortcut HUD (?) (v32 REQ-21)
- * Extracted verbatim from app.js into a zero-build ES module. app.js keeps the single source of
- * truth (BAYS, GLOBAL_KEYS, SOCIAL_KEYS, CHAT_KEYS, buildCommands) plus the global key handler and
- * Esc layering, and calls createCommandPalette(ctx) once. Every DOM id is unchanged.
- *
- * v37 (Pass 20): the ? sheet is now the Flight Manual, a 2-column frosted-glass manual grouped
- * into Navigation, Overlays & Spatial, Social & Studio, and Safety & Session. Executable rows run
- * the same buildCommands() action as the palette, but only from a fixed allowlist of safe UI
- * actions: HALT, Lock, posting and approvals are never runnable from here.
+/* Cavalier MFD: Command Palette (Cmd/Ctrl+K, /) + Shortcut HUD (?) (v72 R8-A)
+ * Unified read-only fuzzy search across static commands plus cached (15s TTL, <=60 items)
+ * Dossiers (CASE), Blinded Councils (COUNCIL), Receipts (RCPT), Runbooks (RUNBOOK),
+ * Fleet Nodes (NODE), and Skills (SKILL) from GET /api/palette/index.
+ * Exact ID matches rank strictly above fuzzy names; dynamic items are navigation-only
+ * (zero Wake/Sleep/Approve/HALT triggers); renderPaletteResults uses pure createElement/textContent.
  */
+const INDEX_TTL_MS = 15000;
+const INDEX_MAX_ITEMS = 60;
+const ALLOWED_TYPES = new Set(["CASE", "COUNCIL", "RCPT", "RUNBOOK", "NODE", "SKILL"]);
+
 export function createCommandPalette(ctx) {
   const {
-    state, $, esc, buildCommands, askCavalier, recallMemory, BAYS, GLOBAL_KEYS, SOCIAL_KEYS, CHAT_KEYS,
+    state, $, esc, api, switchPage, buildCommands, askCavalier, recallMemory,
+    BAYS, SOCIAL_KEYS, CHAT_KEYS,
   } = ctx;
 
   const palette = { open: false, items: [], sel: 0, returnFocus: null };
+  const dyn = { items: [], fetchedAt: 0, inflight: null };
+
+  function navForRecord(item) {
+    const id = String(item.id || "");
+    const t = String(item.type || "").toUpperCase();
+    const go = typeof switchPage === "function" ? switchPage : () => {};
+    if (t === "CASE") {
+      return () => {
+        go("automations");
+        try { window.dispatchEvent(new CustomEvent("cavalier:open-case", { detail: { caseId: id } })); } catch {}
+      };
+    }
+    if (t === "COUNCIL") {
+      return () => {
+        try { window.dispatchEvent(new CustomEvent("cavalier:open-council", { detail: { councilId: id } })); } catch {}
+      };
+    }
+    if (t === "RUNBOOK") {
+      return () => {
+        go("automations");
+        try { window.dispatchEvent(new CustomEvent("cavalier:open-runbooks", { detail: { runbookId: id } })); } catch {}
+      };
+    }
+    if (t === "RCPT") {
+      return () => {
+        go("system");
+        setTimeout(() => {
+          const el = $("fleet-receipts-panel");
+          if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+        }, 120);
+      };
+    }
+    if (t === "NODE") {
+      return () => { go("system"); };
+    }
+    if (t === "SKILL") {
+      return () => {
+        const tgt = String(item.target_tab || "");
+        go(tgt === "runs" ? "dispatch" : (tgt || "dispatch"));
+        if (String(item.subtab || "") === "cli") {
+          const cliTab = document.querySelector('#runs-submodes [data-runs-tab="cli"]');
+          if (cliTab) cliTab.click();
+        }
+      };
+    }
+    return () => { go("chat"); };
+  }
+
+  function normalizeDynamicItems(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const raw of rawList) {
+      if (out.length >= INDEX_MAX_ITEMS) break;
+      if (!raw || typeof raw !== "object") continue;
+      if (raw.nav_only === false) continue;
+      const t = String(raw.type || "").toUpperCase();
+      if (!ALLOWED_TYPES.has(t)) continue;
+      const id = String(raw.id || "").trim();
+      if (!id) continue;
+      const title = String(raw.title || id).trim();
+      const subtitle = String(raw.subtitle || "").trim();
+      out.push({
+        id: `dyn:${t}:${id}`,
+        recordId: id,
+        badge: t,
+        group: t,
+        label: title,
+        subtitle: subtitle ? `${id} · ${subtitle}` : id,
+        hint: `${id} ${t} ${subtitle}`,
+        keys: [],
+        dynamic: true,
+        run: navForRecord({ ...raw, id, type: t }),
+      });
+    }
+    return out;
+  }
+
+  function refreshDynamicIndex(force = false) {
+    if (!state.authenticated || typeof api !== "function") return;
+    if (!force && dyn.fetchedAt && Date.now() - dyn.fetchedAt < INDEX_TTL_MS) return;
+    if (dyn.inflight) return;
+    dyn.inflight = api("/api/palette/index")
+      .then((res) => {
+        if (res && res.ok && res.data && Array.isArray(res.data.items)) {
+          dyn.items = normalizeDynamicItems(res.data.items);
+          dyn.fetchedAt = Date.now();
+          if (palette.open) {
+            const inp = $("cmd-input");
+            palette.items = filterCommands(inp ? inp.value : "");
+            if (palette.sel >= palette.items.length) palette.sel = 0;
+            renderPaletteResults();
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => { dyn.inflight = null; });
+  }
 
   function fuzzyScore(hay, q) {
     let pos = -1;
@@ -26,19 +125,42 @@ export function createCommandPalette(ctx) {
     return first;
   }
 
+  function rankCommand(c, q, qCompact) {
+    const rid = String(c.recordId || "").toLowerCase();
+    const lbl = String(c.label || "").toLowerCase();
+    const hay = `${rid} ${lbl} ${String(c.hint || "").toLowerCase()} ${String(c.badge || c.group || "").toLowerCase()}`;
+    if (rid && (rid === q || rid === qCompact)) return [0, 0];
+    if (rid && (rid.startsWith(q) || rid.startsWith(qCompact))) return [1, rid.length];
+    if (rid && rid.includes(q)) return [2, rid.indexOf(q)];
+    const subIdx = lbl.indexOf(q);
+    if (subIdx >= 0) return [3, subIdx];
+    const hayIdx = hay.indexOf(q);
+    if (hayIdx >= 0) return [4, hayIdx];
+    const fz = fuzzyScore(hay, qCompact);
+    if (fz >= 0) return [5, fz];
+    return null;
+  }
+
   function filterCommands(query) {
-    const q = query.trim().toLowerCase();
-    const all = buildCommands();
+    const raw = String(query || "").trim();
+    const q = raw.toLowerCase();
+    const qCompact = q.replace(/\s+/g, "");
+    const staticCmds = buildCommands().map((c) => ({
+      ...c,
+      badge: c.badge || "CMD",
+      recordId: c.recordId || "",
+      subtitle: c.subtitle || "",
+    }));
+    const all = [...staticCmds, ...dyn.items];
     if (!q) return all;
     const scored = [];
     all.forEach((c, i) => {
-      const sc = fuzzyScore(`${c.label} ${c.hint}`.toLowerCase(), q.replace(/\s+/g, ""));
-      if (sc >= 0) scored.push({ c, sc, i });
+      const r = rankCommand(c, q, qCompact);
+      if (r) scored.push({ c, tier: r[0], sc: r[1], i });
     });
-    scored.sort((a, b) => a.sc - b.sc || a.i - b.i);
-    const raw = query.trim();
-    const ask = { id: "ask", group: "Ask", label: `Ask Cavalier: ${raw}`, hint: "", keys: [], run: () => askCavalier(raw) };
-    const recall = { id: "recall", group: "Ask", label: `Recall: ${raw}`, hint: "", keys: [], run: () => recallMemory(raw) };
+    scored.sort((a, b) => a.tier - b.tier || a.sc - b.sc || a.i - b.i);
+    const ask = { id: "ask", badge: "CMD", group: "Ask", label: `Ask Cavalier: ${raw}`, hint: "", keys: [], run: () => askCavalier(raw) };
+    const recall = { id: "recall", badge: "CMD", group: "Ask", label: `Recall: ${raw}`, hint: "", keys: [], run: () => recallMemory(raw) };
     if (!scored.length) return [ask, recall];
     const out = scored.map((x) => x.c);
     if (raw.length >= 2) out.push(ask, recall);
@@ -53,11 +175,48 @@ export function createCommandPalette(ctx) {
     const ul = $("cmd-results");
     if (!ul) return;
     if (palette.sel >= palette.items.length) palette.sel = Math.max(0, palette.items.length - 1);
-    ul.innerHTML = palette.items.map((c, i) => `<li class="cmd-row ${i === palette.sel ? "is-selected" : ""}" role="option" id="cmd-opt-${i}" aria-selected="${i === palette.sel}" data-cmd-idx="${i}">
-        <span class="cmd-group mono">${esc(c.group)}</span>
-        <span class="cmd-label">${esc(c.label)}</span>
-        <span class="cmd-keys">${kbdHtml(c.keys)}</span>
-      </li>`).join("");
+    ul.textContent = "";
+    const frag = document.createDocumentFragment();
+    palette.items.forEach((c, i) => {
+      const li = document.createElement("li");
+      li.className = `cmd-row${i === palette.sel ? " is-selected" : ""}`;
+      li.setAttribute("role", "option");
+      li.id = `cmd-opt-${i}`;
+      li.setAttribute("aria-selected", String(i === palette.sel));
+      li.setAttribute("data-cmd-idx", String(i));
+
+      const badgeText = String(c.badge || "CMD").toUpperCase();
+      const badge = document.createElement("span");
+      badge.className = `cmd-group cmd-badge is-${badgeText.toLowerCase()} mono`;
+      badge.textContent = badgeText;
+      li.appendChild(badge);
+
+      const main = document.createElement("div");
+      main.className = "cmd-main";
+      const lbl = document.createElement("span");
+      lbl.className = "cmd-label";
+      lbl.textContent = String(c.label || "");
+      main.appendChild(lbl);
+      if (c.subtitle) {
+        const sub = document.createElement("span");
+        sub.className = "cmd-sub mono";
+        sub.textContent = String(c.subtitle);
+        main.appendChild(sub);
+      }
+      li.appendChild(main);
+
+      const keysWrap = document.createElement("span");
+      keysWrap.className = "cmd-keys";
+      (c.keys || []).forEach((k) => {
+        const kbd = document.createElement("kbd");
+        kbd.className = "kbd";
+        kbd.textContent = String(k);
+        keysWrap.appendChild(kbd);
+      });
+      li.appendChild(keysWrap);
+      frag.appendChild(li);
+    });
+    ul.appendChild(frag);
     const inp = $("cmd-input");
     if (inp) inp.setAttribute("aria-activedescendant", palette.items.length ? `cmd-opt-${palette.sel}` : "");
     const selEl = ul.querySelector(".is-selected");
@@ -76,6 +235,7 @@ export function createCommandPalette(ctx) {
     renderPaletteResults();
     $("cmd-palette").classList.remove("hidden");
     inp.focus();
+    refreshDynamicIndex(false);
   }
 
   function closePalette(restoreFocus = true) {
@@ -96,7 +256,7 @@ export function createCommandPalette(ctx) {
     closePalette(false);
     try {
       c.run();
-    } catch (_) {}
+    } catch {}
   }
 
   /* v37: commands the Flight Manual may run. Navigation, overlays, rail, spatial and theme only. */
@@ -176,7 +336,7 @@ export function createCommandPalette(ctx) {
     if (id === "@palette") { openPalette(); return; }
     const c = buildCommands().find((x) => x.id === id);
     if (!c) return;
-    try { c.run(); } catch (_) {}
+    try { c.run(); } catch {}
   }
 
   function openShortcutHud() {

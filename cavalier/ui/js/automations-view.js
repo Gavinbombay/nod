@@ -99,6 +99,7 @@ export function normalizeCase(c) {
     challenge: parseMaybe(c.challenge ?? c.challenge_json, null),
     council: parseMaybe(c.council ?? c.council_json, null),
     tool_trace: parseMaybe(c.tool_trace ?? c.tool_trace_json, []) || [],
+    pr_checklist: parseMaybe(c.pr_checklist ?? c.pr_checklist_json, null),
     preflight: parseMaybe(c.preflight ?? c.preflight_json, null),
     evidence_diff: parseMaybe(c.evidence_diff ?? c.evidence_diff_json, null),
     budget: parseMaybe(c.budget ?? c.budget_json, null),
@@ -459,6 +460,7 @@ function caseDetailHtml() {
     ${counter.length ? `<div class="mc-kv"><span class="mc-k mono">Counterexamples</span><ul class="mc-list">${counter.map((x) => `<li>${esc(typeof x === "string" ? x : (x.text || x.summary || ""))}</li>`).join("")}</ul></div>` : ""}
     ${unknowns.length ? `<div class="mc-kv"><span class="mc-k mono">Unknowns</span><ul class="mc-list">${unknowns.map((x) => `<li>${esc(typeof x === "string" ? x : (x.text || ""))}</li>`).join("")}</ul></div>` : ""}
     ${ch.authentic_addition ? `<div class="mc-addition"><span class="mc-k mono">Authentic addition</span><span>${esc(ch.authentic_addition)}</span></div>` : ""}
+    <div id="mc-pr-checklist-mount" class="mc-pr-chk-mount" hidden></div>
     ${toolTraceHtml(c.tool_trace)}
     ${relatedCasesHtml(c.id)}
     <div class="mc-draft-block">
@@ -605,6 +607,110 @@ function rulesHtml() {
     }).join("")}</div>`;
 }
 
+function hydratePrChecklistDom() {
+  if (!st.root || st.view !== "dossiers") return;
+  const mount = st.root.querySelector("#mc-pr-checklist-mount");
+  if (!mount) return;
+  const c = st.caseDetail[st.selectedId] || st.cases.find((x) => x.id === st.selectedId);
+  const chk = c && c.pr_checklist && typeof c.pr_checklist === "object" ? c.pr_checklist : null;
+  const items = chk && Array.isArray(chk.items) ? chk.items : [];
+  if (!chk || (!items.length && !chk.diff_truncated)) {
+    mount.hidden = true;
+    mount.textContent = "";
+    return;
+  }
+  mount.hidden = false;
+  mount.textContent = "";
+
+  const sec = document.createElement("section");
+  sec.className = "mc-pr-chk";
+  sec.setAttribute("aria-label", "PR Review Checklist");
+
+  const head = document.createElement("div");
+  head.className = "mc-pr-chk-head";
+  const title = document.createElement("span");
+  title.className = "mc-k mono";
+  title.textContent = "PR Review Checklist (Deterministic)";
+  head.appendChild(title);
+
+  const meta = document.createElement("div");
+  meta.className = "mc-pr-chk-meta mono";
+  if (chk.head_sha) {
+    const sha = document.createElement("span");
+    sha.className = "mc-badge is-cyan";
+    sha.textContent = `head ${String(chk.head_sha).slice(0, 10)}`;
+    meta.appendChild(sha);
+  }
+  if (chk.head_ref && chk.base_ref) {
+    const br = document.createElement("span");
+    br.className = "mc-pr-chk-branch";
+    br.textContent = `${String(chk.head_ref)} -> ${String(chk.base_ref)}`;
+    meta.appendChild(br);
+  }
+  if (chk.files_reviewed_count != null) {
+    const fc = document.createElement("span");
+    fc.className = "mc-pr-chk-branch";
+    fc.textContent = `${Number(chk.files_reviewed_count)} files`;
+    meta.appendChild(fc);
+  }
+  head.appendChild(meta);
+  sec.appendChild(head);
+
+  if (chk.diff_truncated) {
+    const warn = document.createElement("div");
+    warn.className = "mc-pr-chk-warn mono";
+    warn.setAttribute("role", "alert");
+    warn.textContent = String(chk.truncated_warning || "Truncated diff (>24 KiB): inspect remaining files manually.");
+    sec.appendChild(warn);
+  }
+
+  if (items.length) {
+    const list = document.createElement("div");
+    list.className = "mc-pr-chk-list";
+    items.forEach((it) => {
+      if (!it || typeof it !== "object") return;
+      const row = document.createElement("div");
+      const sev = String(it.severity || "info").toLowerCase() === "warn" ? "warn" : "info";
+      row.className = `mc-pr-chk-row is-${sev}`;
+
+      const top = document.createElement("div");
+      top.className = "mc-pr-chk-top";
+      const cat = document.createElement("span");
+      cat.className = `mc-badge is-${sev === "warn" ? "amber" : "cyan"} mono`;
+      cat.textContent = String(it.category || "check").toUpperCase();
+      const ttl = document.createElement("span");
+      ttl.className = "mc-pr-chk-title";
+      ttl.textContent = String(it.title || "");
+      top.appendChild(cat);
+      top.appendChild(ttl);
+      row.appendChild(top);
+
+      if (it.verify) {
+        const ver = document.createElement("div");
+        ver.className = "mc-pr-chk-verify";
+        ver.textContent = String(it.verify);
+        row.appendChild(ver);
+      }
+
+      const files = Array.isArray(it.files) ? it.files.filter(Boolean) : [];
+      if (files.length) {
+        const fw = document.createElement("div");
+        fw.className = "mc-pr-chk-files mono";
+        files.slice(0, 8).forEach((fp) => {
+          const chip = document.createElement("code");
+          chip.className = "mc-pr-file-chip";
+          chip.textContent = String(fp);
+          fw.appendChild(chip);
+        });
+        row.appendChild(fw);
+      }
+      list.appendChild(row);
+    });
+    sec.appendChild(list);
+  }
+  mount.appendChild(sec);
+}
+
 function render() {
   if (!st.root) return;
   const ta = st.root.querySelector("#mc-case-draft");
@@ -625,6 +731,7 @@ function render() {
     ${kpiHtml()}
     <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
     <div class="mc-auto-body">${body}</div>`;
+  hydratePrChecklistDom();
   if (hadFocus) {
     const nta = st.root.querySelector("#mc-case-draft");
     if (nta) { nta.focus(); try { nta.setSelectionRange(caret, caret); } catch { return; } }
@@ -1106,6 +1213,11 @@ function init() {
   if (!page || !st.root) return;
   bindRoot();
   render();
+  window.addEventListener("cavalier:open-runbooks", () => {
+    st.view = "runbooks";
+    render();
+    loadOverview();
+  });
   window.addEventListener("cavalier:open-case", (e) => {
     const cid = e && e.detail && e.detail.caseId ? String(e.detail.caseId) : "";
     st.view = "dossiers";
