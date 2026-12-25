@@ -12749,3 +12749,137 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     width: 100%;
   }
 }
+
+
+/* ==========================================================================
+ * v77 ROUND 13: QUEUE AUDIT INTERSECTING FILTERS, PRIVACY CATEGORIES & COPY
+ * ========================================================================== */
+
+.qa-filter-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.qa-filter-pill:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  color: var(--ink);
+}
+.qa-filter-pill.is-emerald {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(16, 185, 129, 0.1);
+  color: #a7f3d0;
+}
+.qa-filter-pill.is-amber {
+  border-color: rgba(251, 191, 36, 0.36);
+  background: rgba(217, 119, 6, 0.12);
+  color: #fde68a;
+}
+.qa-filter-pill.is-cyan {
+  border-color: rgba(56, 189, 248, 0.36);
+  background: rgba(14, 165, 233, 0.12);
+  color: #bae6fd;
+}
+.qa-filter-pill.is-red {
+  border-color: rgba(248, 113, 113, 0.42);
+  background: rgba(220, 38, 38, 0.14);
+  color: #fecaca;
+}
+.qa-filter-pill.is-active {
+  box-shadow: 0 0 0 1px rgba(var(--holo-a-rgb), 0.72), 0 0 12px -4px rgba(var(--holo-a-rgb), 0.6);
+  border-color: rgba(var(--holo-a-rgb), 0.85);
+  color: #ffffff;
+}
+.qa-gate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+}
+.qa-gate-chip {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  line-height: 1.25;
+  cursor: pointer;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.qa-gate-chip:hover {
+  border-color: rgba(var(--holo-a-rgb), 0.5);
+  color: var(--ink);
+}
+.qa-gate-chip.is-privacy {
+  border-color: rgba(251, 113, 133, 0.44);
+  color: #fecdd3;
+}
+.qa-gate-chip.is-active {
+  border-color: rgba(var(--holo-a-rgb), 0.78);
+  background: rgba(var(--holo-a-rgb), 0.2);
+  color: #ffffff;
+}
+.qa-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+.qa-count-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.qa-toolbar-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.qa-copy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.qa-finding-chip.is-matched {
+  box-shadow: 0 0 0 1px rgba(var(--holo-a-rgb), 0.7);
+}
+.qa-cat-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border: 1px solid rgba(251, 113, 133, 0.58);
+  background: rgba(244, 63, 94, 0.2);
+  color: #ffe4e6;
+  overflow-wrap: anywhere;
+}
+.qa-sr-copy {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 768px) {
+  .qa-panel {
+    padding: 12px;
+  }
+  .qa-toolbar {
+    align-items: flex-start;
+  }
+}
