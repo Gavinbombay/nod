@@ -668,6 +668,11 @@ def run_investigation(
         max_chars=1200,
     )
 
+    gh_ev = evidence.get("github") if isinstance(evidence.get("github"), dict) else {}
+    pr_checklist = gh_ev.get("pr_checklist") if isinstance(gh_ev.get("pr_checklist"), dict) else {}
+    if not pr_checklist and isinstance(gh_target.get("pr_checklist"), dict):
+        pr_checklist = gh_target["pr_checklist"]
+
     return {
         "ok": True,
         "target_kind": target_info["target_kind"],
@@ -683,6 +688,7 @@ def run_investigation(
         "draft_text": draft_text,
         "preflight": pf,
         "approval_digest": approval_digest,
+        "pr_checklist": pr_checklist,
         "budget": budget,
         "untrusted_excerpt": wrapped_external_preview,
         "evidence_summary": {

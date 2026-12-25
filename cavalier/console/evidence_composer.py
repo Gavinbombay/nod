@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import stat
+from pathlib import Path
 from typing import Any
 
 from .db import CavalierDB, utc_now
@@ -773,3 +776,216 @@ class EvidenceComposer:
             "rubric_diff": rubric_diff,
             "summary": scrub_evidence_text(" ".join(summary_bits), 240),
         }
+
+
+def scrub_pr_checklist(raw: Any) -> dict[str, Any]:
+    """Re-scrub a PR review checklist dictionary so no sensitive strings ever persist."""
+    if not isinstance(raw, dict) or not raw:
+        return {}
+    items_out: list[dict[str, Any]] = []
+    for idx, it in enumerate((raw.get("items") or [])[:12], 1):
+        if not isinstance(it, dict):
+            continue
+        files_clean = [
+            scrub_evidence_text(f, 200)
+            for f in (it.get("files") or [])[:12]
+            if str(f or "").strip()
+        ]
+        items_out.append({
+            "id": scrub_evidence_text(it.get("id") or f"chk-{idx}", 24),
+            "category": scrub_evidence_text(it.get("category") or "scope", 24),
+            "severity": "warn" if str(it.get("severity") or "").lower() == "warn" else "info",
+            "title": scrub_evidence_text(it.get("title") or "", 160),
+            "verify": scrub_evidence_text(it.get("verify") or "", 280),
+            "files": files_clean,
+        })
+    diff_trunc = bool(raw.get("diff_truncated", False))
+    trunc_warn = (
+        scrub_evidence_text(
+            raw.get("truncated_warning") or "Truncated diff (>24 KiB): inspect remaining files manually.",
+            160,
+        )
+        if diff_trunc
+        else ""
+    )
+    try:
+        files_count = max(0, int(raw.get("files_reviewed_count") or 0))
+    except (TypeError, ValueError):
+        files_count = 0
+    return {
+        "head_sha": scrub_evidence_text(raw.get("head_sha") or "", 40),
+        "head_ref": scrub_evidence_text(raw.get("head_ref") or "", 120),
+        "base_ref": scrub_evidence_text(raw.get("base_ref") or "", 120),
+        "diff_truncated": diff_trunc,
+        "truncated_warning": trunc_warn,
+        "files_reviewed_count": files_count,
+        "items": items_out,
+    }
+
+
+def _scan_skills_readonly(skills_dir: Path | None = None, limit: int = 12) -> list[dict[str, Any]]:
+    """Read-only O_NOFOLLOW scan of repo skills/*/SKILL.md metadata for Command Palette."""
+    if skills_dir is None:
+        env_dir = os.environ.get("CAVALIER_SKILLS_DIR", "").strip()
+        skills_dir = Path(env_dir).expanduser() if env_dir else (Path(__file__).resolve().parent.parent.parent / "skills")
+    try:
+        if skills_dir.is_symlink() or not skills_dir.is_dir():
+            return []
+        root = skills_dir.resolve(strict=True)
+    except OSError:
+        return []
+
+    out: list[dict[str, Any]] = []
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        children = sorted(root.iterdir(), key=lambda p: p.name.lower())
+    except OSError:
+        return []
+
+    for child in children:
+        if len(out) >= limit:
+            break
+        slug = child.name
+        if not slug or slug.startswith(".") or not ID_RE.match(slug) or child.is_symlink():
+            continue
+        skill_file = child / "SKILL.md"
+        if skill_file.is_symlink():
+            continue
+        try:
+            resolved = skill_file.resolve(strict=True)
+            if not resolved.is_relative_to(root):
+                continue
+            fd = os.open(str(resolved), flags)
+        except OSError:
+            continue
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            with os.fdopen(fd, "rb") as fh:
+                fd = -1
+                head = fh.read(4096).decode("utf-8", errors="replace")
+        finally:
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+
+        title = slug
+        desc = ""
+        m_name = re.search(r"(?m)^name:\s*[\"']?([^\n\"']+)[\"']?\s*$", head)
+        if m_name:
+            title = m_name.group(1).strip()
+        m_desc = re.search(r"(?m)^description:\s*[\"']?([^\n\"']+)[\"']?\s*$", head)
+        if m_desc:
+            desc = m_desc.group(1).strip()
+        out.append({
+            "id": scrub_evidence_text(slug, 64),
+            "type": "SKILL",
+            "title": scrub_evidence_text(title, 80),
+            "subtitle": scrub_evidence_text(desc or f"Skill: {slug}", 120),
+            "target_tab": "runs",
+            "subtab": "",
+            "nav_only": True,
+        })
+    return out
+
+
+def build_palette_index(
+    db: CavalierDB,
+    *,
+    power_hub: Any | None = None,
+    skills_dir: Path | None = None,
+    max_items: int = 60,
+) -> dict[str, Any]:
+    """Bounded read-only navigation index (<=60 items) for Command Palette (R8-A)."""
+    cap = max(1, min(60, int(max_items or 60)))
+    items: list[dict[str, Any]] = []
+
+    for case in db.list_cases(limit=12):
+        cid = str(case.get("id") or "").strip()
+        if not cid:
+            continue
+        items.append({
+            "id": cid,
+            "type": "CASE",
+            "title": _case_display_title(case, 90),
+            "subtitle": scrub_evidence_text(f"{case.get('status') or 'OPEN'} · {case.get('verdict') or case.get('target_kind') or 'dossier'}", 100),
+            "target_tab": "automations",
+            "subtab": "",
+            "nav_only": True,
+        })
+
+    for co in db.list_cli_councils(limit=10):
+        coid = str(co.get("id") or "").strip()
+        if not coid:
+            continue
+        arb = co.get("arbiter") if isinstance(co.get("arbiter"), dict) else {}
+        items.append({
+            "id": coid,
+            "type": "COUNCIL",
+            "title": scrub_evidence_text(co.get("prompt") or co.get("summary") or coid, 90),
+            "subtitle": scrub_evidence_text(f"{co.get('status') or 'QUEUED'} · {arb.get('winner_label') or co.get('workspace_slug') or 'council'}", 100),
+            "target_tab": "runs",
+            "subtab": "cli",
+            "nav_only": True,
+        })
+
+    for rcpt in db.list_fleet_receipts(limit=10):
+        rid = str(rcpt.get("receipt_id") or rcpt.get("id") or "").strip()
+        if not rid:
+            continue
+        items.append({
+            "id": rid,
+            "type": "RCPT",
+            "title": scrub_evidence_text(f"{rcpt.get('source') or 'fleet'} · {rcpt.get('capability') or rid}", 90),
+            "subtitle": scrub_evidence_text(f"{rcpt.get('status') or 'outcome_unknown'} · HTTP {int(rcpt.get('http_status') or 0)}", 100),
+            "target_tab": "system",
+            "subtab": "",
+            "nav_only": True,
+        })
+
+    for rb in db.list_runbooks()[:8]:
+        rb_id = str(rb.get("id") or "").strip()
+        if not rb_id:
+            continue
+        items.append({
+            "id": rb_id,
+            "type": "RUNBOOK",
+            "title": scrub_evidence_text(rb.get("name") or rb_id, 90),
+            "subtitle": scrub_evidence_text(f"Heartbeat ({rb.get('surface') or 'github'}) · {'enabled' if rb.get('enabled') else 'paused'}", 100),
+            "target_tab": "automations",
+            "subtab": "",
+            "nav_only": True,
+        })
+
+    if power_hub is not None:
+        try:
+            pwr = power_hub.get_power_status(audit_limit=1)
+        except Exception:
+            pwr = {}
+        for node in (pwr.get("nodes") or [])[:8]:
+            if not isinstance(node, dict):
+                continue
+            nid = scrub_evidence_text(node.get("id") or "", 32).lower()
+            if not nid:
+                continue
+            items.append({
+                "id": nid,
+                "type": "NODE",
+                "title": scrub_evidence_text(f"Node {nid} ({node.get('role') or 'fleet'})", 90),
+                "subtitle": scrub_evidence_text(f"State: {node.get('state') or 'unknown'} · inspect telemetry", 100),
+                "target_tab": "system",
+                "subtab": "",
+                "nav_only": True,
+            })
+
+    items.extend(_scan_skills_readonly(skills_dir=skills_dir, limit=12))
+    trimmed = items[:cap]
+    return {
+        "ok": True,
+        "count": len(trimmed),
+        "max_items": cap,
+        "items": trimmed,
+    }

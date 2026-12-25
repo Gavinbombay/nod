@@ -29,7 +29,7 @@ from ..core.investigator import (
 )
 from ..core.preflight import run_preflight
 from .db import CavalierDB, utc_now
-from .evidence_composer import scrub_evidence_text
+from .evidence_composer import scrub_evidence_text, scrub_pr_checklist
 
 _RULE_STATUSES = ("PROPOSED", "ACTIVE", "RETIRED")
 _LIVE_DISPATCH_FLAG = "CAVALIER_ENABLE_LIVE_AUTOMATION_DISPATCH"
@@ -753,6 +753,7 @@ class AutomationsHub:
                 "baseline_commit_sha": result["evidence_summary"]["latest_commit_sha"],
                 "baseline_comment_count": result["evidence_summary"]["comment_count"],
             },
+            "pr_checklist": scrub_pr_checklist(result.get("pr_checklist")),
             "budget": result["budget"],
             "runbook_id": runbook_id,
         })
@@ -775,6 +776,7 @@ class AutomationsHub:
         cur_updated = prev_updated
         cur_sha = prev_sha
         cur_comments = prev_comments
+        refreshed_checklist: dict[str, Any] | None = None
 
         if case["target_kind"].startswith("github") and case.get("repo"):
             kind = "pr" if case["target_kind"] == "github_pr" else "issue"
@@ -786,6 +788,10 @@ class AutomationsHub:
                 cur_comments = int(tgt.get("comment_count") or 0)
                 new_comments = max(0, cur_comments - prev_comments)
                 already_answered = bool(tgt.get("owner_replied"))
+                if kind == "pr":
+                    raw_chk = gh.get("pr_checklist") if isinstance(gh.get("pr_checklist"), dict) else tgt.get("pr_checklist")
+                    if isinstance(raw_chk, dict) and raw_chk:
+                        refreshed_checklist = scrub_pr_checklist(raw_chk)
                 if commits:
                     cur_sha = str(commits[0].get("sha") or "")[:12]
                     if prev_sha:
@@ -823,6 +829,8 @@ class AutomationsHub:
             "approval_digest": new_digest,
             "evidence_diff": evidence_diff,
         }
+        if refreshed_checklist is not None:
+            patch["pr_checklist"] = refreshed_checklist
         if digest_changed and case["status"] == "STAGED":
             patch["status"] = "OPEN"
         updated = self.db.update_case(case_id, patch)

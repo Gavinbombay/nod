@@ -960,6 +960,184 @@ def _sanitize_and_bound_pr_diff(
     }
 
 
+_TEST_FILE_RE = re.compile(r"(?i)(?:^|/)(?:tests?/|__tests__/|test_[^/]+\.py$|[^/]+_test\.py$|[^/]+\.(?:test|spec)\.[jt]sx?$)")
+_SECURITY_DIFF_RE = re.compile(
+    r"(?i)\b(?:innerHTML|outerHTML|dangerouslySetInnerHTML|document\.write|eval\s*\(|new\s+Function|"
+    r"Content-Security-Policy|script-src|subprocess|Popen|os\.system|shell\s*=|sqlite3|\.execute\s*\(|"
+    r"O_NOFOLLOW|HTTPRedirectHandler|X-Cavalier-|Authorization|Bearer|set_halted|_halt_blocked|verify_pin)\b"
+)
+_ROLLBACK_FILE_RE = re.compile(r"(?i)(?:^|/)(?:db\.py|schema[^/]*|migrations?/|Dockerfile|compose\.ya?ml|[^/]+\.service)$")
+_ROLLBACK_DIFF_RE = re.compile(r"(?i)\b(?:ALTER\s+TABLE|CREATE\s+TABLE|DROP\s+TABLE|PRAGMA\s+table_info|ProtectSystem|ReadWritePaths)\b")
+_CONFIG_DOC_FILE_RE = re.compile(
+    r"(?i)(?:^|/)(?:pyproject\.toml|package\.json|pnpm-lock\.yaml|\.env[^/]*|README\.md|AUDIT\.md|SECURITY\.md|SKILL\.md|docs/)"
+)
+
+
+def build_pr_review_checklist(
+    files: list[dict[str, Any]] | None,
+    diff_text: str = "",
+    *,
+    head_sha: str = "",
+    head_ref: str = "",
+    base_ref: str = "",
+    diff_truncated: bool = False,
+    diff_omissions: list[str] | None = None,
+) -> dict[str, Any]:
+    """Deterministically build a human-checkable PR review checklist from redacted PR metadata/diff.
+
+    Invariants:
+    - Pure deterministic analysis: zero LLM calls, zero external calls, zero auto-approve.
+    - Every item cites exact changed file path(s) and concrete manual verification guidance.
+    - Never falsely claims missing coverage when test files are absent; phrases as manual check.
+    - Always emits an explicit truncation warning item when diff_truncated=True.
+    """
+    norm_files: list[str] = []
+    seen_f: set[str] = set()
+    for item in (files or [])[:100]:
+        if isinstance(item, dict):
+            raw_p = str(item.get("path") or "").strip()
+        else:
+            raw_p = str(item or "").strip()
+        clean_p = _scrub_pr_diff_text(raw_p)[:200]
+        if clean_p and clean_p not in seen_f:
+            seen_f.add(clean_p)
+            norm_files.append(clean_p)
+
+    # Parse per-file diff snippets so security/rollback triggers cite exact files where patterns appear.
+    file_diffs: dict[str, str] = {}
+    for sec in re.split(r"(?m)^(?=diff --git )", str(diff_text or "")):
+        if not sec:
+            continue
+        first_ln = sec.splitlines()[0] if sec.splitlines() else ""
+        if first_ln.startswith("diff --git "):
+            parts = first_ln.split(" b/", 1)
+            p = _scrub_pr_diff_text(parts[1] if len(parts) == 2 else first_ln[11:])[:200]
+            if p:
+                file_diffs[p] = sec
+                if p not in seen_f:
+                    seen_f.add(p)
+                    norm_files.append(p)
+
+    items: list[dict[str, Any]] = []
+
+    def _add_item(category: str, severity: str, title: str, verify: str, cited_files: list[str]) -> None:
+        clean_cited = [f for f in cited_files if f][:12]
+        if not clean_cited and norm_files:
+            clean_cited = norm_files[:4]
+        items.append({
+            "id": f"chk-{len(items) + 1}",
+            "category": category,
+            "severity": severity,
+            "title": _scrub_pr_diff_text(title)[:160],
+            "verify": _scrub_pr_diff_text(verify)[:280],
+            "files": clean_cited,
+        })
+
+    # 1. Explicit truncation warning ALWAYS first when diff > 24 KiB!
+    truncated_warning = ""
+    if diff_truncated:
+        truncated_warning = "Truncated diff (>24 KiB): inspect remaining files manually."
+        omitted_files: list[str] = []
+        for om in (diff_omissions or []):
+            s = str(om or "")
+            if s.startswith("truncated_file_omitted: "):
+                omitted_files.append(_scrub_pr_diff_text(s.split(": ", 1)[1])[:200])
+            elif s.startswith("binary_file_omitted: "):
+                omitted_files.append(_scrub_pr_diff_text(s.split(": ", 1)[1])[:200])
+        _add_item(
+            "truncation",
+            "warn",
+            truncated_warning,
+            "The bounded PR diff exceeded 24 KiB, so automated checks did not inspect every hunk. Review the remaining changed files directly before approving.",
+            omitted_files or norm_files[:8],
+        )
+
+    # 2. Tests / Verification (NEVER falsely claims missing coverage!)
+    test_files = [f for f in norm_files if _TEST_FILE_RE.search(f)]
+    code_files = [
+        f for f in norm_files
+        if f not in test_files and not _CONFIG_DOC_FILE_RE.search(f)
+    ]
+    if test_files:
+        _add_item(
+            "tests",
+            "info",
+            f"Verify test assertions in {len(test_files)} changed test file(s)",
+            "Confirm updated tests cover negative/auth/boundary paths and pass cleanly in offline runs.",
+            test_files,
+        )
+    elif code_files:
+        _add_item(
+            "tests",
+            "warn",
+            "Manually check test coverage for changed implementation files",
+            "No test files appeared in the PR file list. Manually confirm whether existing test suites exercise these code paths or if a targeted regression test should be added.",
+            code_files,
+        )
+
+    # 3. Security, CSP, DOM sinks, subprocess, SQL, auth
+    sec_files: list[str] = []
+    for f in norm_files:
+        fdiff = file_diffs.get(f, "")
+        if _SECURITY_DIFF_RE.search(fdiff) or any(k in f.lower() for k in ("auth", "server.py", "router.py", "security", "power", "cli_agents")):
+            sec_files.append(f)
+    if sec_files:
+        _add_item(
+            "security",
+            "warn",
+            f"Verify auth, CSP, DOM safety, and subprocess/SQL bounds ({len(sec_files)} file(s))",
+            "Check for textContent/esc() (no raw innerHTML), shell=False + allowlisted env, parameterized SQL, O_NOFOLLOW containment, and PIN/HALT gates.",
+            sec_files,
+        )
+
+    # 4. Schema & Rollback risk
+    rb_files: list[str] = []
+    for f in norm_files:
+        fdiff = file_diffs.get(f, "")
+        if _ROLLBACK_FILE_RE.search(f) or _ROLLBACK_DIFF_RE.search(fdiff):
+            rb_files.append(f)
+    if rb_files:
+        _add_item(
+            "rollback",
+            "warn",
+            f"Verify backward-compatible schema/service migration and rollback ({len(rb_files)} file(s))",
+            "Confirm additive migrations use PRAGMA table_info / IF NOT EXISTS, preserve existing rows, and can roll back cleanly without data loss.",
+            rb_files,
+        )
+
+    # 5. Config, dependencies, and public docs
+    cfg_files = [f for f in norm_files if _CONFIG_DOC_FILE_RE.search(f)]
+    if cfg_files:
+        _add_item(
+            "config_docs",
+            "info",
+            f"Verify public hygiene and contract parity in {len(cfg_files)} config/doc file(s)",
+            "Check for zero leaked tokens, LAN IPs, local paths, or em/en dashes, and confirm documented contracts match code.",
+            cfg_files,
+        )
+
+    # 6. Fallback general scope check if PR had files but no specialized rule fired
+    if not items and norm_files:
+        _add_item(
+            "scope",
+            "info",
+            f"Review {len(norm_files)} changed file(s) for unintended side effects",
+            "Confirm changes stay scoped to the PR objective with clean error handling.",
+            norm_files[:8],
+        )
+
+    clean_sha = _scrub_pr_diff_text(str(head_sha or "").strip())[:40]
+    return {
+        "head_sha": clean_sha,
+        "head_ref": _scrub_pr_diff_text(str(head_ref or "").strip())[:120],
+        "base_ref": _scrub_pr_diff_text(str(base_ref or "").strip())[:120],
+        "diff_truncated": bool(diff_truncated),
+        "truncated_warning": truncated_warning,
+        "files_reviewed_count": len(norm_files),
+        "items": items[:12],
+    }
+
+
 def github_investigate_target(
     repo: str,
     number: int | None = None,
@@ -1017,7 +1195,7 @@ def github_investigate_target(
             return {"ok": False, "error": "invalid_issue_number"}
         view_fields = "number,title,state,author,body,comments,labels,createdAt,updatedAt,url"
         if norm_kind == "pr":
-            view_fields += ",files,additions,deletions,headRefName,baseRefName"
+            view_fields += ",files,additions,deletions,headRefName,baseRefName,headRefOid"
         ok_t, out_t, _ = _run_gh(
             [
                 norm_kind, "view", "--repo", full,
@@ -1079,6 +1257,7 @@ def github_investigate_target(
                         target_data["deletions"] = int(raw_t.get("deletions") or 0)
                         target_data["headRefName"] = _scrub_pr_diff_text(str(raw_t.get("headRefName") or ""))[:120]
                         target_data["baseRefName"] = _scrub_pr_diff_text(str(raw_t.get("baseRefName") or ""))[:120]
+                        target_data["headRefOid"] = _scrub_pr_diff_text(str(raw_t.get("headRefOid") or ""))[:40]
             except Exception:
                 pass
 
@@ -1101,6 +1280,15 @@ def github_investigate_target(
             target_data["diff_bytes"] = pr_diff_info["bytes"]
             target_data["diff_truncated"] = pr_diff_info["truncated"]
             target_data["diff_omissions"] = pr_diff_info["omissions"]
+            target_data["pr_checklist"] = build_pr_review_checklist(
+                pr_files,
+                pr_diff_info["wrapped"],
+                head_sha=str(target_data.get("headRefOid") or ""),
+                head_ref=str(target_data.get("headRefName") or ""),
+                base_ref=str(target_data.get("baseRefName") or ""),
+                diff_truncated=bool(pr_diff_info["truncated"]),
+                diff_omissions=list(pr_diff_info["omissions"] or []),
+            )
 
     recent_commits: list[dict[str, str]] = []
     ok_c, out_c, _ = _run_gh(["api", f"repos/{full}/commits?per_page=10"], timeout=15.0)
@@ -1168,4 +1356,11 @@ def github_investigate_target(
     }
     if norm_kind == "pr" and pr_diff_info:
         result["pr_diff"] = pr_diff_info
+    if norm_kind == "pr" and isinstance(target_data.get("pr_checklist"), dict):
+        # Backfill head_sha from recent_commits if gh pr view omitted headRefOid
+        chk = dict(target_data["pr_checklist"])
+        if not chk.get("head_sha") and recent_commits:
+            chk["head_sha"] = str(recent_commits[0].get("sha") or "")[:40]
+        target_data["pr_checklist"] = chk
+        result["pr_checklist"] = chk
     return result

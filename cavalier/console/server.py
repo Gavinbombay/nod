@@ -61,7 +61,7 @@ from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
 from .cli_agents import CliAgentEngine
-from .evidence_composer import EvidenceComposer
+from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
@@ -1146,6 +1146,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/fleet/power",
                         "/api/power/status",
                         "/api/studio/evidence-sources",
+                        "/api/palette/index",
                         "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
@@ -1645,6 +1646,14 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if path == "/api/studio/evidence-sources":
                 lim_q = arg_int((qs.get("limit") or ["20"])[0], 20, 1, 50, "limit")
                 self._send_json(HTTPStatus.OK, app.evidence_composer.list_sources(limit=lim_q))
+                return
+
+            if path == "/api/palette/index":
+                lim_q = arg_int((qs.get("limit") or ["60"])[0], 60, 1, 60, "limit")
+                self._send_json(
+                    HTTPStatus.OK,
+                    build_palette_index(app.db, power_hub=app.power_hub, max_items=lim_q),
+                )
                 return
 
             if path == "/api/fleet/receipts":

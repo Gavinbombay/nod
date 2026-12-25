@@ -629,6 +629,9 @@ class CavalierDB:
                 ):
                     if cname not in rcpt_cols:
                         conn.execute(f"ALTER TABLE fleet_receipts ADD COLUMN {cname} {cdef}")
+                case_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(investigation_cases)").fetchall()}
+                if "pr_checklist_json" not in case_cols:
+                    conn.execute("ALTER TABLE investigation_cases ADD COLUMN pr_checklist_json TEXT NOT NULL DEFAULT '{}'")
                 now = utc_now()
                 seed_runbooks = (
                     (
@@ -2407,6 +2410,7 @@ class CavalierDB:
                 conn.close()
 
     def _row_to_case(self, row: sqlite3.Row) -> dict[str, Any]:
+        keys = set(row.keys())
         return {
             "id": str(row["id"]),
             "target_kind": str(row["target_kind"]),
@@ -2423,6 +2427,7 @@ class CavalierDB:
             "preflight": self._parse_json_field(row["preflight_json"], {}),
             "approval_digest": str(row["approval_digest"] or ""),
             "evidence_diff": self._parse_json_field(row["evidence_diff_json"], {}),
+            "pr_checklist": self._parse_json_field(row["pr_checklist_json"], {}) if "pr_checklist_json" in keys else {},
             "budget": self._parse_json_field(row["budget_json"], {}),
             "runbook_id": str(row["runbook_id"] or ""),
             "created_at": str(row["created_at"]),
@@ -2441,8 +2446,8 @@ class CavalierDB:
                         id, target_kind, target_url, repo, number, source_updated_at,
                         status, verdict, challenge_json, council_json, tool_trace_json,
                         draft_text, preflight_json, approval_digest, evidence_diff_json,
-                        budget_json, runbook_id, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        pr_checklist_json, budget_json, runbook_id, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         cid,
@@ -2460,6 +2465,7 @@ class CavalierDB:
                         json.dumps(data.get("preflight") or {}),
                         str(data.get("approval_digest") or "")[:128],
                         json.dumps(data.get("evidence_diff") or {}),
+                        json.dumps(data.get("pr_checklist") or {}),
                         json.dumps(data.get("budget") or {}),
                         str(data.get("runbook_id") or "")[:64],
                         now,
@@ -2512,6 +2518,7 @@ class CavalierDB:
             "tool_trace": "tool_trace_json",
             "preflight": "preflight_json",
             "evidence_diff": "evidence_diff_json",
+            "pr_checklist": "pr_checklist_json",
             "budget": "budget_json",
         }
         scalar_cols = {"status", "verdict", "draft_text", "approval_digest", "source_updated_at"}
