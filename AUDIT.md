@@ -3,15 +3,15 @@
 | Field | Value |
 | --- | --- |
 | Status | `CLEAN_PASS` (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation; `1` Informational note) |
-| Audited Runtime Commit | `6e06d8e81e6f2eb5ea9bbd25cdedbc3da8263b82` (`6e06d8e8`; Optical Holo v63 / v63b on top of `d2c8ddd3`) |
+| Audited Runtime Commit | `c21bc375293ed2355392602084f8270e70ea099d` (`c21bc375`; Cavalier v1.2 / Optical Holo v64) |
 | Fork Delta Base | `47407008` (upstream `n8n-io/nod`) |
 | Full-Parity Runtime Integration | `3dfaf0d860da5ebcac0d492df07b3ea0f36fe16b` (`3dfaf0d8`) |
 | Parity Remediation Commit | `d727db71d13b843f40463a0e76a8616246c370a5` (`d727db71`) |
 | Methodology | Two-stage Cloudflare Security Audit Skill workflow across both v1.0 initial build (`8256f00c..76dda2e6`) and full-parity Mission Control v62b build (`3dfaf0d8..e75eeb56`): local Muse Glimmer 1.5 30B multi-wave + fresh adversarial validation prepasses, followed by independent high-reasoning Codex Luna (`gpt-6-luna`, `reasoning effort: high`) sign-off and closure reviews |
 | Scope | Complete fork delta (`47407008..e75eeb56`): Nod TypeScript hardening (`src/`, `scripts/`), `cavalier/` Python core/bridge/console (20,902 lines), `cavalier/ui/` Mission Control v62b cockpit & service worker, `skills/`, and `.github/workflows/ci.yml` |
-| Open Confirmed Findings | `0` Critical, `0` High, `0` Medium, `0` Low, `1` Informational (descriptive bridge error label difference; rejection enforced) |
+| Open Confirmed Findings | `0` Critical, `0` High, `0` Medium, `0` Low, `1` Informational (`cli-env-home-fallback` harmless `HOME` default when parent `HOME` unset) |
 | Open Needs Validation | `0` (`github-owner-env-validation` closed in `d2c8ddd3`) |
-| Offline Automated Tests | `287` passing (`265` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge JSON-RPC 2.0 smoke test (`19` invalid cases rejected) |
+| Offline Automated Tests | `333` passing (`311` Python `unittest`, `22` Nod TypeScript hardening & trust tests) + stdio MCP HTTP bridge JSON-RPC 2.0 smoke test (`19` invalid cases rejected) |
 | Schema Validators | `validate-findings.cjs`: PASS; `validate-coverage-ledger.cjs`: PASS across all slice, sign-off, and closure ledgers |
 
 ## Full-Parity Remediated Findings (`PARITY-SEC-01..PARITY-SEC-10`)
@@ -89,3 +89,14 @@ These controls live outside repository source and must be enforced by the deploy
 - **Verified Controls**: default Optical Holo Flight Deck hero PIN gate and first-stop 3D Stage (`cavalier_theme_v3`, `cavalier_hud_mode_v3`, safe allowlisted `localStorage` handling), `0` DOM XSS sinks across new Dossiers wing / video preview pill / Automations dock templates, `0` inline `<script>` / `on*=` handlers / `eval`, strict `sw.js` `/api/` and `/ws` bypass intact, and `0` hygiene issues.
 - **Verdict (`6e06d8e8`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational, `0` Needs Validation).
 - **Validators (`v63-luna-ui-delta/`)**: `validate-findings.cjs` -> `PASS: 0 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 2 coverage units valid`.
+
+## Cavalier v1.2 (Optical Holo v64) WoL & CLI Agents Audit (`58df8af6..c21bc375`)
+
+- **Scope**: `cavalier/console/power_hub.py`, `cavalier/console/cli_agents.py`, `cavalier/console/{db,server}.py`, `cavalier/bridge/{ops_tools,server}.py`, `src/server/trust.ts`, `tests/cavalier-hardening.test.ts`, `cavalier/ui/` (`js/cli-agents-panel.js`, `js/holo-deck.js`, `js/fleet-view.js`, `js/automations-view.js`, `js/chat-capabilities.js`, `spatial-holo.js`, `sw.js` `cavalier-mfd-v64`), and `skills/fleet-wol-and-cli-dispatch/SKILL.md`.
+- **Codex Luna Review (`gpt-6-luna`, `reasoning effort: high`, `v64-luna-close/` + `v64-luna-close-r2/`)**:
+  - `cli-agent-environment-exposure` (High): **FIXED & CLOSED** in `c21bc375` (`_SUBPROCESS_ENV_ALLOWLIST` + `_build_subprocess_env(agent_id)` across `_popen` and all `git worktree`/`git diff` calls; `CODEX_HOME` strictly gated to `codex-*` lanes; regression-tested in `test_cli_agent_subprocess_env_excludes_secrets`).
+  - Accepted informational note: `cli-env-home-fallback` (`env.setdefault("HOME", str(Path.home()))` synthesizes `HOME` only when absent from parent env; zero secret-bearing keys copied).
+  - Verified controls: MAC/broadcast/LAN-IP scrubbing on `/v1/power/status` and `/v1/power/audit`, operator PIN-only mutating gates (`403` for bridge token), HALT `423`, `force=False` on sleep, no cold-shutdown route (`404`), `shell=False` + stdin prompt, strict workspace `realpath`/symlink/`O_NOFOLLOW` checks, ephemeral worktree cleanup, `cavalier_fleet` exact-match read allowlist in `src/server/trust.ts`, and `0` DOM XSS / inline-handler / `eval` sinks in UI (`sw.js` `/api/` + `/ws` bypass intact).
+- **Verdict (`c21bc375`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation, `1` accepted Informational `HOME` fallback note).
+- **Validators (`v64-luna-close-r2/`)**: `validate-findings.cjs` -> `PASS: 1 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 2 coverage units valid`.
+- **Offline Test Suite**: `333` passing (`311` Python + `22` Nod TypeScript).

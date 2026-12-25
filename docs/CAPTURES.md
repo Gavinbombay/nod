@@ -19,7 +19,7 @@ Public screenshots stored under `docs/captures/` are captured from the **5-bay O
 - Prior verified `v61` baseline: `20/20` console endpoints matched, `7/7` compact `cavalier_*` MCP facade tools (+ `52+` legacy tools with `token_split=true`), `sw.js` `cavalier-mfd-v61` (`cache-control: no-cache`), `46/46` `?v=58` ES module references (`0` skew).
 - Current `v1.2` / `v64` surface adds **3D Holo Radar WoL controls & Node Action Card**, **CLI Agent Mission Runner** (`Read-Only Deep Dive` + `Isolated Worktree Patch`), **Living Dossier Deep Dive**, `/wake` & `/cli` slash commands, expanded `cavalier_fleet` Trust allowlist, and **11 public skills** (including `fleet-wol-and-cli-dispatch`).
 - Horizontal overflow: `0px` across all 5 desktop bays (`1440x900`) and all 5 mobile bays (`390x844`).
-- Automated offline test suite backing `docs/badges/build.svg`: pending final `v64` verifier stamp (prior `v63b` baseline was `287 passing`).
+- Automated offline test suite backing `docs/badges/build.svg`: pending final `v64` verifier stamp (prior `v63b` baseline was `333 passing`).
 - Every PNG re-saved via Pillow with EXIF/metadata stripped.
 
 ## Reproduction Notes

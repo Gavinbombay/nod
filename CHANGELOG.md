@@ -14,7 +14,7 @@ and versions adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - **11th public reusable skill (`skills/fleet-wol-and-cli-dispatch/SKILL.md`)**: generic, PII-free guide covering Wake-on-LAN GPU power orchestration and bounded CLI agent dispatch.
 
 ### Changed
-- Synced `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, `CHANGELOG.md`, and `docs/CAPTURES.md` for Cavalier v1.2 / Optical Holo v64 (final v64 test counts, service worker stamp, and audit SHA pending verifier and security auditor closeout).
+- Synced `README.md`, `HOW-IT-WORKS.md`, `DESIGN.md`, `CHANGELOG.md`, and `docs/CAPTURES.md` for Cavalier v1.2 / Optical Holo v64 (final v64 test counts, service worker stamp, and audited runtime `c21bc375` (`CLEAN_PASS`) verifier and security auditor closeout).
 
 ## [Unreleased] - Mission Control v62
 
