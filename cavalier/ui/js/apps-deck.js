@@ -1,4 +1,4 @@
-import { getPersona } from "/js/persona-store.js?v=66";
+import { getPersona } from "/js/persona-store.js?v=67";
 /* Cavalier MFD: Apps Command Deck (v26 REQ-15)
  * GitHub repository grid (read-only audit / issues handoff into Chat) and the n8n
  * cavalier-safe one-click trigger deck. HALT-aware; never pushes, posts or approves.

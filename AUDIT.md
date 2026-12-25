@@ -100,3 +100,22 @@ These controls live outside repository source and must be enforced by the deploy
 - **Verdict (`c21bc375`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Needs Validation, `1` accepted Informational `HOME` fallback note).
 - **Validators (`v64-luna-close-r2/`)**: `validate-findings.cjs` -> `PASS: 1 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 2 coverage units valid`.
 - **Offline Test Suite**: `333` passing (`311` Python + `22` Nod TypeScript).
+
+## Round 1 Delta Audit (`38c10d00..070a9e4a`, `r1-luna-delta` & `r1-luna-close`)
+
+- **Scope**: Live redacted CLI tail streaming, untracked worktree diff capture, `Idempotency-Key` Fleet Job Receipts (`accepted` / `rejected` / `outcome_unknown` + read-only `/check`), and Optical Holo v65 UI (`5222534b`, `6e46e01d`, `070a9e4a`).
+- **`r1-luna-delta` (`38c10d00..6e46e01d`)**: `0` Critical, `0` High, `1` Medium (paused split-secret live tail flush), `0` Low, `0` Informational, `0` Needs Validation (`validators_passed: true`, `5` coverage units, `clean_pass: false`).
+- **`r1-luna-close` (`6e46e01d..070a9e4a`)**: Closed the ordinary paused split-secret Medium finding; recorded `1` residual Low finding (`cli-tail-split-secret-live-flush`: rolling-tail truncation before redaction on oversized lines exceeding `MAX_RAW_TAIL_CHARS`; `0` Critical, `0` High, `0` Medium, `1` Low, `0` Informational, `0` Needs Validation; `validators_passed: true`, `2` coverage units).
+
+## Round 2 Delta Audit (`070a9e4a..11a269a1`, `r2-luna-delta`)
+
+- **Scope**: PEM private-key and oversized-line CLI redaction before truncation, bounded PR diff capture, 2-Wave Blinded Adversarial Council (`COUNCIL-<hex>`, `auto_execute=False`), and Optical Holo v66 UI (`4d4557ca`, `11a269a1`).
+- **Codex Luna Review (`gpt-6-luna`, `reasoning effort: high`, `r2-luna-delta/`)**:
+  - `cli-tail-split-secret-live-flush` (Low from `r1-luna-close`): **FIXED & CLOSED** (`split_secret_fix_closed: true`).
+  - Hygiene follow-up: `fae0f0d1` replaced a test IP fixture with a generic RFC1918 fixture in R2 PR diff redaction tests (`chore(hygiene)`).
+- **Verdict (`11a269a1`)**: **`CLEAN_PASS`** (`0` Critical, `0` High, `0` Medium, `0` Low, `0` Informational, `0` Needs Validation).
+- **Validators (`r2-luna-delta/`)**: `validate-findings.cjs` -> `PASS: 0 findings valid`; `validate-coverage-ledger.cjs` -> `PASS: 5 coverage units valid`.
+
+## Round 3 Closeout (Pending Final Stamp)
+
+- Final Round 3 audited runtime SHA, docs HEAD SHA (verifying `git diff <runtime_sha>..HEAD -- cavalier/ src/` is empty), and updated offline test count will be stamped by `@sec-auditor` and coordinator upon Round 3 closeout.

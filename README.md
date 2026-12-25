@@ -73,15 +73,17 @@ Persona configuration (`CAVALIER_PERSONA_FILE`), `runtime.env`, and private oper
 
 ## Screenshots
 
-Public captures are modeled on a disposable SQLite database (v62 refresh pending verification) and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts or personal data). See [docs/CAPTURES.md](docs/CAPTURES.md) for reproduction details.
+Public captures are pixel-audited, metadata-stripped PNGs captured from Optical Holo v66 against a disposable SQLite database and synthetic demo persona modeled on `cavalier/config/persona.example.json` (zero private accounts, personal data, MACs, or LAN IPs). See [docs/CAPTURES.md](docs/CAPTURES.md) for exact dimensions and reproduction details.
 
-| Social Inbox Swipe Deck (`1440x900`) | Studio X Article `5:2` (`1440x900`) |
+| Optical Holo v66 3D Stage (`1440x900`) | CLI Mission Runner & Blinded Council (`1440x900`) |
 | --- | --- |
-| ![Social Inbox Swipe Deck synthetic capture](docs/captures/engage-desk.png) | ![Studio X Article 5:2 capture](docs/captures/studio-article-5x2.png) |
+| ![Optical Holo v66 3D Stage synthetic capture](docs/captures/holo-stage-v66.png) | ![Optical Holo v66 CLI Mission Runner and Blinded Council capture](docs/captures/holo-cli-council-v66.png) |
 
-| Studio Reply-Chain (`1440x900`) | Fleet Spatial Stage (`1440x900`) | Mobile Social (`390x844`) |
-| --- | --- | --- |
-| ![Studio reply-chain capture](docs/captures/studio-reply-chain.png) | ![Fleet Spatial Stage capture](docs/captures/operations-2d.png) | ![Mobile Social capture](docs/captures/mobile-engage.png) |
+| Automations & Living Dossiers (`1440x900`) | Mobile Optical Holo v66 (`390x844`) |
+| --- | --- |
+| ![Optical Holo v66 Automations and Living Dossiers capture](docs/captures/holo-automations-v66.png) | ![Optical Holo v66 mobile capture](docs/captures/holo-mobile-v66.png) |
+
+Earlier v61/v62 studio and social deck captures (`engage-desk.png`, `studio-article-5x2.png`, `studio-reply-chain.png`, `operations-2d.png`, `mobile-engage.png`) remain archived under [docs/captures/](docs/captures/).
 
 ## Quickstart
 

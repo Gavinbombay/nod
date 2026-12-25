@@ -11271,10 +11271,12 @@ html[data-hud="holo"] .hcw-rcpt-check:hover:not(:disabled) {
 /* Eye-check polish 1: Holo left chat wing bottom clearance above quick-prompt pills */
 @media (min-width: 1180px) {
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-log {
-    padding-bottom: 22px !important;
+    padding-bottom: 34px !important;
+    scroll-padding-bottom: 34px;
   }
-  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters {
-    padding-top: 6px;
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters,
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters-compact {
+    padding-top: 8px;
     padding-bottom: 4px;
   }
 }

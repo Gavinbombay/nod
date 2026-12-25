@@ -50,3 +50,27 @@ Split fleet actions strictly along read versus mutate lines:
 - **Allowlisted read-only actions:** `power_status`, `power_audit`, `cli_catalog`, `cli_runs`, `cli_run_get` (plus existing fleet status/worker/job reads).
 - **Mutating/active actions (fail closed, require Trust + operator approval):** `power_wake`, `power_lease`, `power_unpin`, `power_sleep`, `cli_dispatch`, `cli_cancel`.
 - Missing, empty, non-string, or unknown actions always fail closed and route through full Trust evaluation.
+
+## 4. `Idempotency-Key` Fleet Job Receipts
+
+Every dispatched fleet job and probe carrying a side effect uses an explicit `Idempotency-Key` header and persists a durable receipt before assuming outcome:
+
+- **Three explicit receipt states:**
+  - `accepted`: Remote loopback target confirmed receipt (`HTTP < 400`).
+  - `rejected`: Target definitively refused the request (`HTTP 4xx`, never auto-retried blindly).
+  - `outcome_unknown`: Network timeout, disconnect, or `HTTP 5xx` left delivery ambiguous.
+- **Reconcile before retrying:** For any `outcome_unknown` receipt, call the read-only `/check` reconciliation endpoint to inspect actual target state before deciding whether to re-submit. Never blind-retry a mutation that may already be running.
+- **Redirect and loopback safety:** Refuse non-loopback targets and block 3xx redirects when probing or reconciling fleet receipts.
+
+## 5. Systemd `ReadWritePaths` Note for Codex CLI Lanes
+
+When running hardened systemd services (`ProtectSystem=strict`), grant Codex CLI lanes only the exact writable directories they need via `ReadWritePaths=` (for example the lane's isolated `CODEX_HOME` state directory and ephemeral `git worktree` root). Never disable `ProtectSystem=strict` globally or expose unrelated repository/config roots as writable.
+
+## 6. 2-Wave Blinded Adversarial Council (`COUNCIL-<hex>`)
+
+For high-stakes decisions, security reviews, or contested architecture changes, run a structured 2-wave council tracked under a unique `COUNCIL-<hex>` ID:
+
+- **`auto_execute=False` always:** Enforce `auto_execute=False` server-side regardless of caller input. A council advises; it never mutates files, dispatches jobs, posts publicly, or merges patches on its own.
+- **Wave 1 (Independent Blinded Pass):** Run two independent reviewers on the same bounded target without showing either reviewer the other's output, preventing anchoring bias.
+- **Wave 2 (Adversarial Synthesis):** Compare agreements, disagreements, and blind spots side by side, attaching redacted evidence excerpts and explicit severity/risk trade-offs.
+- **Operator verdict required:** Only the authenticated human operator chooses whether to act on a council synthesis, opening a separate approved mission or draft when warranted.
