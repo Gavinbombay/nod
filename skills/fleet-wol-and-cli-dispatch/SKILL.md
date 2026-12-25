@@ -84,3 +84,10 @@ Coordinate WoL/CLI work cleanly alongside the v73 read-only inspection and triag
 - **`compare` (`GET /api/automations/compare?left=<id>&right=<id>`):** Read-only side-by-side comparison strictly over validated `CASE`, `COUNCIL`, and `RCPT` IDs with scrubbed text output.
 - **`pr_checklist`:** Deterministic, scrubbed PR review checklist attached to Living Dossiers (`truncated` warning propagated cleanly when diffs hit byte caps).
 - **`brief.ops`:** Morning operations digest consolidating `thermal_guard` status (`ok` / `warn` / `hot`), waiting approvals, staged dossiers, recent receipts, and attention links inside the right context wing.
+
+## 8. Optical Holo v76 Operational Parity Features
+
+- **Honest Fleet Readiness Pill (`readiness`):** Derive node and fleet readiness strictly from bounded, fresh telemetry. Stale or missing samples report `unknown` rather than carrying forward optimistic `ready` badges; VRAM fit evaluates per GPU while power mode and observed state stay distinct.
+- **Checksummed Brief Export (`brief.md` + `?format=sha256`):** Export scrubbed Markdown briefs for dossiers (`/api/automations/cases/<id>/brief.md`) and completed councils (`/api/cli-agents/councils/<id>/brief.md`). The companion `?format=sha256` download and `X-Content-SHA256` header match the exact delivered Markdown bytes (`sha256sum <ID>-brief.md`).
+- **CLI Mission Templates (`MISSION_TEMPLATES` + `Load into Form`):** Compact preset pills (`Audit Diff`, `Check Tests`, `Fleet Probe`, `Blinded Council`) populate form inputs only and never auto-execute a mission. Replacing a custom prompt requires explicit confirmation before launching.
+- **Read-Only Social Queue Audit (`GET /api/social/queue-audit?bucket=all|queue|inbox|scout`):** Zero-write audit reusing `run_preflight()` and `O_NOFOLLOW | O_NONBLOCK` media verification across banked drafts. Surfaces readiness buckets (`ready`, `warning`, `missing_evidence`, `failed`) and sanitized finding chips (`gate`, `field`, `status`, `count`) with zero secret-substring echoes and zero auto-post behavior.

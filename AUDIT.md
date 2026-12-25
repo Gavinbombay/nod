@@ -135,3 +135,22 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Docs HEAD SHA:** The commit immediately following `94cc7031` containing only docs, metadata-stripped synthetic v73 captures, and skill parity updates (`git diff 94cc7031..HEAD -- cavalier/ src/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`417` checks):** `351` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `37` UI JS `node --check` checks.
 - **Note:** Prior `r7-luna-delta` (`13c0fd2d`) is the latest full `CLEAN_PASS` runtime receipt on disk pending `r9-luna-delta` sign-off on `94cc7031`.
+
+## Rounds 9 to 11 Delta Audit Receipts (`60ec1b07..73710b6d`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R9 | `r9-luna-delta` | `1311a051..60ec1b07` | `94cc7031` (docs `60ec1b07`) | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Fail-closed `nav_only === true` palette guard + dossier filter chips; empty runtime diff to `60ec1b07` |
+| R10 | `r10-luna-delta` | `60ec1b07..1c0d9bb6` | `1c0d9bb6` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Honest fleet readiness telemetry (stale -> unknown) + checksummed `brief.md` (`X-Content-SHA256`) |
+| R11 | `r11-luna-delta` | `1c0d9bb6..73710b6d` | `73710b6d` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | CLI mission templates (form-fill only), Studio draft filter/search, fleet-view `oxlint` cleanup |
+
+## Round 12 Shootout & Milestone Consolidation (`32e68ca4` / `6b2d5e9a`, Optical Holo v76)
+
+- **`R12-B` 2-Worktree Shootout (4-0 Unanimous, `94` vs `89`):**
+  - **Winner: Fork B (`32e68ca4`): Social Queue Hygiene Audit (`GET /api/social/queue-audit`)**: `94/100` (`4-0`). Reuses `run_preflight()` + `O_NOFOLLOW | O_NONBLOCK` media checks across all banked drafts in `0.562ms` (`8/8` tests) with zero secret-substring echoes.
+  - **Runner-up: Fork A (`3977e8a1`): Schedule Preview**: `89/100` (clean DST math, lower daily risk-reduction leverage).
+- **Audited Runtime SHA (pending `r12-luna-delta`):** `6b2d5e9a` (`32e68ca4` backend + Optical Holo v76 `Queue Audit` modal `js/queue-audit-modal.js`, `sw.js` `cavalier-mfd-v76`, `38/38` cached assets).
+- **Docs HEAD SHA:** The commit immediately following `6b2d5e9a` containing only docs, metadata-stripped synthetic v76 captures, and skill parity updates (`git diff 6b2d5e9a..HEAD -- cavalier/ src/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`430` checks):** `363` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across all `10` core UI files).

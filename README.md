@@ -12,13 +12,13 @@
 
 ![Cavalier modular dark cockpit architecture](docs/assets/cavalier-hero.jpg)
 
-**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Optical Holo v73 / Mission Control cockpit (Cavalier v1.9), sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
+**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Optical Holo v76 / Mission Control cockpit (Cavalier v1.12), sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
 
 [For AI agents](#for-ai-agents) · [How it works](HOW-IT-WORKS.md) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Security notes](docs/SECURITY.md) · [Security audit](AUDIT.md)
 
 ## Features
 
-- **5-bay Optical Holo v73 cockpit (`cavalier/ui/`, Cavalier v1.9):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with default Optical Holo 3D Stage (Mission Classic toggle), 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=73` ES modules, `sw.js` (`cavalier-mfd-v73`), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
+- **5-bay Optical Holo v76 cockpit (`cavalier/ui/`, Cavalier v1.12):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with default Optical Holo 3D Stage (Mission Classic toggle), 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=76` ES modules, `sw.js` (`cavalier-mfd-v76`, `38/38` cached assets), PIN lock gate, persistent Approvals drawer, and mobile thumb dock (`<= 768px`, `0px` horizontal overflow).
 - **Rich social and spatial workflows:** Tinder Swipe Deck for triaging mentions, Visual Thread Rail with reordering, A/B Diff Comparator, Media Lightbox, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile heading indicator, and 3D Spatial Fleet and Memory stages (Three.js MIT, with 2D/3D toggle).
 - **10-check voice, AI-slop, and claims preflight inspector:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before operator approval.
 - **Sequential verified 1-by-1 reply-chain publisher (`/api/x/publish-reply-chain`):** Replaces fragile multi-box thread composers with hop-by-hop verified reply chains, atomic text insertion, media-ready polling (up to 90s), live status URL capture per hop, and stop-without-rewording receipts on rejection.
@@ -26,7 +26,9 @@
 - **20,900+ runtime Python lines, zero mandatory core deps:** Pure Python 3.12+ stdlib across `cavalier/core`, `cavalier/console`, and `cavalier/bridge` (zero stubs); `playwright` is an optional extra loaded lazily only when browser automation runs.
 - **Agent Capabilities Row:** Unified mode bar, slash commands, `@` context chips, Paste-a-URL ingest, premise challenge cards, tool provenance timeline, docked living dossier (`CASE-<id>`), and bounded probe budget gauge.
 - **3D Optical Holo Radar + Diffuser Wake-on-LAN Controls:** Sleeping WoL rigs render as amber-rimmed dormant nodes on the 3D Holo Radar (`0px` overlap). Clicking any node opens a **Holo Node Action Card** with reason-logged `Wake Rig (WoL)`, `Hold Awake 60m` leases, `Release Lease`, and graceful non-forced `Graceful Sleep` (no cold-shutdown exposure, MAC/LAN IP scrubbed), plus a Power & Wake-on-LAN strip and audit log in **4 Fleet**.
-- **CLI Agent Mission Runner + Living Dossier Deep Dive:** Dispatch catalog-registered local CLI agents in `Read-Only Deep Dive` (attachable to any Living Dossier via `case_id`) or `Isolated Worktree Patch` (ephemeral `git worktree`) mode from **5 Deck -> Runs & Dispatch** using `shell=False`, strict workspace containment, secret redaction, bounded `git diff` receipts, optional `Auto-Wake GPU`, and HALT `423` / PIN-only enforcement. Includes `/wake` and `/cli` slash commands in **1 Chat**.
+- **CLI Agent Mission Runner + Templates + Living Dossier Deep Dive:** Compact `28px` **`MISSION_TEMPLATES` pill bar** (`Audit Diff`, `Check Tests`, `Fleet Probe`, `Blinded Council`, form-fill only, never auto-executes) and **`Load into Form`** replay button in **5 Deck -> Runs & Dispatch**, launching catalog-registered local CLI agents in `Read-Only Deep Dive` (attachable via `case_id`) or `Isolated Worktree Patch` mode (`shell=False`, workspace containment, secret redaction, bounded `git diff` receipts, optional `Auto-Wake GPU`, HALT `423` / PIN-only). Includes `/wake` and `/cli` slash commands in **1 Chat**.
+- **Honest Fleet Readiness Pill & Checksummed Brief Export:** Stale telemetry stays honestly `unknown`, VRAM fit evaluates per GPU, and dossiers/councils export scrubbed Markdown briefs (`brief.md`) alongside companion SHA-256 digests (`?format=sha256`, `X-Content-SHA256`).
+- **Social Studio Draft Search/Filter & Read-Only Queue Audit (`GET /api/social/queue-audit`):** Instant draft filtering plus a zero-write **Social Queue Hygiene Audit** modal categorizing banked drafts into `Ready`, `Warning`, `Missing Evidence`, and `Failed` with `gate · field · status (count)` chips (zero secret echoes) and `Open in Studio` deep links.
 - **Operations & Attention + Thermal Guard (`brief.ops`):** Right-wing morning digest surfacing waiting approvals, staged dossiers, recent receipts, and fleet `thermal_guard` warnings alongside `O_NOFOLLOW`-verified receipt artifact previews.
 - **GitHub Automations, Living Dossiers & PR Review Checklist:** Quiet `NO_REPLY` heartbeat sweeps over standing runbooks, `All`/`OPEN`/`STAGED`/`APPROVED` dossier filter chips, deterministic `pr_checklist` cards, **Zero-Write Heartbeat Simulator** (`simulate_runbook` / `dry_run`), **Receipt/Case Compare modal** (`/api/automations/compare`), related earlier cases, byte-bound SHA-256 approval digests, and replay-gated learned rules.
 - **Unified Command Palette (fail-closed `nav_only === true`):** `GET /api/palette/index` searches `CASE`, `COUNCIL`, `RCPT`, `RUNBOOK`, `NODE`, and `SKILL` entries with strict boolean `nav_only === true` enforcement at both ingestion and activation (mouse click and Enter).
@@ -61,7 +63,7 @@ For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path r
 
 ```mermaid
 flowchart LR
-    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (Cavalier v1.9 / Optical Holo v73, 127.0.0.1:5845)"]
+    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (Cavalier v1.12 / Optical Holo v76, 127.0.0.1:5845)"]
     Console --> DB["SQLite State + Metrics (cavalier.db)"]
     Console --> Core["Core Safety Engine (preflight, shaker, halt, metrics)"]
     Console -->|"Parallel loopback fetch"| Nod["Hardened Nod Runtime (src/server, 127.0.0.1:5840)"]
@@ -75,17 +77,13 @@ Persona configuration (`CAVALIER_PERSONA_FILE`), `runtime.env`, and private oper
 
 ## Screenshots
 
-Public captures are pixel-audited, metadata-stripped PNGs (`meta_chunks=[]`) captured from **Optical Holo v73** using synthetic `@demo_builder` mock data (zero real user, X, host, MAC, or LAN IP data). See [docs/CAPTURES.md](docs/CAPTURES.md) and [AUDIT.md](AUDIT.md) for verification receipts.
+Public captures are pixel-audited, metadata-stripped PNGs (`meta_chunks=[]`) captured from **Optical Holo v76** using synthetic `@demo_builder` mock data (zero real user, X, host, MAC, or LAN IP data). See [docs/CAPTURES.md](docs/CAPTURES.md) and [AUDIT.md](AUDIT.md) for verification receipts.
 
-| Optical Holo v73 Stage & Ops Wing (`1440x900`) | Unified Command Palette (`1440x900`) |
+| Social Queue Hygiene Audit Modal (`1440x900`) | CLI Mission Runner Templates (`1440x900`) |
 | --- | --- |
-| ![Optical Holo v73 Stage and Operations Wing synthetic capture](docs/captures/holo-stage-ops-v73.png) | ![Optical Holo v73 Unified Command Palette capture](docs/captures/holo-command-palette-v73.png) |
+| ![Optical Holo v76 Social Queue Hygiene Audit modal capture](docs/captures/holo-queue-audit-v76.png) | ![Optical Holo v76 CLI Mission Runner templates capture](docs/captures/holo-cli-templates-v76.png) |
 
-| Automations Chips, Simulator & Checklist (`1440x900`) |
-| --- |
-| ![Optical Holo v73 Automations filter chips and simulator capture](docs/captures/holo-compare-sim-v73.png) |
-
-Earlier Optical Holo v66 and v61/v62 captures remain archived under [docs/captures/](docs/captures/).
+Earlier Optical Holo v73 (`holo-stage-ops-v73.png`, `holo-command-palette-v73.png`, `holo-compare-sim-v73.png`), v66, and v61/v62 captures remain archived under [docs/captures/](docs/captures/).
 
 ## Quickstart
 
@@ -123,7 +121,7 @@ python3 -m cavalier.bridge.server
 CAVALIER_ENV_FILE="$HOME/.config/cavalier/runtime.env" ./scripts/start-cavalier.sh
 ```
 
-### 4. Run offline verification (`417` Cavalier checks baseline)
+### 4. Run offline verification (`430` Cavalier checks baseline)
 
 ```sh
 python3 -m py_compile $(find cavalier -name '*.py' | sort)
@@ -136,7 +134,7 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Optical Holo v73 cockpit (`cavalier/ui/`, v1.9) | Ready (R3 to R7 `CLEAN_PASS`; `94cc7031` pending R9 delta) | Operations & Attention (`brief.ops`), Thermal Guard, Unified Command Palette (fail-closed `nav_only === true`), Zero-Write Simulator, Compare modal, PR Checklist, Case filter chips, WoL radar, CLI Mission Runner |
+| 5-bay Optical Holo v76 cockpit (`cavalier/ui/`, v1.12) | Ready (R3 to R11 `CLEAN_PASS`; `6b2d5e9a` pending R12 delta) | Read-only Queue Audit modal, CLI `MISSION_TEMPLATES` + `Load into Form`, Honest Fleet Readiness Pill, Checksummed `brief.md` + `.sha256`, Studio draft search/filter, Unified Command Palette, WoL radar |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |
