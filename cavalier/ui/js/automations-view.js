@@ -774,12 +774,14 @@ function render() {
       </div>
     </div>
     <div id="mc-auto-flash" class="mc-auto-flash is-${st.flash ? esc(st.flash.tone) : "info"}" role="status" ${st.flash && st.flash.msg ? "" : "hidden"}>${st.flash ? esc(st.flash.msg) : ""}</div>
+    <div class="mc-ops-mob-lead" id="mc-ops-mob-lead" aria-label="Operations triage summary"></div>
     <div class="mc-digest-mount" id="mc-readiness-digest-mount" aria-live="polite"></div>
     ${kpiHtml()}
     <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
     <div class="mc-auto-body">${body}</div>`;
   hydrateCaseFilterChipsDom();
   hydratePrChecklistDom();
+  hydrateOpsMobileLeadDom();
   hydrateReadinessDigestDom();
   hydrateSchedulePreviewDom();
   if (hadFocus) {
@@ -845,6 +847,7 @@ window.addEventListener("cavalier:locked", () => {
   digestState.loading = false;
   digestState.data = null;
   digestState.error = "";
+  opsMobDiag.open = false;
 });
 
 const digestState = {
@@ -854,6 +857,117 @@ const digestState = {
   data: null,
   error: "",
 };
+
+const opsMobDiag = {
+  open: false,
+  tab: "digest",
+};
+
+function hydrateOpsMobileLeadDom() {
+  if (!st.root) return;
+  const host = st.root.querySelector("#mc-ops-mob-lead");
+  if (!host) return;
+  host.textContent = "";
+  const ov = st.overview || {};
+  const kpis = ov.kpis || {};
+  const rbs = Array.isArray(ov.runbooks) ? ov.runbooks : [];
+  const openDossiers = Number(kpis.open_dossiers || 0);
+  const stagedReplies = Number(kpis.staged_auto_replies || 0);
+  const pausedRbs = rbs.filter((r) => !(Boolean(Number(r.enabled ?? r.active ?? 0)) || r.enabled === true)).length;
+
+  const top = document.createElement("div");
+  top.className = "mc-ops-mob-top";
+
+  const stats = document.createElement("div");
+  stats.className = "mc-ops-mob-stats";
+  const mkStat = (num, lbl) => {
+    const sp = document.createElement("span");
+    sp.className = "mc-ops-mob-stat";
+    sp.textContent = `${num} ${lbl}`;
+    return sp;
+  };
+  stats.appendChild(mkStat(openDossiers, openDossiers === 1 ? "open dossier" : "open dossiers"));
+  stats.appendChild(mkStat(stagedReplies, stagedReplies === 1 ? "staged reply" : "staged replies"));
+  stats.appendChild(mkStat(pausedRbs, pausedRbs === 1 ? "runbook paused" : "runbooks paused"));
+
+  const diagBtn = document.createElement("button");
+  diagBtn.type = "button";
+  diagBtn.id = "btn-ops-mob-diag";
+  diagBtn.className = `hw-btn hw-btn-sm mc-ops-mob-diag-btn${opsMobDiag.open ? " is-active" : ""}`;
+  diagBtn.setAttribute("aria-expanded", String(opsMobDiag.open));
+  diagBtn.textContent = opsMobDiag.open ? "Close Diagnostics" : "Diagnostics";
+  diagBtn.addEventListener("click", () => {
+    opsMobDiag.open = !opsMobDiag.open;
+    if (opsMobDiag.open) {
+      if (opsMobDiag.tab === "digest" && !digestState.open) loadReadinessDigest();
+      else if (opsMobDiag.tab !== "digest") {
+        st.view = "runbooks";
+        render();
+        loadSchedulePreview("");
+        if (opsMobDiag.tab === "audit") loadScheduleAudit("");
+        else if (opsMobDiag.tab === "health") loadRunbookHealth("");
+        return;
+      }
+    }
+    hydrateOpsMobileLeadDom();
+  });
+
+  top.appendChild(stats);
+  top.appendChild(diagBtn);
+  host.appendChild(top);
+
+  if (opsMobDiag.open) {
+    const seg = document.createElement("div");
+    seg.className = "mc-ops-mob-seg";
+    seg.setAttribute("role", "tablist");
+    seg.setAttribute("aria-label", "Diagnostics sections");
+    const tabs = [
+      { id: "digest", label: "Digest" },
+      { id: "next", label: "Next Runs" },
+      { id: "audit", label: "Audit" },
+      { id: "health", label: "Health" },
+    ];
+    tabs.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.role = "tab";
+      b.className = `mc-ops-mob-seg-btn${opsMobDiag.tab === t.id ? " is-active" : ""}`;
+      b.setAttribute("aria-selected", String(opsMobDiag.tab === t.id));
+      b.setAttribute("data-ops-diag-tab", t.id);
+      b.textContent = t.label;
+      b.addEventListener("click", () => {
+        opsMobDiag.tab = t.id;
+        if (t.id === "digest") {
+          schedState.open = false;
+          auditState.open = false;
+          healthState.open = false;
+          loadReadinessDigest();
+          hydrateSchedulePreviewDom();
+        } else {
+          digestState.open = false;
+          hydrateReadinessDigestDom();
+          st.view = "runbooks";
+          render();
+          loadSchedulePreview("");
+          if (t.id === "audit") {
+            healthState.open = false;
+            loadScheduleAudit("");
+          } else if (t.id === "health") {
+            auditState.open = false;
+            loadRunbookHealth("");
+          } else {
+            auditState.open = false;
+            healthState.open = false;
+          }
+        }
+        hydrateOpsMobileLeadDom();
+      });
+      seg.appendChild(b);
+    });
+    host.appendChild(seg);
+  }
+  st.root.classList.toggle("is-ops-mob-diag-open", opsMobDiag.open);
+}
 
 const HUMAN_REASON_LABELS = Object.freeze({
   ok: "Healthy",
@@ -2375,6 +2489,8 @@ function init() {
   window.addEventListener("cavalier:open-inspector", (e) => {
     const tgt = e && e.detail && e.detail.target ? String(e.detail.target) : "";
     if (tgt !== "schedule-audit" && tgt !== "runbook-health") return;
+    opsMobDiag.open = true;
+    opsMobDiag.tab = tgt === "schedule-audit" ? "audit" : "health";
     st.view = "runbooks";
     render();
     loadSchedulePreview("");

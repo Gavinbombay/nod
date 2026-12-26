@@ -60,6 +60,12 @@ export function createTimeline(ctx) {
   function humanizeTickerDetail(raw) {
     let s = String(raw || "").trim();
     if (!s) return "";
+    s = s.replace(/(?:Fetched\s+\d+,\s*)?new=(\d+),\s*drafted=(\d+)/gi, (_m, nNew, nDraft) => {
+      const a = Number(nNew || 0);
+      const b = Number(nDraft || 0);
+      if (a === 0 && b === 0) return "No new posts";
+      return `${a} new, ${b} drafted`;
+    });
     s = s.replace(/\bverdict=([A-Z0-9_]+)\b/g, (_m, code) => {
       if (Object.prototype.hasOwnProperty.call(TICKER_VERDICT_LABELS, code)) {
         return TICKER_VERDICT_LABELS[code];

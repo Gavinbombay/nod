@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=94";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=95";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -652,9 +652,14 @@ export function createFleetView(ctx) {
           <div class="fleet-dials-row" id="fleet-dials-root"></div>
         </div>
         <div class="fleet-standby-row" id="fleet-standby-root"></div>
-        <div class="fleet-runway-panel" id="fleet-runway-panel" aria-live="polite"></div>
         <div class="fleet-power-panel" id="fleet-power-panel"></div>
-        <div class="fleet-receipts-panel" id="fleet-receipts-panel"></div>
+        <div class="fleet-mob-diag-bar" id="fleet-mob-diag-bar">
+          <button type="button" class="hw-btn hw-btn-sm fleet-mob-diag-btn" id="btn-fleet-mob-diag" aria-expanded="false" aria-controls="fleet-diag-sheet">System Diagnostics (Runway &amp; Receipts)</button>
+        </div>
+        <div class="fleet-diag-sheet" id="fleet-diag-sheet">
+          <div class="fleet-runway-panel" id="fleet-runway-panel" aria-live="polite"></div>
+          <div class="fleet-receipts-panel" id="fleet-receipts-panel"></div>
+        </div>
         <div class="fleet-jobs-head">
           <span class="hud-section-label">Diffuser Jobs</span>
           <span class="mono muted fleet-jobs-sub" id="fleet-jobs-sub"></span>
@@ -681,6 +686,19 @@ export function createFleetView(ctx) {
       renderFleetVitalsRibbon();
       renderFleetRunwayPanel();
       loadFleetRunway(false);
+      const diagBtn = $("btn-fleet-mob-diag");
+      const diagSheet = $("fleet-diag-sheet");
+      if (diagBtn && diagSheet && !diagBtn.dataset.bound) {
+        diagBtn.dataset.bound = "1";
+        diagBtn.addEventListener("click", () => {
+          const on = !diagSheet.classList.contains("is-mob-open");
+          diagSheet.classList.toggle("is-mob-open", on);
+          diagBtn.classList.toggle("is-active", on);
+          diagBtn.setAttribute("aria-expanded", String(on));
+          diagBtn.textContent = on ? "Hide System Diagnostics" : "System Diagnostics (Runway & Receipts)";
+          if (on) loadFleetRunway(false);
+        });
+      }
       renderPowerPanel();
       renderFleetReceiptsPanel();
       applyFleetView();
@@ -909,7 +927,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=94");
+      mod = await import("/spatial-fleet.js?v=95");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1628,6 +1646,14 @@ export function createFleetView(ctx) {
     runwayState.pendingScroll = false;
     runwayState.data = null;
     runwayState.error = "";
+    const sheet = $("fleet-diag-sheet");
+    if (sheet) sheet.classList.remove("is-mob-open");
+    const dBtn = $("btn-fleet-mob-diag");
+    if (dBtn) {
+      dBtn.classList.remove("is-active");
+      dBtn.setAttribute("aria-expanded", "false");
+      dBtn.textContent = "System Diagnostics (Runway & Receipts)";
+    }
   });
 
   window.addEventListener("cavalier:open-inspector", (e) => {
@@ -1635,6 +1661,14 @@ export function createFleetView(ctx) {
     if (tgt !== "fleet-runway") return;
     if (state && !state.authenticated) return;
     runwayState.pendingScroll = true;
+    const sheet = $("fleet-diag-sheet");
+    const dBtn = $("btn-fleet-mob-diag");
+    if (sheet) sheet.classList.add("is-mob-open");
+    if (dBtn) {
+      dBtn.classList.add("is-active");
+      dBtn.setAttribute("aria-expanded", "true");
+      dBtn.textContent = "Hide System Diagnostics";
+    }
     const el = $("fleet-runway-panel");
     if (el) {
       loadFleetRunway(true);

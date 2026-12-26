@@ -6554,7 +6554,7 @@ html[data-theme="holo"][data-spatial="on"] { --ink-muted: #93AABD; }
     background: rgba(4, 14, 26, 0.45); border: 1px solid rgba(var(--holo-a-rgb), 0.24); color: var(--ink-secondary); font-size: 10.5px; padding: 3px 8px; min-height: 0; border-radius: 999px; box-shadow: none;
   }
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-head-bar .hw-btn:hover { border-color: rgba(var(--holo-a-rgb), 0.55); color: var(--ink); }
-  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-log { padding: 12px 16px; gap: 12px; }
+  html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-log { padding: 12px 16px 52px; gap: 12px; }
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-turn { max-width: 100%; }
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-msg {
     max-width: 100%; background: transparent; border: 0; border-radius: 0; padding: 2px 0 2px 12px; font-size: 14.2px; line-height: 1.58; position: relative; box-shadow: none;
@@ -10082,9 +10082,10 @@ html[data-hud="holo"] .halt-banner,
     font-size: 13px;
   }
   .swipe-reply-input {
-    min-height: 60px;
-    max-height: 92px;
-    font-size: 13px;
+    min-height: 96px;
+    max-height: 150px;
+    font-size: 16px;
+    line-height: 1.45;
   }
   .swipe-actions-bar {
     gap: 6px;
@@ -11279,8 +11280,8 @@ html[data-hud="holo"] .hcw-rcpt-check:hover:not(:disabled) {
 /* Eye-check polish 1: Holo left chat wing bottom clearance above quick-prompt pills */
 @media (min-width: 1180px) {
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-log {
-    padding-bottom: 34px !important;
-    scroll-padding-bottom: 34px;
+    padding-bottom: 52px !important;
+    scroll-padding-bottom: 52px;
   }
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters,
   html[data-hud="holo"] .mfd-shell.is-holo-stage .chat-starters-compact {
@@ -14592,5 +14593,182 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+/* R31: Mobile UX Pass 2 (<=899px ONLY; 1440x900 Holo Stage untouched) */
+.cli-pf-mob-bar,
+.mc-ops-mob-lead,
+.fleet-mob-diag-bar {
+  display: none;
+}
+html body .chat-log,
+html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
+  padding-bottom: 52px;
+}
+
+@media (max-width: 899px) {
+  /* Single-row 44px #runs-submodes on mobile */
+  html body #runs-submodes.submode-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html body #runs-submodes .submode-pill {
+    min-height: 44px;
+    padding: 0 6px;
+    justify-content: center;
+    font-size: 12px;
+    min-width: 0;
+  }
+
+  /* Projects: 1 calm human readiness bar + System Checks toggle */
+  html body .cli-pf-mob-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(10, 16, 26, 0.84);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body .cli-pf-mob-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: var(--ink-muted);
+  }
+  html body .cli-pf-mob-dot.is-emerald { background: var(--emerald, #34d399); }
+  html body .cli-pf-mob-dot.is-amber { background: var(--amber, #fbbf24); }
+  html body .cli-pf-mob-dot.is-red { background: var(--crimson, #f87171); }
+  html body .cli-pf-mob-text {
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: 12.5px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  html body .cli-pf-mob-toggle {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  html body #cli-preflight-mount:not(.is-mob-open) .cli-pf-bar,
+  html body #cli-preflight-mount:not(.is-mob-open) .cli-rcpt-audit,
+  html body #cli-preflight-mount:not(.is-mob-open) .cli-pf-note {
+    display: none;
+  }
+
+  /* Ops: Triage Lead Card + Diagnostics segmented sheet */
+  html body #page-automations .mc-ops-mob-lead {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    background: rgba(10, 16, 26, 0.88);
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body #page-automations .mc-ops-mob-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+  }
+  html body #page-automations .mc-ops-mob-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  html body #page-automations .mc-ops-mob-stat {
+    font-size: 12px;
+    color: var(--ink);
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  html body #page-automations .mc-ops-mob-diag-btn {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  html body #page-automations .mc-ops-mob-seg {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html body #page-automations .mc-ops-mob-seg-btn {
+    min-height: 40px;
+    padding: 0 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--ink-secondary);
+    font-size: 11.5px;
+    cursor: pointer;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html body #page-automations .mc-ops-mob-seg-btn.is-active {
+    border-color: rgba(var(--holo-a-rgb, 56, 189, 248), 0.55);
+    background: rgba(var(--holo-a-rgb, 56, 189, 248), 0.16);
+    color: var(--ink);
+  }
+  html body #page-automations .mc-auto-kpis,
+  html body #page-automations [data-mc-digest-toggle="1"] {
+    display: none;
+  }
+  html body #page-automations #mc-auto-root:not(.is-ops-mob-diag-open) #mc-readiness-digest-mount,
+  html body #page-automations #mc-auto-root:not(.is-ops-mob-diag-open) #mc-sched-preview-mount {
+    display: none;
+  }
+
+  /* Fleet: lead with NUC + GPUs + Power; collapse Runway + Receipts into System Diagnostics sheet */
+  html body #page-system .fleet-mob-diag-bar {
+    display: flex;
+    margin: 12px 0 8px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html body #page-system .fleet-mob-diag-btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    border-radius: 12px;
+  }
+  html body #page-system #fleet-diag-sheet:not(.is-mob-open) {
+    display: none;
+  }
+
+  /* Unified cross-tab mobile rhythm (14px gutters, 12px card radii, 16px form inputs, 44px primary buttons) */
+  html body .mfd-page .mfd-input,
+  html body .mfd-page .mfd-textarea,
+  html body .mfd-page select.mfd-input {
+    font-size: 16px;
+  }
+  html body .mc-auto-shell {
+    padding: 14px 14px 88px;
+  }
+  html body #page-dispatch #btn-cli-launch,
+  html body #page-dispatch #btn-cli-council {
+    min-height: 44px;
+    border-radius: 12px;
   }
 }

@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=94";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=94";
+import { renderUnifiedDiff } from "./diff-compare.js?v=95";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=95";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -977,6 +977,7 @@ export function createCliAgentsPanel(ctx) {
   const pfState = {
     seq: 0,
     loading: false,
+    mobSheetOpen: false,
     data: null,
     error: "",
     lastKey: "",
@@ -994,6 +995,7 @@ export function createCliAgentsPanel(ctx) {
   window.addEventListener("cavalier:locked", () => {
     pfState.seq += 1;
     pfState.loading = false;
+    pfState.mobSheetOpen = false;
     pfState.data = null;
     pfState.error = "";
     pfState.lastKey = "";
@@ -1125,6 +1127,7 @@ export function createCliAgentsPanel(ctx) {
     const cliTab = document.querySelector("#runs-submodes [data-runs-tab=cli]");
     if (cliTab) cliTab.click();
     const mount = rootEl() && rootEl().querySelector("#cli-preflight-mount");
+    pfState.mobSheetOpen = true;
     if (mount) {
       loadReceiptsAudit(true);
       try { mount.scrollIntoView({ block: "nearest" }); } catch {}
@@ -1203,14 +1206,55 @@ export function createCliAgentsPanel(ctx) {
     const mount = root.querySelector("#cli-preflight-mount");
     if (!mount) return;
     mount.textContent = "";
-
-    const bar = document.createElement("div");
-    bar.className = "cli-pf-bar mono";
-    bar.setAttribute("data-cli-preflight-bar", "1");
+    mount.classList.toggle("is-mob-open", pfState.mobSheetOpen);
 
     const d = pfState.data && typeof pfState.data === "object" ? pfState.data : null;
     const rd = d ? String(d.readiness || "unknown").toLowerCase() : "unknown";
     const tone = rd === "ready" ? "emerald" : rd === "warn" ? "amber" : rd === "blocked" ? "red" : "muted";
+
+    // R31 mobile calm 1-line readiness bar + System Checks toggle (hidden on >=900px desktop)
+    const mobBar = document.createElement("div");
+    mobBar.className = "cli-pf-mob-bar";
+    mobBar.setAttribute("data-cli-pf-mob-bar", "1");
+    const mobDot = document.createElement("span");
+    mobDot.className = `cli-pf-mob-dot is-${tone}`;
+    mobDot.setAttribute("aria-hidden", "true");
+    const mobTxt = document.createElement("span");
+    mobTxt.className = "cli-pf-mob-text";
+    if (pfState.error) {
+      mobTxt.textContent = pfState.error;
+    } else if (pfState.loading && !d) {
+      mobTxt.textContent = "Checking workspace readiness...";
+    } else if (d && d.checks && typeof d.checks === "object") {
+      const wsInfo = d.checks.workspace || d.checks.git || {};
+      const brName = String(wsInfo.branch || "workspace");
+      const concInfo = d.checks.concurrency || {};
+      const maxSlots = Number(concInfo.max_concurrent || 2);
+      const openSlots = Math.max(0, maxSlots - Number(concInfo.active_runs || 0));
+      const rdLabel = rd === "ready" ? "Ready" : rd === "warn" ? "Caution" : rd === "blocked" ? "Blocked" : "Checking";
+      const slotWord = openSlots === 1 ? "slot" : "slots";
+      mobTxt.textContent = `${rdLabel} on ${brName} - ${openSlots} ${slotWord} open`;
+    } else {
+      mobTxt.textContent = "Workspace checks ready";
+    }
+    const mobBtn = document.createElement("button");
+    mobBtn.type = "button";
+    mobBtn.id = "btn-cli-mob-checks";
+    mobBtn.className = `hw-btn hw-btn-sm cli-pf-mob-toggle${pfState.mobSheetOpen ? " is-active" : ""}`;
+    mobBtn.setAttribute("aria-expanded", String(pfState.mobSheetOpen));
+    mobBtn.textContent = pfState.mobSheetOpen ? "Hide Checks" : "System Checks";
+    mobBtn.addEventListener("click", () => {
+      pfState.mobSheetOpen = !pfState.mobSheetOpen;
+      renderMissionPreflightDom();
+    });
+    mobBar.appendChild(mobDot);
+    mobBar.appendChild(mobTxt);
+    mobBar.appendChild(mobBtn);
+    mount.appendChild(mobBar);
+
+    const bar = document.createElement("div");
+    bar.className = "cli-pf-bar mono";
+    bar.setAttribute("data-cli-preflight-bar", "1");
 
     const pill = document.createElement("span");
     pill.className = `mc-badge is-${tone} mono`;
