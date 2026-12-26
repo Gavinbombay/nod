@@ -15677,3 +15677,49 @@ html body .swipe-source-text.is-expanded {
     padding: 0 14px;
   }
 }
+
+/* R38: Desktop Social Swipe Deck Keyboard Ergonomics Legend Pill (hidden on mobile <=899px) */
+.swipe-kbd-host {
+  margin-top: 6px;
+}
+.swipe-kbd-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.swipe-kbd-toggle {
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ink-muted, #94a3b8);
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(8, 15, 26, 0.56);
+}
+.swipe-kbd-toggle:hover {
+  color: #ecfeff;
+  border-color: rgba(var(--holo-a-rgb, 103, 232, 249), 0.36);
+}
+.swipe-kbd-legend {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: #cbd5e1;
+  border: 1px solid rgba(var(--holo-a-rgb, 103, 232, 249), 0.24);
+  background: rgba(6, 14, 26, 0.78);
+}
+.swipe-kbd-legend.hidden {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  html body .swipe-kbd-host,
+  html body .swipe-kbd-bar,
+  html body #swipe-kbd-legend {
+    display: none !important;
+  }
+}

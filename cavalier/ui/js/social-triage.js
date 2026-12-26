@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=104";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=104";
+import { getPersona } from "/js/persona-store.js?v=105";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=105";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -11,7 +11,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=104";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=104";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=105";
 
 export function createSocialTriage(ctx) {
   const {
@@ -45,13 +45,79 @@ export function createSocialTriage(ctx) {
   const swipeDraftCache = new Map();
   const swipeSourceExpanded = new Set();
   let swipeSourceCopyTimer = 0;
+  let swipeKbdLegendOpen = false;
 
   function clearSwipeSourceState() {
     swipeSourceExpanded.clear();
+    swipeKbdLegendOpen = false;
     if (swipeSourceCopyTimer) {
       clearTimeout(swipeSourceCopyTimer);
       swipeSourceCopyTimer = 0;
     }
+  }
+
+  function isSwipeTypingTarget(el) {
+    if (!el) return false;
+    const tag = (el.tagName || "").toLowerCase();
+    if (tag === "textarea" || tag === "input" || tag === "select") return true;
+    if (el.isContentEditable) return true;
+    if (typeof el.closest === "function" && el.closest('[contenteditable="true"], [contenteditable=""]')) return true;
+    return false;
+  }
+
+  function hasOpenModalOverlay() {
+    const ids = ["pin-gate", "cmd-palette", "deck-overview", "shortcut-hud", "queue-audit-modal", "artifact-modal"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el && !el.hidden && !el.classList.contains("hidden") && getComputedStyle(el).display !== "none") {
+        return true;
+      }
+    }
+    const dialogs = document.querySelectorAll('[role="dialog"]:not(.hidden):not([hidden]), [aria-modal="true"]:not(.hidden):not([hidden])');
+    for (const d of dialogs) {
+      if (getComputedStyle(d).display !== "none") return true;
+    }
+    return false;
+  }
+
+  function syncSwipeKbdLegendDom() {
+    const leg = document.getElementById("swipe-kbd-legend");
+    const btn = document.getElementById("btn-swipe-kbd-help");
+    if (leg) leg.classList.toggle("hidden", !swipeKbdLegendOpen);
+    if (btn) btn.setAttribute("aria-expanded", String(swipeKbdLegendOpen));
+  }
+
+  function toggleSwipeKbdLegend() {
+    swipeKbdLegendOpen = !swipeKbdLegendOpen;
+    syncSwipeKbdLegendDom();
+  }
+
+  function mountSwipeKbdLegend(hostEl) {
+    if (!hostEl) return;
+    hostEl.textContent = "";
+    const row = document.createElement("div");
+    row.className = "swipe-kbd-bar";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btn-swipe-kbd-help";
+    btn.className = "hw-btn hw-btn-sm swipe-kbd-toggle mono";
+    btn.setAttribute("aria-controls", "swipe-kbd-legend");
+    btn.setAttribute("aria-expanded", String(swipeKbdLegendOpen));
+    btn.textContent = "Keys (?)";
+    btn.addEventListener("click", () => {
+      toggleSwipeKbdLegend();
+    });
+
+    const leg = document.createElement("div");
+    leg.id = "swipe-kbd-legend";
+    leg.className = swipeKbdLegendOpen ? "swipe-kbd-legend mono" : "swipe-kbd-legend mono hidden";
+    leg.setAttribute("role", "note");
+    leg.textContent = "E Expand · C Copy · U Undo · Left Pass · ? Help";
+
+    row.appendChild(btn);
+    row.appendChild(leg);
+    hostEl.appendChild(row);
   }
 
   async function copyPlainText(text) {
@@ -567,6 +633,7 @@ export function createSocialTriage(ctx) {
                   : `<button type="button" class="hw-btn swipe-btn-ask" id="btn-swipe-ask" title="Ask Cavalier to draft a receipt-backed reply"><span class="swipe-btn-long">Ask Cavalier</span><span class="swipe-btn-short">Ask Cavalier</span></button>`}
                 <button type="button" class="hw-btn hw-btn-primary swipe-btn-stage" id="btn-swipe-stage" title="Stage reply to Shaker for review (never auto-posts)"><span class="swipe-btn-long">Stage to Shaker</span><span class="swipe-btn-short">Stage</span><span class="swipe-btn-glyph" aria-hidden="true">&rarr;</span></button>
               </div>
+              <div id="swipe-kbd-host" class="swipe-kbd-host"></div>
             </div>
           </div>
         </article>
@@ -584,6 +651,7 @@ export function createSocialTriage(ctx) {
 
     const card = $("swipe-active-card");
     mountSwipeSourceBox($("swipe-source-wrap"), cur);
+    mountSwipeKbdLegend($("swipe-kbd-host"));
     const ta = $("swipe-reply-input");
     const cnt = $("swipe-char-count");
     const draftBtn = $("btn-inbox-draft") || $("btn-swipe-draft");
@@ -829,16 +897,53 @@ export function createSocialTriage(ctx) {
     if (!swipeKeyBound) {
       swipeKeyBound = true;
       window.addEventListener("keydown", (e) => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         const onDeck = (state.socialTab === "scout" && scoutViewMode === "swipe")
           || (state.socialTab === "inbox" && inboxViewMode === "swipe");
         if (state.activePage !== "social" || !onDeck) return;
-        const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
-        if (tag === "textarea" || tag === "input" || tag === "select") return;
-        if (e.key === "ArrowLeft") {
+        if (isSwipeTypingTarget(document.activeElement) || isSwipeTypingTarget(e.target)) return;
+        if (hasOpenModalOverlay()) return;
+        const k = String(e.key || "");
+        if (k === "ArrowLeft") {
           const btn = $("btn-swipe-pass");
           if (btn) { e.preventDefault(); btn.click(); }
+          return;
         }
-      });
+        const kl = k.toLowerCase();
+        if (kl === "e") {
+          const expBtn = $("btn-swipe-source-expand");
+          if (expBtn) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            expBtn.click();
+          }
+          return;
+        }
+        if (kl === "c") {
+          const copyBtn = $("btn-swipe-source-copy");
+          if (copyBtn) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            copyBtn.click();
+          }
+          return;
+        }
+        if (kl === "u") {
+          if (pendingPass && !pendingPass.settled) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            undoPendingPass();
+          }
+          return;
+        }
+        if (k === "?") {
+          if ($("swipe-kbd-legend")) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            toggleSwipeKbdLegend();
+          }
+        }
+      }, true);
     }
   }
 
