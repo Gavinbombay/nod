@@ -15136,3 +15136,29 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     font-size: 10px !important;
   }
 }
+
+/* R33b: Mobile concise Blinded Council button label (zero clipping on 320/390px; desktop >=900px untouched) */
+.cli-council-short {
+  display: none;
+}
+@media (max-width: 899px) {
+  html body #page-dispatch .cli-council-long {
+    display: none;
+  }
+  html body #page-dispatch .cli-council-short {
+    display: inline;
+  }
+  html body #page-dispatch #btn-cli-launch,
+  html body #page-dispatch #btn-cli-council {
+    padding: 0 10px;
+    font-size: 12.5px;
+    justify-content: center;
+  }
+}
+@media (max-width: 359px) {
+  html body #page-dispatch #btn-cli-launch,
+  html body #page-dispatch #btn-cli-council {
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+}

@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=99";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=99";
+import { renderUnifiedDiff } from "./diff-compare.js?v=100";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=100";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -952,7 +952,7 @@ export function createCliAgentsPanel(ctx) {
           <div class="cli-pf-strip" id="cli-preflight-mount" aria-live="polite"></div>
           <div class="cli-launch-foot">
             <button type="button" id="btn-cli-launch" class="hw-btn ${st.templateTarget === "council" ? "" : "hw-btn-primary"}${st.activeTemplateId && st.templateTarget !== "council" ? " is-recommended" : ""}" data-cli-act="launch" ${halted || st.busy ? "disabled" : ""}>${st.busy ? "Launching..." : "Launch Mission"}</button>
-            <button type="button" id="btn-cli-council" class="hw-btn ${st.templateTarget === "council" ? "hw-btn-primary is-recommended" : ""}" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt">Blinded Council (Luna vs Astra)</button>
+            <button type="button" id="btn-cli-council" class="hw-btn ${st.templateTarget === "council" ? "hw-btn-primary is-recommended" : ""}" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt"><span class="cli-council-long">Blinded Council (Luna vs Astra)</span><span class="cli-council-short">Blinded Council</span></button>
           </div>
           <div class="mc-note mono">${halted ? "HALT active: dispatch blocked (423)" : "Operator PIN enforced · Max 2 concurrent runs · Human-gated"}</div>
         </div>
