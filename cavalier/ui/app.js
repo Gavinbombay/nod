@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=79";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=80";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=79";
-import { createDebrief } from "/js/debrief.js?v=79";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=79";
-import { createDiffCompare } from "/js/diff-compare.js?v=79";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=79";
-import { createMobileGlass } from "/js/mobile-glass.js?v=79";
-import { createApprovalRail } from "/js/approval-rail.js?v=79";
-import { createCommandPalette } from "/js/command-palette.js?v=79";
-import { createTimeline } from "/js/timeline.js?v=79";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=79";
-import { createDeckOverview } from "/js/deck-overview.js?v=79";
-import { createFleetView } from "/js/fleet-view.js?v=79";
-import { createSocialTriage } from "/js/social-triage.js?v=79";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=79";
-import { createChatView } from "/js/chat-view.js?v=79";
-import { createMemoryView } from "/js/memory-view.js?v=79";
-import { createHoloDeck } from "/js/holo-deck.js?v=79";
-import { createHudDirector } from "/js/hud-director.js?v=79";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=79";
-import { createSocialHub } from "/js/social-hub.js?v=79";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=79";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=79";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=79";
-import { initOpsAttention } from "/js/ops-attention.js?v=79";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=79";
+import { createAppsDeck } from "/js/apps-deck.js?v=80";
+import { createDebrief } from "/js/debrief.js?v=80";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=80";
+import { createDiffCompare } from "/js/diff-compare.js?v=80";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=80";
+import { createMobileGlass } from "/js/mobile-glass.js?v=80";
+import { createApprovalRail } from "/js/approval-rail.js?v=80";
+import { createCommandPalette } from "/js/command-palette.js?v=80";
+import { createTimeline } from "/js/timeline.js?v=80";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=80";
+import { createDeckOverview } from "/js/deck-overview.js?v=80";
+import { createFleetView } from "/js/fleet-view.js?v=80";
+import { createSocialTriage } from "/js/social-triage.js?v=80";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=80";
+import { createChatView } from "/js/chat-view.js?v=80";
+import { createMemoryView } from "/js/memory-view.js?v=80";
+import { createHoloDeck } from "/js/holo-deck.js?v=80";
+import { createHudDirector } from "/js/hud-director.js?v=80";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=80";
+import { createSocialHub } from "/js/social-hub.js?v=80";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=80";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=80";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=80";
+import { initOpsAttention } from "/js/ops-attention.js?v=80";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=80";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=79");
+      mod = await import("/spatial-stage.js?v=80");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=79");
+      mod = await import("/spatial-core.js?v=80");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1929,7 +1929,28 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       renderSocial();
     },
   });
-  const studioHygiene = createStudioHygieneController({ api, queueAuditModal });
+  let lastStudioGroups = [];
+  let lastStudioItems = [];
+  const studioHygiene = createStudioHygieneController({
+    api,
+    queueAuditModal,
+    onBatchUpdate: () => {
+      if (state.socialTab !== "studio") return;
+      const bar = $("studio-filter-bar");
+      if (bar && lastStudioGroups.length) {
+        const curQ = String(state.studioQuery || "").trim().toLowerCase();
+        STUDIO_FILTER_CHIPS.forEach((ch) => {
+          const b = bar.querySelector(`[data-studio-filter="${ch.id}"]`);
+          if (!b) return;
+          const cnt = lastStudioGroups.filter((g) => studioGroupMatchesFilter(g, ch.id) && studioGroupMatchesQuery(g, curQ)).length;
+          b.textContent = `${ch.label} (${cnt})`;
+        });
+      }
+      if (state.studioFilter === "flagged" && !state.socialDirty && lastStudioItems.length) {
+        renderStudioDesk(lastStudioItems);
+      }
+    },
+  });
   if ($("btn-studio-queue-audit")) {
     $("btn-studio-queue-audit").addEventListener("click", () => queueAuditModal.open("all"));
   }
@@ -2172,6 +2193,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     }
     if (!socRes.ok || !socRes.data) return;
     state.socialItems = socRes.data.items || [];
+    studioHygiene.invalidateBatch();
     state.socialMeta = socRes.data;
     renderSocial();
     telemetryStore.publish("social", { items: state.socialItems, meta: state.socialMeta, media: state.socialMedia });
@@ -2398,6 +2420,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
 
   const STUDIO_FILTER_CHIPS = [
     { id: "all", label: "All" },
+    { id: "flagged", label: "Flagged" },
     { id: "drafting", label: "Drafting" },
     { id: "proofed", label: "Proofed" },
     { id: "media", label: "Media" },
@@ -2408,6 +2431,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
   function studioGroupMatchesFilter(g, f) {
     if (!f || f === "all") return true;
     const items = (g.posts || []).map((p) => p.item);
+    if (f === "flagged") return items.some((it) => studioHygiene.getDraftAuditState(it) === "flagged");
     if (f === "drafting") return items.some((it) => ["DRAFTING", "INBOX", "SAVED"].includes(String(it.status || "").toUpperCase()));
     if (f === "proofed") return items.some((it) => String(it.status || "").toUpperCase() === "PROOFED");
     if (f === "media") return items.some((it) => Boolean(String(it.media_path || "").trim()));
@@ -2450,7 +2474,10 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       return;
     }
 
+    lastStudioItems = studioItems;
     const allGroups = groupStudioThreads(studioItems);
+    lastStudioGroups = allGroups;
+    studioHygiene.hydrateBatch(studioItems);
     if ($("social-cnt-studio")) $("social-cnt-studio").textContent = String(allGroups.length);
 
     const curQ = String(state.studioQuery || "").trim().toLowerCase();

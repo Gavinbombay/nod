@@ -855,13 +855,25 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
   return { open, close, isOpen: () => Boolean(root && !root.hidden) };
 }
 
-/* R16-C: Canonical 4-field SHA-256-bound Read-Only Studio Hygiene Badge Controller.
- * Tracks per-draft monotonic request sequence numbers and normalized 4-field snapshots
- * ([article_title, body, media_path, cover_path]) so any edit immediately flips the
- * badge to "Stale - Re-check" and late out-of-order responses never mark edited text clean.
+/* R17-D1 + R16-C: Batch-Hydrated Canonical 4-Field SHA-256-Bound Studio Hygiene Controller.
+ * Hydrates Studio draft badges from ONE read-only GET /api/social/queue-audit?bucket=all
+ * call guarded by a monotonic batchSeq counter and cleared on cavalier:locked.
+ * Never overwrites active edits ("Stale - Re-check") or newer per-draft checks, and
+ * treats missing audit entries or inspected_sha256 mismatches strictly as "unknown".
  */
-export function createStudioHygieneController({ api, queueAuditModal }) {
+export function createStudioHygieneController({ api, queueAuditModal, onBatchUpdate }) {
   const entries = new Map();
+  const batchById = new Map();
+  const batchVerified = new Map();
+  let batchSeq = 0;
+  let batchHydrated = false;
+  let batchInFlight = false;
+
+  function itemCanonicalSnapshot(it) {
+    if (!it || typeof it !== "object") return "";
+    const body = it.final_text || it.proofed_reply || it.user_reply || "";
+    return canonicalInspectedJson(it.article_title, body, it.media_path, it.cover_path);
+  }
 
   function getOrCreateEntry(id) {
     let e = entries.get(id);
@@ -912,6 +924,19 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
         "Draft changed since last read-only audit snapshot. Save edits and click to re-check.",
       );
       btn.textContent = "Stale - Re-check";
+      btn.addEventListener("click", () => checkDraft(entry.id));
+      entry.mountEl.appendChild(btn);
+      return;
+    }
+
+    if (entry.state === "unknown") {
+      btn.className = "qa-hygiene-badge mono is-stale";
+      btn.setAttribute("data-hygiene-state", "unknown");
+      btn.setAttribute(
+        "title",
+        "Audit status unknown (missing from batch snapshot or hash mismatch). Click to re-check read-only.",
+      );
+      btn.textContent = "Unknown - Re-check";
       btn.addEventListener("click", () => checkDraft(entry.id));
       entry.mountEl.appendChild(btn);
       return;
@@ -975,6 +1000,137 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
     entry.mountEl.appendChild(btn);
   }
 
+  async function applyBatchDraftToEntry(entry, auditDraft, expectedSeq, expectedBatchSeq) {
+    if (!entry || entry.state === "stale") return;
+    if (entry.seq !== expectedSeq || expectedBatchSeq !== batchSeq) return;
+    const snap = currentSnapshot(entry);
+    if (!auditDraft || typeof auditDraft !== "object") {
+      entry.draft = null;
+      entry.serverSha = "";
+      entry.checkedSnapshot = "";
+      entry.state = "unknown";
+      renderBadge(entry);
+      return;
+    }
+    const serverSha = (typeof auditDraft.inspected_sha256 === "string" && SHA256_HEX_RE.test(auditDraft.inspected_sha256))
+      ? auditDraft.inspected_sha256
+      : "";
+    if (serverSha) {
+      const localSha = await computeCanonicalSha256Hex(snap);
+      if (entry.state === "stale" || entry.seq !== expectedSeq || expectedBatchSeq !== batchSeq) return;
+      if (currentSnapshot(entry) !== snap) {
+        entry.state = "stale";
+        renderBadge(entry);
+        return;
+      }
+      if (localSha && localSha !== serverSha) {
+        entry.draft = null;
+        entry.serverSha = "";
+        entry.checkedSnapshot = "";
+        entry.state = "unknown";
+        renderBadge(entry);
+        return;
+      }
+    }
+    entry.draft = auditDraft;
+    entry.serverSha = serverSha;
+    entry.checkedSnapshot = snap;
+    entry.state = "bound";
+    renderBadge(entry);
+  }
+
+  async function verifyBatchItem(it, myBatchSeq) {
+    const id = sanitizeDraftId(it && it.id);
+    if (!id) return;
+    const d = batchById.get(id);
+    if (!d || typeof d !== "object") {
+      batchVerified.set(id, { state: "unknown", snapshot: "", serverSha: "" });
+      return;
+    }
+    const snap = itemCanonicalSnapshot(it);
+    const serverSha = (typeof d.inspected_sha256 === "string" && SHA256_HEX_RE.test(d.inspected_sha256))
+      ? d.inspected_sha256
+      : "";
+    if (serverSha) {
+      const localSha = await computeCanonicalSha256Hex(snap);
+      if (myBatchSeq !== batchSeq) return;
+      if (localSha && localSha !== serverSha) {
+        batchVerified.set(id, { state: "unknown", snapshot: snap, serverSha });
+        return;
+      }
+    }
+    const findings = Array.isArray(d.findings)
+      ? d.findings.filter((f) => f && typeof f === "object")
+      : [];
+    batchVerified.set(id, {
+      state: findings.length > 0 ? "flagged" : "no_flags",
+      snapshot: snap,
+      serverSha,
+    });
+  }
+
+  async function hydrateBatch(studioItems = [], opts = {}) {
+    const force = Boolean(opts && opts.force);
+    if (!force && (batchHydrated || batchInFlight)) return;
+    const myBatchSeq = (batchSeq += 1);
+    batchInFlight = true;
+    const seqSnapshot = new Map();
+    for (const [id, e] of entries.entries()) {
+      seqSnapshot.set(id, e.seq);
+    }
+
+    try {
+      const res = await api("/api/social/queue-audit?bucket=all");
+      if (myBatchSeq !== batchSeq) return;
+      batchInFlight = false;
+      if (!res || !res.ok || !res.data) {
+        for (const [id, e] of entries.entries()) {
+          if (e.state === "checking" && e.seq === seqSnapshot.get(id)) {
+            e.state = "unknown";
+            renderBadge(e);
+          }
+        }
+        return;
+      }
+
+      batchById.clear();
+      batchVerified.clear();
+      const rawDrafts = Array.isArray(res.data.drafts) ? res.data.drafts : [];
+      for (const d of rawDrafts) {
+        if (!d || typeof d !== "object") continue;
+        const id = sanitizeDraftId(d.id);
+        if (id) batchById.set(id, d);
+      }
+
+      const items = Array.isArray(studioItems) ? studioItems : [];
+      await Promise.all(items.map((it) => verifyBatchItem(it, myBatchSeq)));
+      if (myBatchSeq !== batchSeq) return;
+
+      batchHydrated = true;
+
+      const mountUpdates = [];
+      for (const [id, e] of entries.entries()) {
+        if (e.state === "stale") continue;
+        const prevSeq = seqSnapshot.has(id) ? seqSnapshot.get(id) : e.seq;
+        if (e.seq !== prevSeq) continue;
+        mountUpdates.push(applyBatchDraftToEntry(e, batchById.get(id) || null, prevSeq, myBatchSeq));
+      }
+      await Promise.all(mountUpdates);
+      if (myBatchSeq !== batchSeq) return;
+
+      if (typeof onBatchUpdate === "function") onBatchUpdate();
+    } catch {
+      if (myBatchSeq !== batchSeq) return;
+      batchInFlight = false;
+      for (const [id, e] of entries.entries()) {
+        if (e.state === "checking" && e.seq === seqSnapshot.get(id)) {
+          e.state = "unknown";
+          renderBadge(e);
+        }
+      }
+    }
+  }
+
   async function checkDraft(rawId) {
     const id = sanitizeDraftId(rawId);
     if (!id) return;
@@ -988,7 +1144,7 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
       const res = await api(`/api/social/queue-audit?draft_id=${encodeURIComponent(id)}`);
       if (mySeq !== entry.seq) return;
       if (!res || !res.ok || !res.data) {
-        entry.state = "unavailable";
+        entry.state = res && res.status === 404 ? "unknown" : "unavailable";
         renderBadge(entry);
         return;
       }
@@ -996,7 +1152,7 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
         ? res.data.draft
         : (Array.isArray(res.data.drafts) && res.data.drafts[0] ? res.data.drafts[0] : null);
       if (!d || typeof d !== "object") {
-        entry.state = "unavailable";
+        entry.state = "unknown";
         renderBadge(entry);
         return;
       }
@@ -1039,7 +1195,17 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
       entry.serverSha = serverSha;
       entry.checkedSnapshot = liveSnapshot;
       entry.state = "bound";
+      batchById.set(id, d);
+      const findings = Array.isArray(d.findings)
+        ? d.findings.filter((f) => f && typeof f === "object")
+        : [];
+      batchVerified.set(id, {
+        state: findings.length > 0 ? "flagged" : "no_flags",
+        snapshot: liveSnapshot,
+        serverSha,
+      });
       renderBadge(entry);
+      if (typeof onBatchUpdate === "function") onBatchUpdate();
     } catch {
       if (mySeq !== entry.seq) return;
       entry.state = "unavailable";
@@ -1054,8 +1220,28 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
     entry.mountEl = mountEl;
     entry.readFields = readFields;
     const snap = currentSnapshot(entry);
+    if (entry.state === "stale") {
+      if (entry.checkedSnapshot && entry.checkedSnapshot === snap && entry.draft) {
+        entry.state = "bound";
+      }
+      renderBadge(entry);
+      return;
+    }
     if (entry.state === "bound" && entry.checkedSnapshot && entry.checkedSnapshot === snap) {
       renderBadge(entry);
+      return;
+    }
+    if (batchInFlight) {
+      entry.state = "checking";
+      renderBadge(entry);
+      return;
+    }
+    if (batchHydrated) {
+      const mySeq = entry.seq;
+      const myBatchSeq = batchSeq;
+      entry.state = "checking";
+      renderBadge(entry);
+      applyBatchDraftToEntry(entry, batchById.get(id) || null, mySeq, myBatchSeq);
       return;
     }
     checkDraft(id);
@@ -1066,10 +1252,8 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
     if (!id) return;
     const entry = entries.get(id);
     if (!entry) return;
-    // Advance seq so any in-flight check for pre-edit content cannot overwrite stale state.
-    if (entry.state === "checking") {
-      entry.seq += 1;
-    }
+    // Advance seq so any in-flight check or batch hydration cannot overwrite stale state.
+    entry.seq += 1;
     const snap = currentSnapshot(entry);
     if (entry.checkedSnapshot && snap === entry.checkedSnapshot && entry.draft) {
       entry.state = "bound";
@@ -1077,9 +1261,33 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
       entry.state = "stale";
     }
     renderBadge(entry);
+    if (typeof onBatchUpdate === "function") onBatchUpdate();
+  }
+
+  function getDraftAuditState(it) {
+    const id = sanitizeDraftId(it && it.id);
+    if (!id) return "unknown";
+    const entry = entries.get(id);
+    if (entry && entry.mountEl && document.contains(entry.mountEl)) {
+      if (entry.state !== "bound" || !entry.draft) return "unknown";
+      if (!entry.checkedSnapshot || currentSnapshot(entry) !== entry.checkedSnapshot) return "unknown";
+      const f = Array.isArray(entry.draft.findings)
+        ? entry.draft.findings.filter((x) => x && typeof x === "object")
+        : [];
+      return f.length > 0 ? "flagged" : "no_flags";
+    }
+    const v = batchVerified.get(id);
+    if (!v || (v.state !== "flagged" && v.state !== "no_flags")) return "unknown";
+    if (v.snapshot !== itemCanonicalSnapshot(it)) return "unknown";
+    return v.state;
   }
 
   function resetAll() {
+    batchSeq += 1;
+    batchHydrated = false;
+    batchInFlight = false;
+    batchById.clear();
+    batchVerified.clear();
     for (const e of entries.values()) {
       e.seq += 1;
     }
@@ -1087,5 +1295,9 @@ export function createStudioHygieneController({ api, queueAuditModal }) {
   }
 
   window.addEventListener("cavalier:locked", resetAll);
-  return { mountNode, notifyEdited, checkDraft, resetAll };
+  function invalidateBatch() {
+    batchHydrated = false;
+  }
+
+  return { hydrateBatch, invalidateBatch, mountNode, notifyEdited, checkDraft, getDraftAuditState, resetAll };
 }
