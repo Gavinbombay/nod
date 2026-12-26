@@ -189,3 +189,25 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Docs HEAD SHA:** The commit immediately following `8e533d6e` on `exp/factory-r19-docs` containing only docs, metadata-stripped synthetic v82 mobile capture (`holo-mobile-chat-v82.png`), and skill parity updates (`git diff 8e533d6e..HEAD -- cavalier/ src/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`436` checks):** `369` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
 - **Public Repository Note:** GitHub repository renamed to `https://github.com/Gavinbombay/Cavalier` (local consolidation branch not pushed to remote yet).
+
+## Rounds 20 to 22 Delta Audit Receipts (`3c2061f2..8daf4523`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R20 | `r20-luna-delta` | `3c2061f2..e5195e42` | `e5195e42` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | Read-only `preflight-diff` + `Compare Gates` UI (winner of R20 2-worktree shootout), Studio `Checking...` micro-polish |
+| R21 | `r21-luna-delta` | `e5195e42..be5fbe08` | `be5fbe08` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Mobile Studio CSS Grid `minmax(0,1fr)` inner-width clamp (`@media (max-width: 899px)`), `0` offenders at `320`/`390`/`899px` |
+| R22 | `r22-luna-delta` | `be5fbe08..8daf4523` | `8daf4523` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Mobile UX Pass 3: 4-tab recursive masked-overflow clamp (`Projects`/`Automations`/`Fleet`/`Deck`), `cavalier-mfd-v85` |
+
+### Round 20 Real 2-Worktree Shootout Record (`R20-A` / `R20-B`)
+
+- **Winner: Fork B (`be83cda1 -> 02a4d21a`, `preflight-diff`):** `3-1` (`99/100`). Read-only social preflight diff and gate transition explainer with closed privacy category allowlist, zero write paths, sequence-guarded client requests, and `textContent` rendering.
+- **Runner-up: Fork A (`4fa1d0d6`, `schedule-preview`):** `96/100`.
+- **Schema invariance:** `18`-table SQLite SHA-256 unchanged on both worktrees.
+
+## Round 22 Milestone Consolidation (`8daf4523`, Cavalier v1.22 / Optical Holo v85)
+
+- **Audited Runtime SHA:** `8daf4523` (`r22-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `8daf4523` on `exp/factory-r22-docs` containing only docs, metadata-stripped synthetic v85 mobile capture (`holo-mobile-studio-v85.png`), and skill parity updates (`git diff 8daf4523..HEAD -- cavalier/ src/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`443` checks):** `376` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).

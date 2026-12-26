@@ -103,3 +103,8 @@ Coordinate WoL/CLI work cleanly alongside the v73 read-only inspection and triag
 - **Canonical 4-field SHA-256 hygiene badge (`inspected_sha256`):** Studio binds each displayed hygiene status to the canonical SHA-256 digest of the inspected draft fields. Batch hydration uses sequence guards so older responses never overwrite newer edits; missing entries or hash mismatches fall back honestly to `unknown`.
 - **Batch `Flagged` filter chip:** Lets operators isolate drafts with failed, warning, or missing-evidence hygiene states without mutating database records or triggering auto-post.
 - **Strict shell cache headers:** `/`, `/index.html`, `/sw.js`, and `/manifest.json` send `Cache-Control: no-cache, no-store, must-revalidate` so edge proxies never serve stale service workers or outdated mobile layouts.
+
+## 11. Optical Holo v85 Preflight Diff & Masked-Overflow Gate
+
+- **Read-only `preflight-diff` (`Compare Gates`):** Compare gate transitions between two drafts using authenticated read-only endpoints with strict draft ID validation, closed privacy category allowlists, zero database writes, monotonically increasing client sequence checks, and `textContent` rendering. Invalidate in-flight requests and close the modal on lock events.
+- **Mobile CSS Grid `minmax(0,1fr)` & recursive masked-overflow gate:** Scope mobile width clamps strictly under `@media (max-width: 899px)` (and `640px`/`440px` refinements) so `>= 900px` desktop Optical Holo Stage geometry remains unchanged. Verify `0` inner horizontal overflow offenders recursively across `Projects`, `Automations`, `Fleet`, `Deck`, and `Studio` at `320x667`, `390x844`, and `899x900`.
