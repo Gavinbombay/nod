@@ -19,7 +19,7 @@
  * amber whisper) and halted (restrained crimson tint, slowed orbit). Rotation only runs while a
  * live field backs it, and stops entirely under prefers-reduced-motion.
  */
-import * as THREE from "/vendor/three.module.js?v=107";
+import * as THREE from "/vendor/three.module.js?v=108";
 
 const PALETTE = {
   champagne: 0xDFB977,

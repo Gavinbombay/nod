@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=107";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=108";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -322,7 +322,8 @@ export function createFleetView(ctx) {
   }
   function clCardHtml(c) {
     const load = fleetNum(c.load) === null ? 0 : Math.max(0, Math.min(1, c.load / 100));
-    return `<article class="cl-card is-${esc(c.kind)}" data-fleet-key="${esc(c.key)}" data-state="${esc(c.state)}" ${c.holoNode ? `data-holo-node="${esc(c.holoNode)}"` : ""} style="--cl-load:${load.toFixed(2)}">
+    const isStandby = c.kind === "gpu" && (c.state === "draining" || c.state === "offline");
+    return `<article class="cl-card is-${esc(c.kind)}${isStandby ? " is-mob-standby" : ""}" data-fleet-key="${esc(c.key)}" data-state="${esc(c.state)}" data-mob-standby="${isStandby ? "1" : "0"}" ${c.holoNode ? `data-holo-node="${esc(c.holoNode)}"` : ""} style="--cl-load:${load.toFixed(2)}">
       <header class="cl-head">
         <span class="cl-led is-${esc(c.state)}" data-p="led" aria-hidden="true"></span>
         <div class="cl-titles"><div class="cl-name" data-p="name">${esc(c.title)}</div><div class="cl-subtitle mono" data-p="sub">${esc(c.subtitle)}</div></div>
@@ -517,7 +518,7 @@ export function createFleetView(ctx) {
       });
       if (o[i].innerHTML !== f[i].innerHTML) o[i].innerHTML = f[i].innerHTML;
     }
-    ["class", "data-state", "style"].forEach((a) => {
+    ["class", "data-state", "data-mob-standby", "style"].forEach((a) => {
       const nv = newRoot.getAttribute(a);
       if (nv !== null && oldRoot.getAttribute(a) !== nv) oldRoot.setAttribute(a, nv);
     });
@@ -543,6 +544,7 @@ export function createFleetView(ctx) {
     if (root.getAttribute("data-sig") !== sig) {
       root.setAttribute("data-sig", sig);
       root.innerHTML = cards.map(clCardHtml).join("");
+      syncMobileStandbySummary();
       return;
     }
     const live = root.querySelectorAll(".cl-card");
@@ -646,6 +648,7 @@ export function createFleetView(ctx) {
           <div class="hud-section-label" style="margin-bottom:10px">GPUs &amp; NPUs</div>
           <div class="cl-host-strip" id="fleet-host-strip" aria-label="NUC host gauges"></div>
           <div class="fleet-bars fleet-cluster" id="fleet-bars-root"></div>
+          <div class="fleet-mob-standby-row" id="fleet-mob-standby-row" hidden></div>
           <div class="hud-section-label" style="margin:18px 0 10px">Cloud Lanes</div>
           <div class="cloud-lanes-row" id="fleet-cloud-root"></div>
           <div class="hud-section-label" style="margin:18px 0 10px">VRAM Dials</div>
@@ -706,6 +709,7 @@ export function createFleetView(ctx) {
     renderFleetBars(d);
     const sbRoot = $("fleet-standby-root");
     if (sbRoot) { const sb = fleetStandbyPillHtml(); sbRoot.innerHTML = sb; sbRoot.hidden = !sb; }
+    syncMobileStandbySummary();
     $("fleet-cloud-root").innerHTML = cloudHtml || emptyState("No cloud lanes reported by Diffuser.");
     $("fleet-dials-root").innerHTML = dialCards.join("") || emptyState("No local GPU telemetry available.", diff.online ? "Diffuser reports no GPU workers right now." : "Diffuser is unreachable.");
     renderPowerPanel();
@@ -927,7 +931,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=107");
+      mod = await import("/spatial-fleet.js?v=108");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1339,6 +1343,85 @@ export function createFleetView(ctx) {
   let powerBusyNode = "";
   let powerNotice = null;
   let confirmSleepNode = "";
+  let mobStandbyExpanded = false;
+
+  const MOB_STANDBY_POWER_STATES = new Set(["sleeping", "offline", "draining", "standby", "unknown"]);
+
+  function collectMobileStandbyLabels() {
+    const seen = new Set();
+    const labels = [];
+    const add = (rawName, tag) => {
+      const name = String(rawName || "").trim();
+      if (!name) return;
+      const k = name.toLowerCase();
+      if (seen.has(k)) return;
+      seen.add(k);
+      labels.push(tag ? `${name} (${tag})` : name);
+    };
+    const pData = telemetryStore.get("fleetPower");
+    const pNodes = pData && Array.isArray(pData.nodes) ? pData.nodes : [];
+    pNodes.forEach((n) => {
+      const st = String(n && n.state || "unknown").toLowerCase();
+      if (MOB_STANDBY_POWER_STATES.has(st)) {
+        add(String(n.id || "").toUpperCase(), st === "sleeping" ? "Sleeping" : st === "draining" ? "Draining" : "Standby");
+      }
+    });
+    const workers = fleetLiveWorkers();
+    workers.forEach((w) => {
+      const id = String(w.worker_id || "");
+      if (fleetIsNuc(id) || fleetIsCloud(id)) return;
+      const wSt = String(w.status || "unknown").toLowerCase();
+      const gpus = Array.isArray(w.gpus_live) && w.gpus_live.length ? w.gpus_live : (Array.isArray(w.gpus) ? w.gpus : []);
+      const shortName = fleetHostShort(id) || fleetDisplayName(id);
+      if (!gpus.length) {
+        add(shortName, "0 GPU");
+      } else if (wSt === "draining" || wSt === "offline") {
+        add(shortName, wSt === "draining" ? "Draining" : "Offline");
+      }
+    });
+    FLEET_HOSTS.filter((h) => !h.cloud).forEach((h) => {
+      const present = workers.some((w) => h.match.some((m) => String(w.worker_id || "").toLowerCase().includes(m)));
+      if (!present) add(h.short, "Offline");
+    });
+    return labels;
+  }
+
+  function syncMobileStandbySummary() {
+    const page = $("page-system");
+    if (page) page.classList.toggle("is-mob-standby-open", Boolean(mobStandbyExpanded));
+    const mount = $("fleet-mob-standby-row");
+    if (!mount) return;
+    const labels = collectMobileStandbyLabels();
+    mount.replaceChildren();
+    if (!labels.length) {
+      mount.hidden = true;
+      return;
+    }
+    mount.hidden = false;
+    const info = document.createElement("div");
+    info.className = "fleet-mob-standby-info";
+    const dot = document.createElement("span");
+    dot.className = "led-dot is-warn";
+    dot.setAttribute("aria-hidden", "true");
+    const txt = document.createElement("span");
+    txt.className = "fleet-mob-standby-text mono";
+    const noun = labels.length === 1 ? "standby node" : "standby nodes";
+    txt.textContent = `${labels.length} sleeping / ${noun}: ${labels.join(", ")}`;
+    info.appendChild(dot);
+    info.appendChild(txt);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btn-fleet-mob-standby";
+    btn.className = "hw-btn hw-btn-sm fleet-mob-standby-btn" + (mobStandbyExpanded ? " is-active" : "");
+    btn.setAttribute("aria-expanded", String(Boolean(mobStandbyExpanded)));
+    btn.textContent = mobStandbyExpanded ? "Collapse" : "Expand";
+    btn.addEventListener("click", () => {
+      mobStandbyExpanded = !mobStandbyExpanded;
+      syncMobileStandbySummary();
+    });
+    mount.appendChild(info);
+    mount.appendChild(btn);
+  }
 
   function fmtPowerSecs(s) {
     const n = fleetNum(s);
@@ -1540,7 +1623,8 @@ export function createFleetView(ctx) {
       ].filter(Boolean);
       const dis = halted || powerBusyNode === nid;
       const confirming = confirmSleepNode === nid;
-      return `<div class="fp-card" data-state="${esc(st)}">
+      const isMobStandby = MOB_STANDBY_POWER_STATES.has(st);
+      return `<div class="fp-card${isMobStandby ? " is-mob-standby" : ""}" data-state="${esc(st)}" data-mob-standby="${isMobStandby ? "1" : "0"}">
         <div class="fp-card-top">
           <span class="fp-node-name">${esc(nid.toUpperCase())}</span>
           <div class="fp-card-badges">${nodeReadinessPillHtml(n, topAge)}${tempPill}<span class="mc-badge is-${tone} mono">${esc(st.toUpperCase())}</span></div>
@@ -1583,6 +1667,7 @@ export function createFleetView(ctx) {
         if (btn) runFleetPowerAction(btn.getAttribute("data-fp-act"), btn.getAttribute("data-fp-node"));
       });
     }
+    syncMobileStandbySummary();
   }
 
   window.addEventListener("cavalier:power-updated", () => loadFleetPower(true));
@@ -1640,6 +1725,8 @@ export function createFleetView(ctx) {
   };
 
   window.addEventListener("cavalier:locked", () => {
+    mobStandbyExpanded = false;
+    syncMobileStandbySummary();
     runwayState.seq += 1;
     runwayState.loaded = false;
     runwayState.loading = false;
