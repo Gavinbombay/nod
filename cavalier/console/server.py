@@ -60,6 +60,7 @@ from . import updates_hub
 from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
+from .runbook_health import RunbookHealthEvaluator
 from .schedule_audit import ScheduleAuditor
 from .schedule_preview import SchedulePreviewer
 from .cli_agents import CliAgentEngine
@@ -594,6 +595,7 @@ class CavalierApp:
         self.automations = AutomationsHub(self.db)
         self.schedule_previewer = SchedulePreviewer(self.db)
         self.schedule_auditor = ScheduleAuditor(self.db)
+        self.runbook_health = RunbookHealthEvaluator(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
         self.mission_preflight = MissionPreflightChecker(self.db, self.cli_agents)
@@ -1189,6 +1191,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/rules",
                         "/api/automations/schedule-preview",
                         "/api/automations/schedule-audit",
+                        "/api/automations/runbook-health",
                         "/api/fleet/power",
                         "/api/fleet/runway",
                         "/api/power/status",
@@ -1689,6 +1692,21 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     tz=q_tz,
                 )
                 self._send_json(st_sa, res_sa)
+                return
+
+            if path == "/api/automations/runbook-health":
+                q_hours = (qs.get("hours") or ["24"])[0].strip()
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_rb_id = (raw_qs.get("runbook_id") or [""])[0] if "runbook_id" in raw_qs else None
+                q_at = (qs.get("at") or [""])[0].strip() or None
+                q_tz = (qs.get("tz") or [""])[0].strip() or None
+                st_rh, res_rh = app.runbook_health.evaluate(
+                    hours=q_hours,
+                    runbook_id=q_rb_id,
+                    at=q_at,
+                    tz=q_tz,
+                )
+                self._send_json(st_rh, res_rh)
                 return
 
             if path == "/api/automations/compare":
