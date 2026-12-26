@@ -13166,9 +13166,9 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     padding: 8px 10px;
     gap: 6px;
   }
-  #page-chat .chat-log {
-    padding: 10px 10px 24px !important;
-    scroll-padding-bottom: 24px !important;
+  html body #page-chat .chat-log {
+    padding: 10px 14px 52px !important;
+    scroll-padding-bottom: 52px !important;
   }
   #page-chat #chat-cap-row {
     position: static !important;
@@ -14802,4 +14802,79 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
 }
 .chat-log-wrap:has(.chat-empty-hero) #btn-chat-latest.chat-latest-btn {
   display: none !important;
+}
+
+/* R32: Mobile UX Pass 3 (<=899px ONLY; 1440x900 Holo Stage untouched) */
+@media (max-width: 899px) {
+  /* 1. Chat: hide probe jargon + redundant Automations shortcut; 44px mode/context buttons */
+  html body #page-chat #chat-budget-gauge,
+  html body #page-chat #chat-cap-row .mc-cap-auto {
+    display: none;
+  }
+  html body #page-chat #chat-cap-row .mc-mode-btn,
+  html body #page-chat #chat-cap-row .mc-ctx-add {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  /* 2. Memory & Connected Apps: clean stacked header, 44px controls, 16px inputs */
+  html body #page-memory .hud-head.memory-head {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 14px;
+  }
+  html body #page-memory .mem-view-seg .fleet-seg,
+  html body #page-memory #memory-search-form button,
+  html body #page-memory #memory-teach-form button,
+  html body #page-apps #apps-submodes .submode-pill {
+    min-height: 44px;
+  }
+  html body #page-memory .hud-stage,
+  html body #page-apps .hud-stage,
+  html body #page-dispatch .hud-stage {
+    border-radius: 12px;
+  }
+
+  /* 3. Dispatch & Memory: eliminate iOS zoom trap (16px font on ALL inputs/textareas/selects) + 44px presets */
+  html body #page-dispatch input,
+  html body #page-dispatch textarea,
+  html body #page-dispatch select,
+  html body #page-memory input,
+  html body #page-memory textarea,
+  html body #page-memory select {
+    font-size: 16px;
+  }
+  html body #page-dispatch input:not([type="checkbox"]):not([type="radio"]),
+  html body #page-dispatch select,
+  html body #page-memory input:not([type="checkbox"]):not([type="radio"]),
+  html body #page-memory select,
+  html body #page-dispatch .preset-row .hw-btn,
+  html body #page-dispatch .ai-assist-bar .hw-btn {
+    min-height: 44px;
+  }
+
+  /* 4. Deck: hide touchscreen <kbd> clutter, 44px buttons, 14px spacing, 12px card radii */
+  html body .dc-jump .kbd,
+  html body .dc-act .kbd {
+    display: none;
+  }
+  html body .dc-jump,
+  html body .dc-act {
+    min-height: 44px;
+  }
+  html body .deck-ov-grid {
+    gap: 14px;
+  }
+  html body .deck-card {
+    border-radius: 12px;
+  }
+  html body .focus-add input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  html body .focus-add button {
+    min-height: 44px;
+  }
 }

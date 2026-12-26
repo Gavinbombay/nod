@@ -12,9 +12,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/tokens.css?v=96">
-  <link rel="stylesheet" href="/styles.css?v=96">
-  <link rel="stylesheet" href="/css/mission-control.css?v=96">
+  <link rel="stylesheet" href="/css/tokens.css?v=97">
+  <link rel="stylesheet" href="/styles.css?v=97">
+  <link rel="stylesheet" href="/css/mission-control.css?v=97">
 </head>
 <body>
   <!-- ATMOSPHERIC PIN LOCK HERO GATE -->
@@ -534,7 +534,7 @@
               <div class="hud-head">
                 <div>
                   <h2 class="hud-title serif">Dispatch</h2>
-                  <div class="hud-stage-sub mono">8B Dry-Run Staging</div>
+                  <div class="hud-stage-sub mono">Draft &amp; Stage Posts</div>
                 </div>
                 <span id="disp-preflight-badge" class="status-dot-pill">Ready</span>
               </div>
@@ -601,7 +601,7 @@
             <div class="hud-head">
               <div>
                 <h2 class="hud-title serif">Nod Schedules</h2>
-                <div class="hud-stage-sub mono">Recurring jobs executed by Nod on NUC</div>
+                <div class="hud-stage-sub mono">Scheduled Checks</div>
               </div>
               <button type="button" id="btn-sched-refresh" class="hw-btn hw-btn-sm">Refresh</button>
             </div>
@@ -833,11 +833,11 @@
             <button type="button" class="apps-seg" data-family-page="memory" role="tab" aria-selected="false">Memory</button>
           </div>
           <div class="submode-bar" id="apps-submodes">
-            <button type="button" class="submode-pill is-active" data-apps-tab="integrations">Apps &amp; MCP</button>
+            <button type="button" class="submode-pill is-active" data-apps-tab="integrations"><span class="sk-desk">Apps &amp; MCP</span><span class="sk-mob">MCP</span></button>
             <button type="button" class="submode-pill" data-apps-tab="projects">Projects</button>
             <button type="button" class="submode-pill" data-apps-tab="updates">Updates</button>
-            <button type="button" class="submode-pill" data-apps-tab="vault">Encrypted Vault <span class="mono" id="cnt-vault">0</span></button>
-            <button type="button" class="submode-pill" data-apps-tab="trust">Trust &amp; Guardrails</button>
+            <button type="button" class="submode-pill" data-apps-tab="vault"><span class="sk-desk">Encrypted Vault</span><span class="sk-mob">Vault</span> <span class="mono" id="cnt-vault">0</span></button>
+            <button type="button" class="submode-pill" data-apps-tab="trust"><span class="sk-desk">Trust &amp; Guardrails</span><span class="sk-mob">Trust</span></button>
           </div>
 
           <!-- Apps & MCP Panel -->
@@ -1279,7 +1279,7 @@
     <div id="mfd-toast" class="mfd-toast hidden" role="status" aria-live="polite"></div>
   </div>
 
-  <script type="module" src="/app.js?v=96"></script>
-  <script type="module" src="/js/automations-view.js?v=96"></script>
+  <script type="module" src="/app.js?v=97"></script>
+  <script type="module" src="/js/automations-view.js?v=97"></script>
 </body>
 </html>
