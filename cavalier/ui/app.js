@@ -1,30 +1,31 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=105";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=106";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=105";
-import { createDebrief } from "/js/debrief.js?v=105";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=105";
-import { createDiffCompare } from "/js/diff-compare.js?v=105";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=105";
-import { createMobileGlass } from "/js/mobile-glass.js?v=105";
-import { createApprovalRail } from "/js/approval-rail.js?v=105";
-import { createCommandPalette } from "/js/command-palette.js?v=105";
-import { createTimeline } from "/js/timeline.js?v=105";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=105";
-import { createDeckOverview } from "/js/deck-overview.js?v=105";
-import { createFleetView } from "/js/fleet-view.js?v=105";
-import { createSocialTriage } from "/js/social-triage.js?v=105";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=105";
-import { createChatView } from "/js/chat-view.js?v=105";
-import { createMemoryView } from "/js/memory-view.js?v=105";
-import { createHoloDeck } from "/js/holo-deck.js?v=105";
-import { createHudDirector } from "/js/hud-director.js?v=105";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=105";
-import { createSocialHub } from "/js/social-hub.js?v=105";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=105";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=105";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=105";
-import { initOpsAttention } from "/js/ops-attention.js?v=105";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=105";
+import { createAppsDeck } from "/js/apps-deck.js?v=106";
+import { createDebrief } from "/js/debrief.js?v=106";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=106";
+import { createDiffCompare } from "/js/diff-compare.js?v=106";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=106";
+import { createMobileGlass } from "/js/mobile-glass.js?v=106";
+import { createApprovalRail } from "/js/approval-rail.js?v=106";
+import { createCommandPalette } from "/js/command-palette.js?v=106";
+import { createTimeline } from "/js/timeline.js?v=106";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=106";
+import { mountStudio280Meter, syncStudio280Meter, mountStudioDraftControls, scheduleStudioDraftSave, clearStudioDraftForThread, bindStudioDraftLockGuard } from "/js/studio-draft-autosave.js?v=106";
+import { createDeckOverview } from "/js/deck-overview.js?v=106";
+import { createFleetView } from "/js/fleet-view.js?v=106";
+import { createSocialTriage } from "/js/social-triage.js?v=106";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=106";
+import { createChatView } from "/js/chat-view.js?v=106";
+import { createMemoryView } from "/js/memory-view.js?v=106";
+import { createHoloDeck } from "/js/holo-deck.js?v=106";
+import { createHudDirector } from "/js/hud-director.js?v=106";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=106";
+import { createSocialHub } from "/js/social-hub.js?v=106";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=106";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=106";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=106";
+import { initOpsAttention } from "/js/ops-attention.js?v=106";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=106";
 (() => {
   "use strict";
 
@@ -813,7 +814,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=105");
+      mod = await import("/spatial-stage.js?v=106");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -863,7 +864,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=105");
+      mod = await import("/spatial-core.js?v=106");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2704,6 +2705,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
               ${mUrl ? `<div class="studio-media-wrap"><img src="${esc(mUrl)}" alt="Post ${idx + 1} media preview" class="studio-media-preview${isArticle ? " is-cover-5x2" : ""}" data-node-cover-img="${esc(it.id)}">${isArticle ? `<span class="soc-chip mono studio-cover-badge" data-node-cover-badge="${esc(it.id)}">Checking 5:2...</span>` : ""}</div>` : ""}
               <div class="ev-picker-mount" data-node-evidence-mount="${esc(it.id)}" hidden></div>
               <textarea class="thread-textarea" data-node-text="${esc(it.id)}" rows="${Math.min(10, Math.max(4, Math.ceil(body.length / 85) + 1))}" placeholder="Write Post ${idx + 1}...">${esc(body)}</textarea>
+              <div class="studio-280-mount" data-studio-280-mount="${esc(it.id)}"></div>
               ${charBudgetHtml(it.id, body.length, `Post ${idx + 1} of ${totalPosts}`, studioCharCap(it))}
               ${pfLeds}
             </div>
@@ -2726,6 +2728,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
             <button type="button" id="btn-thread-add-post" class="hw-btn hw-btn-sm">+ Add Post ${totalPosts + 1}</button>
           </div>
         </div>
+        <div id="studio-draft-bar-host" class="studio-draft-bar-host"></div>
         ${studioToolsHtml()}
         <div class="xpv-wrap ${state.studioPreviewOpen ? "" : "hidden"}" id="xpv-wrap" aria-live="off"></div>
         ${threadRailHtml(activeGroup)}
@@ -2849,6 +2852,73 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     });
 
     state.socialDirty = false;
+    bindStudioDraftLockGuard();
+    const baselinePosts = {};
+    activeGroup.posts.forEach((entry) => {
+      const it = entry.item;
+      const baseBody = it.final_text || it.proofed_reply || it.user_reply || "";
+      baselinePosts[String(it.id)] = {
+        text: baseBody,
+        article_title: String(it.article_title || ""),
+      };
+      const m280 = wbEl.querySelector(`[data-studio-280-mount="${it.id}"]`);
+      if (m280) mountStudio280Meter(m280, it.id, baseBody.length);
+    });
+    const collectStudioDraftPosts = () => {
+      const out = {};
+      activeGroup.posts.forEach((entry) => {
+        const eid = String(entry.item.id);
+        const taEl = wbEl.querySelector(`[data-node-text="${eid}"]`);
+        const tiEl = wbEl.querySelector(`[data-node-article-title="${eid}"]`);
+        out[eid] = {
+          text: taEl ? taEl.value : "",
+          article_title: tiEl ? tiEl.value : "",
+        };
+      });
+      return out;
+    };
+    const draftCtrl = mountStudioDraftControls($("studio-draft-bar-host"), {
+      threadKey: activeGroup.key,
+      baselinePosts,
+      onRestore: (savedPosts) => {
+        Object.entries(savedPosts).forEach(([pid, val]) => {
+          const taEl = wbEl.querySelector(`[data-node-text="${pid}"]`);
+          const tiEl = wbEl.querySelector(`[data-node-article-title="${pid}"]`);
+          if (taEl && typeof val.text === "string") {
+            taEl.value = val.text;
+            taEl.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          if (tiEl && typeof val.article_title === "string") {
+            tiEl.value = val.article_title;
+            tiEl.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        });
+        showToast("Restored local Studio draft.");
+      },
+      onDiscard: () => {
+        Object.entries(baselinePosts).forEach(([pid, base]) => {
+          const taEl = wbEl.querySelector(`[data-node-text="${pid}"]`);
+          const tiEl = wbEl.querySelector(`[data-node-article-title="${pid}"]`);
+          if (taEl) {
+            taEl.value = base.text;
+            const pill = wbEl.querySelector(`[data-node-chars="${pid}"]`);
+            if (pill) pill.textContent = `${base.text.length} / 4000`;
+            syncCharBudget(wbEl.querySelector(`[data-char-budget="${pid}"]`), base.text.length);
+            syncStudio280Meter(wbEl, pid, base.text.length);
+          }
+          if (tiEl) tiEl.value = base.article_title;
+        });
+        state.socialDirty = false;
+        queueWorkbenchPreflight();
+        queueXPreview();
+        showToast("Local draft discarded.");
+      },
+    });
+    const queueStudioAutosave = () => {
+      scheduleStudioDraftSave(activeGroup.key, collectStudioDraftPosts, (savedOk) => {
+        if (draftCtrl) draftCtrl.markSaved(Boolean(savedOk));
+      });
+    };
     wbEl.querySelectorAll("[data-node-text]").forEach((ta) => {
       ta.addEventListener("input", () => {
         const id = ta.getAttribute("data-node-text");
@@ -2856,8 +2926,10 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
         const pill = wbEl.querySelector(`[data-node-chars="${id}"]`);
         if (pill) pill.textContent = `${ta.value.length} / 4000`;
         syncCharBudget(wbEl.querySelector(`[data-char-budget="${id}"]`), ta.value.length);
+        syncStudio280Meter(wbEl, id, ta.value.length);
         state.socialDirty = true;
         studioHygiene.notifyEdited(id);
+        queueStudioAutosave();
         queueWorkbenchPreflight();
         queueXPreview();
       });
@@ -2892,6 +2964,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
         const id = inp.getAttribute("data-node-article-title");
         state.socialDirty = true;
         studioHygiene.notifyEdited(id);
+        queueStudioAutosave();
         queueWorkbenchPreflight();
       });
     });
@@ -3053,6 +3126,8 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
         const id = entry.item.id;
         await api(`/api/social/${id}/save-reply`, { method: "POST", body: { user_reply: getNodeText(id), media_path: getNodeMedia(id), ...getNodeMetaPayload(id) } });
       }
+      clearStudioDraftForThread(activeGroup.key);
+      if (draftCtrl) draftCtrl.markSaved(false);
       showToast(`Saved all ${totalPosts} post(s) in ${activeGroup.key}.`);
       await loadSocial();
     });
