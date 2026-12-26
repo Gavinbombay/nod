@@ -12,9 +12,9 @@ const KPI_DEFS = [
 ];
 
 const VIEWS = [
-  { id: "dossiers", label: "Living Dossiers & Auto-Replies" },
-  { id: "runbooks", label: "Heartbeat Runbooks" },
-  { id: "rules", label: "Learned Rules & Replay Gate" },
+  { id: "dossiers", label: "Living Dossiers & Auto-Replies", shortLabel: "Dossiers" },
+  { id: "runbooks", label: "Heartbeat Runbooks", shortLabel: "Runbooks" },
+  { id: "rules", label: "Learned Rules & Replay Gate", shortLabel: "Rules" },
 ];
 
 const VERDICT_LABEL = {
@@ -777,7 +777,7 @@ function render() {
     <div class="mc-ops-mob-lead" id="mc-ops-mob-lead" aria-label="Operations triage summary"></div>
     <div class="mc-digest-mount" id="mc-readiness-digest-mount" aria-live="polite"></div>
     ${kpiHtml()}
-    <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
+    <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}"><span class="mc-tab-long">${esc(v.label)}</span><span class="mc-tab-short">${esc(v.shortLabel)}</span></button>`).join("")}</div>
     <div class="mc-auto-body">${body}</div>`;
   hydrateCaseFilterChipsDom();
   hydratePrChecklistDom();

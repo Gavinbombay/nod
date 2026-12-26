@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=98";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=99";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=98";
-import { createDebrief } from "/js/debrief.js?v=98";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=98";
-import { createDiffCompare } from "/js/diff-compare.js?v=98";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=98";
-import { createMobileGlass } from "/js/mobile-glass.js?v=98";
-import { createApprovalRail } from "/js/approval-rail.js?v=98";
-import { createCommandPalette } from "/js/command-palette.js?v=98";
-import { createTimeline } from "/js/timeline.js?v=98";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=98";
-import { createDeckOverview } from "/js/deck-overview.js?v=98";
-import { createFleetView } from "/js/fleet-view.js?v=98";
-import { createSocialTriage } from "/js/social-triage.js?v=98";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=98";
-import { createChatView } from "/js/chat-view.js?v=98";
-import { createMemoryView } from "/js/memory-view.js?v=98";
-import { createHoloDeck } from "/js/holo-deck.js?v=98";
-import { createHudDirector } from "/js/hud-director.js?v=98";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=98";
-import { createSocialHub } from "/js/social-hub.js?v=98";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=98";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=98";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=98";
-import { initOpsAttention } from "/js/ops-attention.js?v=98";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=98";
+import { createAppsDeck } from "/js/apps-deck.js?v=99";
+import { createDebrief } from "/js/debrief.js?v=99";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=99";
+import { createDiffCompare } from "/js/diff-compare.js?v=99";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=99";
+import { createMobileGlass } from "/js/mobile-glass.js?v=99";
+import { createApprovalRail } from "/js/approval-rail.js?v=99";
+import { createCommandPalette } from "/js/command-palette.js?v=99";
+import { createTimeline } from "/js/timeline.js?v=99";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=99";
+import { createDeckOverview } from "/js/deck-overview.js?v=99";
+import { createFleetView } from "/js/fleet-view.js?v=99";
+import { createSocialTriage } from "/js/social-triage.js?v=99";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=99";
+import { createChatView } from "/js/chat-view.js?v=99";
+import { createMemoryView } from "/js/memory-view.js?v=99";
+import { createHoloDeck } from "/js/holo-deck.js?v=99";
+import { createHudDirector } from "/js/hud-director.js?v=99";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=99";
+import { createSocialHub } from "/js/social-hub.js?v=99";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=99";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=99";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=99";
+import { initOpsAttention } from "/js/ops-attention.js?v=99";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=99";
 (() => {
   "use strict";
 
@@ -33,6 +33,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     pinLength: 6,
     pinBuffer: "",
     activePage: "chat",
+    appsDockTab: "projects",
     status: null,
     statusFetchedAt: 0,
     commsFilter: "PENDING",
@@ -812,7 +813,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=98");
+      mod = await import("/spatial-stage.js?v=99");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +863,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=98");
+      mod = await import("/spatial-core.js?v=99");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1076,8 +1077,9 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (bc) bc.textContent = MC_BC_LABELS[page] || page;
     startBayPoll(page);
     const parent = navParent(page);
+    const activeAppsId = state.appsDockTab === "deck-bay" ? "softkey-deck-bay" : "softkey-projects";
     document.querySelectorAll(".softkey").forEach((btn) => {
-      const on = btn.dataset.page === parent;
+      const on = btn.dataset.page === parent && (parent !== "apps" || btn.id === activeAppsId);
       btn.classList.toggle("is-active", on);
       if (on) btn.setAttribute("aria-current", "page");
       else btn.removeAttribute("aria-current");
@@ -4380,18 +4382,18 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       if (mtab === "deck") { deckOverview.open(); return; }
       if (mtab === "projects") {
         dismissBriefOverlay();
+        state.appsDockTab = "projects";
         switchPage("apps");
         openAppsTab("projects");
         const bc = $("mc-bc-cur"); if (bc) bc.textContent = "Projects Board";
-        document.querySelectorAll("#softkey-nav .softkey").forEach((b) => b.classList.toggle("is-active", b.id === "softkey-projects"));
         return;
       }
       if (mtab === "deck-bay") {
         dismissBriefOverlay();
+        state.appsDockTab = "deck-bay";
         switchPage("apps");
         openAppsTab("integrations");
         const bc = $("mc-bc-cur"); if (bc) bc.textContent = "Apps & Ecosystem";
-        document.querySelectorAll("#softkey-nav .softkey").forEach((b) => b.classList.toggle("is-active", b.id === "softkey-deck-bay"));
         return;
       }
       if (btn.dataset.page) switchPage(btn.dataset.page);

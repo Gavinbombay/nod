@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=98";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=98";
+import { renderUnifiedDiff } from "./diff-compare.js?v=99";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=99";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -254,6 +254,7 @@ export function createCliAgentsPanel(ctx) {
     flash: null,
     pollTimer: 0,
     lastLogLen: 0,
+    mobOptionsOpen: false,
     bound: false,
   };
 
@@ -900,42 +901,50 @@ export function createCliAgentsPanel(ctx) {
           </div>
           ${st.pendingTemplate ? `<div class="fp-confirm-row cli-tpl-confirm mono" role="alert"><span>Overwrite custom prompt with ${esc(st.pendingTemplate.spec.label)}? (${esc(st.pendingTemplate.changes.join(", "))})</span><div class="fp-confirm-btns"><button type="button" class="hw-btn hw-btn-sm hw-btn-primary" data-cli-act="confirm-tpl">Apply Template</button><button type="button" class="hw-btn hw-btn-sm" data-cli-act="cancel-tpl">Cancel</button></div></div>` : ""}
           ${st.flash ? `<div class="mc-auto-flash is-${esc(st.flash.tone)}" role="status">${esc(st.flash.text)}</div>` : ""}
-          <div class="field-group">
-            <label class="field-label" for="cli-agent-select">Agent Lane</label>
-            <select id="cli-agent-select" class="mfd-input mono">
-              ${st.agents.map((a) => `<option value="${esc(a.id)}"${a.id === ag.id ? " selected" : ""}>${esc(a.label || a.id)}${a.available === false ? " (unavailable)" : ""}</option>`).join("")}
-            </select>
-            <div class="mc-note">${esc(ag.description || "")}</div>
-          </div>
-          <div class="field-group">
-            <span class="field-label">Execution Profile</span>
-            <div class="cli-profile-seg" role="radiogroup" aria-label="Execution profile">
-              <button type="button" role="radio" class="cli-prof-btn${st.profile === "read_only" ? " is-active" : ""}" aria-checked="${st.profile === "read_only"}" data-cli-profile="read_only">Read-Only Deep Dive</button>
-              <button type="button" role="radio" class="cli-prof-btn${st.profile === "worktree_patch" ? " is-active" : ""}" aria-checked="${st.profile === "worktree_patch"}" data-cli-profile="worktree_patch" ${canWorktree ? "" : "disabled"} title="${canWorktree ? "Runs inside an ephemeral detached git worktree and captures a bounded git diff" : "Selected lane is read-only"}">Isolated Worktree Patch</button>
+          <div class="cli-primary-pair">
+            <div class="field-group">
+              <label class="field-label" for="cli-agent-select">Agent Lane</label>
+              <select id="cli-agent-select" class="mfd-input mono">
+                ${st.agents.map((a) => `<option value="${esc(a.id)}"${a.id === ag.id ? " selected" : ""}>${esc(a.label || a.id)}${a.available === false ? " (unavailable)" : ""}</option>`).join("")}
+              </select>
+              <div class="mc-note cli-agent-desc">${esc(ag.description || "")}</div>
             </div>
-          </div>
-          <div class="cli-meta-row-3">
             <div class="field-group">
               <label class="field-label" for="cli-workspace-select">Workspace</label>
               <select id="cli-workspace-select" class="mfd-input mono">${wsOptions}</select>
             </div>
-            <div class="field-group">
-              <label class="field-label" for="cli-timeout-select">Timeout</label>
-              <select id="cli-timeout-select" class="mfd-input mono">
-                <option value="60"${Number(st.timeoutSecs) === 60 ? " selected" : ""}>60s</option>
-                <option value="120"${Number(st.timeoutSecs) === 120 ? " selected" : ""}>120s</option>
-                <option value="240"${Number(st.timeoutSecs) === 240 ? " selected" : ""}>240s</option>
-              </select>
-            </div>
-            <div class="field-group">
-              <label class="field-label" for="cli-case-id-input">Dossier (opt)</label>
-              <input type="text" id="cli-case-id-input" class="mfd-input mono" value="${esc(st.caseIdInput)}" placeholder="CASE-...">
-            </div>
           </div>
-          <label class="cli-check-row">
-            <input type="checkbox" id="cli-autowake"${st.autoWake ? " checked" : ""}>
-            <span>Auto-Wake GPU via Diffuser Powerd if required</span>
-          </label>
+          <button type="button" id="btn-cli-mob-options" class="hw-btn hw-btn-sm cli-mob-opt-toggle" data-cli-act="toggle-options" aria-expanded="${String(st.mobOptionsOpen)}" aria-controls="cli-adv-options">
+            <span class="cli-mob-opt-label">Options</span>
+            <span class="cli-mob-opt-meta mono">${st.profile === "worktree_patch" ? "Worktree" : "Read-Only"} · ${esc(String(st.timeoutSecs))}s${st.caseIdInput ? ` · ${esc(st.caseIdInput)}` : ""}${st.autoWake ? " · Wake" : ""}</span>
+          </button>
+          <div id="cli-adv-options" class="cli-adv-options${st.mobOptionsOpen ? " is-mob-open" : ""}">
+            <div class="field-group">
+              <span class="field-label">Execution Profile</span>
+              <div class="cli-profile-seg" role="radiogroup" aria-label="Execution profile">
+                <button type="button" role="radio" class="cli-prof-btn${st.profile === "read_only" ? " is-active" : ""}" aria-checked="${st.profile === "read_only"}" data-cli-profile="read_only">Read-Only Deep Dive</button>
+                <button type="button" role="radio" class="cli-prof-btn${st.profile === "worktree_patch" ? " is-active" : ""}" aria-checked="${st.profile === "worktree_patch"}" data-cli-profile="worktree_patch" ${canWorktree ? "" : "disabled"} title="${canWorktree ? "Runs inside an ephemeral detached git worktree and captures a bounded git diff" : "Selected lane is read-only"}">Isolated Worktree Patch</button>
+              </div>
+            </div>
+            <div class="cli-meta-row-2">
+              <div class="field-group">
+                <label class="field-label" for="cli-timeout-select">Timeout</label>
+                <select id="cli-timeout-select" class="mfd-input mono">
+                  <option value="60"${Number(st.timeoutSecs) === 60 ? " selected" : ""}>60s</option>
+                  <option value="120"${Number(st.timeoutSecs) === 120 ? " selected" : ""}>120s</option>
+                  <option value="240"${Number(st.timeoutSecs) === 240 ? " selected" : ""}>240s</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="cli-case-id-input">Dossier (opt)</label>
+                <input type="text" id="cli-case-id-input" class="mfd-input mono" value="${esc(st.caseIdInput)}" placeholder="CASE-...">
+              </div>
+            </div>
+            <label class="cli-check-row">
+              <input type="checkbox" id="cli-autowake"${st.autoWake ? " checked" : ""}>
+              <span>Auto-Wake GPU via Diffuser Powerd if required</span>
+            </label>
+          </div>
           <div class="field-group">
             <label class="field-label" for="cli-prompt-input">Mission Prompt</label>
             <textarea id="cli-prompt-input" class="mfd-textarea" rows="3" placeholder="Audit the Wake-on-LAN boundary or launch a blinded Luna vs Astra council...">${esc(st.prompt)}</textarea>
@@ -1438,6 +1447,11 @@ export function createCliAgentsPanel(ctx) {
       }
       if (act === "cancel-tpl") {
         st.pendingTemplate = null;
+        render();
+        return;
+      }
+      if (act === "toggle-options") {
+        st.mobOptionsOpen = !st.mobOptionsOpen;
         render();
         return;
       }
