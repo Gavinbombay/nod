@@ -35,7 +35,7 @@
  * when nothing moves, pauses when document.hidden, zero allocations inside frame(), frame-time
  * + battery governor, context-loss fallback, and a full dispose().
  */
-import * as THREE from "/vendor/three.module.js?v=84";
+import * as THREE from "/vendor/three.module.js?v=85";
 
 const COL = {
   void: 0x090609,

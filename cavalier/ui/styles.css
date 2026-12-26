@@ -13598,3 +13598,163 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+
+
+/* ==========================================================================
+ * v85 ROUND 22: MOBILE UX PASS 3 - 4-TAB RECURSIVE INNER-WIDTH CLAMP (R22-A)
+ * Clamps Automations, Projects/CLI, Fleet, and Deck strictly inside <= 899px.
+ * Desktop >= 900px / 1440x900 Optical Holo Stage HUD stays 100% invariant.
+ * ========================================================================== */
+
+@media (max-width: 899px) {
+  /* Wrap Deck / Projects submode pills cleanly inside 320px..899px with zero clipped off-screen tabs */
+  #page-apps #apps-submodes.submode-bar,
+  #page-apps .submode-bar {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    -webkit-mask: none !important;
+    mask: none !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #page-apps #apps-submodes .submode-pill,
+  #page-apps .submode-pill {
+    flex: 0 1 auto !important;
+    min-height: 36px !important;
+    height: auto !important;
+    padding: 6px 10px !important;
+    max-width: 100% !important;
+  }
+
+  /* Replace intrinsic 1fr tracks with minmax(0, 1fr) across all 4 remaining tabs */
+  .split-bay,
+  .split-comms,
+  .split-dispatch,
+  .form-row-2,
+  .apply-diff-grid,
+  .fleet-topo-stage,
+  .mem-3d-stage,
+  .ab-grid,
+  .swipe-card-grid,
+  .fleet-bar-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .prov-row {
+    grid-template-columns: minmax(84px, auto) minmax(0, 1fr) !important;
+  }
+  .pf-row {
+    grid-template-columns: 44px minmax(80px, 108px) minmax(0, 1fr) !important;
+  }
+  .fleet-insp-svc {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+  }
+  .mem-insp-meta {
+    grid-template-columns: auto minmax(0, 1fr) !important;
+  }
+  .mem-insp-tally,
+  .fleet-insp-accels,
+  .fjd-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .fleet-insp-accel .fleet-bar-line {
+    grid-template-columns: 30px minmax(0, 1fr) auto !important;
+  }
+  #comms-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+
+  /* Clamp containers, cards, flex children, diffs, SHAs, and inputs across all 4 tabs */
+  #page-automations,
+  #page-automations .mc-auto-shell,
+  #page-automations .mc-auto-split,
+  #page-automations .mc-rb-grid,
+  #page-automations .mc-rule-list,
+  #page-automations .mc-card,
+  #page-automations .mc-dossier,
+  #page-automations .mc-sim-box,
+  #page-automations .mc-compare-grid,
+  #page-dispatch,
+  #page-apps,
+  #page-apps .apps-panel,
+  #page-apps .hud-stage,
+  #page-apps .hud-stage-body,
+  #page-apps .cli-runner-grid,
+  #page-apps .cli-card,
+  #page-apps .cli-run-card,
+  #page-system,
+  #page-system .fleet-shell,
+  #page-system .fleet-grid,
+  #page-system .fleet-node-card,
+  #page-system .fleet-host-strip,
+  #page-system .fleet-receipts-list,
+  #page-system .fleet-receipt-row,
+  #page-memory,
+  #page-memory .mem-shell {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #page-automations .mc-auto-shell > *,
+  #page-automations .mc-auto-split > *,
+  #page-apps .apps-panel > *,
+  #page-apps .cli-runner-grid > *,
+  #page-system .fleet-shell > *,
+  #page-system .fleet-grid > * {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #page-automations pre,
+  #page-automations code,
+  #page-apps pre,
+  #page-apps code,
+  #page-dispatch pre,
+  #page-dispatch code,
+  #page-system pre,
+  #page-system code,
+  #page-memory pre,
+  #page-memory code {
+    max-width: 100% !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    white-space: pre-wrap !important;
+  }
+
+  #page-automations input,
+  #page-automations select,
+  #page-automations textarea,
+  #page-apps input,
+  #page-apps select,
+  #page-apps textarea,
+  #page-system input,
+  #page-system select,
+  #page-system textarea,
+  #page-memory input,
+  #page-memory select,
+  #page-memory textarea {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+
+@media (max-width: 640px) {
+  #page-automations .mc-rb-grid,
+  #page-automations .mc-rule-list {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 440px) {
+  .pf-row {
+    grid-template-columns: 44px minmax(0, 1fr) !important;
+  }
+  .mem-insp-tally,
+  .fleet-insp-accels,
+  .fjd-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
