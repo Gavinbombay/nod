@@ -211,3 +211,28 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Audited Runtime SHA:** `8daf4523` (`r22-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
 - **Docs HEAD SHA:** The commit immediately following `8daf4523` on `exp/factory-r22-docs` containing only docs, metadata-stripped synthetic v85 mobile capture (`holo-mobile-studio-v85.png`), and skill parity updates (`git diff 8daf4523..HEAD -- cavalier/ src/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`443` checks):** `376` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
+
+## Rounds 23 to 25 Delta Audit Receipts (`dcaec0c4..6c40d137`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R23 | `r23-luna-delta` | `dcaec0c4..904256e1` | `904256e1` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | `fleet/runway` (winner of R23 2-worktree shootout, cached-only, `0` WoL, `0` writes) + mobile `#social-subtabs` wrap (`cavalier-mfd-v86`) |
+| R24 | `r24-luna-deep` | `904256e1..8865c4c4` | `8865c4c4` | `0/0/0/0/0/0` | `4` | PASS | `CLEAN_PASS` | `schedule-preview` (`America/St_Johns` DST `fold=0/1`, `1.932ms` p50) + hardened `mission-preflight` (`1.293ms` p50) + inline GPU pill (`cavalier-mfd-v87`) |
+| R25 | `r25-luna-delta` | `8865c4c4..6c40d137` | `6c40d137` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | `schedule-audit` (UTC-epoch `fold=0/1` matching, `quiet_suppressed != missed`, column-allowlisted `automation_pulses`, `0.681ms` p50) + 3-way `GPU: UNKNOWN` copy fix (`cavalier-mfd-v88`) |
+
+### Round 23 Real 2-Worktree Shootout Record (`R23-A`)
+
+- **Winner: Fork A (`bc624941`, `fleet/runway`):** `4-0` upset (`97.0` vs `83.75`, `0.588ms` p50, cached-only telemetry, `0` WoL packets, `0` database writes).
+- **UI polish (`R23-B`):** Mobile `#social-subtabs` wrap keeps `Playbook` unclipped while keeping non-X tabs hidden cleanly.
+
+### Round 25 Backup Restore Drill (`R25-C`)
+
+- Executed a WAL-safe `VACUUM INTO` throwaway restore drill (live database untouched): **`18` tables / `933` rows exact match**, `integrity_check=ok`, foreign-key violations `FK=0` (aggregate counts only; no paths or row contents recorded).
+
+## Round 25 Milestone Consolidation (`6c40d137`, Cavalier v1.25 / Optical Holo v88)
+
+- **Audited Runtime SHA:** `6c40d137` (`r25-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `3` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `6c40d137` on `exp/factory-r25b` containing only docs, metadata-stripped synthetic v88 mobile capture (`holo-mobile-schedule-audit-v88.png`), and skill parity updates (`git diff 6c40d137..HEAD -- cavalier/ src/ tests/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`464` checks):** `397` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).

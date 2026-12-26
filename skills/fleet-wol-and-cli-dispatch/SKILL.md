@@ -108,3 +108,9 @@ Coordinate WoL/CLI work cleanly alongside the v73 read-only inspection and triag
 
 - **Read-only `preflight-diff` (`Compare Gates`):** Compare gate transitions between two drafts using authenticated read-only endpoints with strict draft ID validation, closed privacy category allowlists, zero database writes, monotonically increasing client sequence checks, and `textContent` rendering. Invalidate in-flight requests and close the modal on lock events.
 - **Mobile CSS Grid `minmax(0,1fr)` & recursive masked-overflow gate:** Scope mobile width clamps strictly under `@media (max-width: 899px)` (and `640px`/`440px` refinements) so `>= 900px` desktop Optical Holo Stage geometry remains unchanged. Verify `0` inner horizontal overflow offenders recursively across `Projects`, `Automations`, `Fleet`, `Deck`, and `Studio` at `320x667`, `390x844`, and `899x900`.
+
+## 12. Optical Holo v88 Runway, Schedule Audit & Preflight Parity
+
+- **Cached-only `fleet/runway`:** Evaluate per-GPU VRAM fit without summing across cards, derive readiness strictly from cached telemetry (`stale` -> `unknown`), send `0` WoL packets, and perform `0` DB writes.
+- **DST-safe `schedule-preview` & UTC-epoch `schedule-audit`:** Compute `America/St_Johns` cron slots cleanly across DST folds (`fold=0/1`), compare recorded pulses as UTC epochs with one pulse consumed per expected slot, distinguish `quiet_suppressed` and `halted_suppressed` from `missed`, and select strictly allowlisted `automation_pulses` columns (`id`, `runbook_id`, `outcome`, `created_at`; hard `LIMIT 1024`, slot cap `512`).
+- **Hardened `mission-preflight`:** Decouple GPU thermal checks from host CPU package temperature, surface 3-way `GPU: UNKNOWN` honesty when samples are missing/stale, and run a single read-only `git status --porcelain=v1 -b -uall` check without side effects.
