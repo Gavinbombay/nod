@@ -13042,11 +13042,12 @@ html[data-theme="mission"] .mc-case-chip.is-active {
 
 
 /* ==========================================================================
- * v81 ROUND 18: HARD MOBILE UX PASS 1 (R18-M1..M4, STRICTLY <= 899px)
+ * v82 ROUND 19: HARD MOBILE UX PASS 1+2 (R18-M1..M4 + R19-A, STRICTLY <= 899px)
  * Desktop >= 900px / 1440x900 Optical Holo Stage HUD stays 100% invariant.
  * ========================================================================== */
 
-.pf-mobile-title {
+.pf-mobile-title,
+.sk-mob {
   display: none;
 }
 
@@ -13059,7 +13060,13 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     overflow-x: clip !important;
   }
 
-  /* R18-M1: Theme-agnostic single-row 6-tab bottom thumb dock */
+  /* R18-M1 + R19-A: Theme-agnostic single-row 6-tab bottom thumb dock with crisp Ops label & corner badges */
+  .sk-desk {
+    display: none !important;
+  }
+  .sk-mob {
+    display: inline !important;
+  }
   #identity-rail .rail-hero,
   #identity-rail .mc-rail-group,
   #identity-rail .mc-sublink,
@@ -13081,13 +13088,14 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     align-items: stretch !important;
   }
   #softkey-nav .softkey {
+    position: relative !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
     justify-content: center !important;
     min-height: 48px !important;
     min-width: 0 !important;
-    padding: 5px 2px !important;
+    padding: 6px 2px 5px !important;
     gap: 3px !important;
     overflow: hidden !important;
   }
@@ -13109,9 +13117,20 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     max-width: 100% !important;
   }
   #softkey-nav .softkey-tail {
-    position: absolute;
-    top: 3px;
-    right: 4px;
+    position: absolute !important;
+    top: 2px !important;
+    right: 2px !important;
+    pointer-events: none;
+  }
+  #softkey-nav .softkey-badge {
+    font-size: 9px !important;
+    line-height: 1.15 !important;
+    padding: 0 4px !important;
+    min-width: 14px !important;
+    height: 14px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
   /* R18-M1: PIN gate clean fit on 375x667 & 390x844 with >= 48px keys */
@@ -13133,24 +13152,32 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     height: 50px;
   }
 
-  /* R18-M2: Mobile Chat sticky thumb-zone composer & safe scroll clearance */
+  /* R19-A Bug #1: Mobile Chat flex stack so #chat-cap-row sits cleanly ABOVE #chat-form with ZERO overlap */
   #page-chat .chat-head-bar {
     padding: 8px 10px;
     gap: 6px;
   }
   #page-chat .chat-log {
-    padding: 10px 10px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
-    scroll-padding-bottom: 92px !important;
+    padding: 10px 10px 24px !important;
+    scroll-padding-bottom: 24px !important;
+  }
+  #page-chat #chat-cap-row {
+    position: static !important;
+    flex: none !important;
+    z-index: 2;
+    padding: 6px 10px !important;
+    background: rgba(8, 12, 19, 0.94);
+    border-top: 1px solid rgba(var(--holo-a-rgb), 0.14);
   }
   #page-chat .chat-composer,
   #page-chat #chat-form {
-    position: sticky;
-    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
-    z-index: 20;
-    padding: 8px 10px;
-    background: rgba(8, 12, 19, 0.94);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    position: static !important;
+    bottom: auto !important;
+    flex: none !important;
+    z-index: 3;
+    padding: 8px 10px !important;
+    background: rgba(8, 12, 19, 0.98) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
   #page-chat #chat-input,
   #page-chat .chat-input {
@@ -13163,14 +13190,27 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     min-width: 64px !important;
   }
 
-  /* R18-M3: Mobile Social Studio Master->Detail, collapsible Preflight & bottom-sheet audit */
+  /* R19-A Bug #2: Mobile Social header wraps cleanly (Hunts never clips Queue Audit) & Studio footer flows naturally below card */
   #page-social .social-header-bar {
-    flex-wrap: nowrap;
-    gap: 5px;
+    flex-wrap: wrap !important;
+    row-gap: 6px !important;
+    column-gap: 6px !important;
+    padding: 6px 8px !important;
+  }
+  #page-social .hub-switch-bar {
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+  }
+  #page-social .social-head-right {
+    flex: 1 1 100% !important;
+    display: flex !important;
+    justify-content: flex-end !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
   }
   #page-social #btn-studio-queue-audit {
-    padding: 4px 7px;
-    font-size: 10.5px;
+    padding: 5px 8px;
+    font-size: 11px;
     white-space: nowrap;
   }
   #page-social [data-studio-thread] {
@@ -13185,6 +13225,40 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   #page-social .studio-article-title {
     font-size: 16px !important;
   }
+  #social-pane-desk.social-desk.mobile-editing .social-workbench-col {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow-y: auto !important;
+    overflow-x: clip !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    padding-bottom: 20px !important;
+  }
+  #page-social .wb-scroll-body {
+    flex: 0 0 auto !important;
+    overflow: visible !important;
+    padding: 8px 10px 8px !important;
+    gap: 8px !important;
+  }
+  #page-social .thread-header-banner {
+    padding: 8px 10px !important;
+    gap: 6px !important;
+  }
+  #page-social .thread-header-banner h3 {
+    font-size: 16px !important;
+  }
+  #page-social .wb-footer-bar {
+    position: static !important;
+    flex: 0 0 auto !important;
+    margin-top: 6px !important;
+    padding: 10px 10px 18px !important;
+    gap: 6px !important;
+    background: rgba(8, 12, 19, 0.92) !important;
+  }
+  #page-social .wb-footer-right .muted,
+  #page-social #btn-thread-chat-footer {
+    display: none !important;
+  }
   #page-social .wb-mobile-back {
     position: sticky;
     top: 0;
@@ -13193,8 +13267,8 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     align-items: center;
     min-height: 44px;
     padding: 6px 12px;
-    margin-bottom: 6px;
-    background: rgba(10, 15, 23, 0.95);
+    margin-bottom: 4px;
+    background: rgba(10, 15, 23, 0.96);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
   }
@@ -13246,7 +13320,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     min-height: 36px;
   }
 
-  /* R18-M4: Surgical mobile touch targets for Automations, CLI Runner, and Fleet */
+  /* R18-M4 + R19-A: Surgical mobile touch targets & zero-clipping for Automations, Projects/CLI, Fleet, Deck */
   #page-automations .mc-subtab,
   #page-automations .mc-case-row,
   #page-automations .mc-dossier-row,
