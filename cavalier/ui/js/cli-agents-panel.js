@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=92";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=92";
+import { renderUnifiedDiff } from "./diff-compare.js?v=93";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=93";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -1106,16 +1106,15 @@ export function createCliAgentsPanel(ctx) {
 
     addChip("runs_audited", `Runs ${runsAud}`);
     addChip("receipts_audited", `Receipts ${rcptsAud}`);
-    addChip("zombie_runs", `Zombies ${zombies}`, zombies > 0 ? "is-err" : "");
-    addChip("orphans", `Orphans ${orphans}`, orphans > 0 ? "is-stale" : "");
-    addChip("outcome_unknown_receipts", `Unknown ${unkOut}`, unkOut > 0 ? "is-stale" : "");
+    addChip("zombie_runs", `Stuck runs ${zombies}`, zombies > 0 ? "is-err" : "");
+    addChip("orphans", `Unlinked records ${orphans}`, orphans > 0 ? "is-stale" : "");
+    addChip("outcome_unknown_receipts", `Unverified ${unkOut}`, unkOut > 0 ? "is-stale" : "");
     addChip(
       "artifacts",
       `Artifacts ok:${artVer} mis:${artMis} miss:${artMiss} sym:${artSym}`,
       artBad > 0 ? "is-err" : (artVer > 0 ? "is-ok" : ""),
     );
     addChip("active_slots", `Slots ${actCnt}/${maxCnt}`, slotWarn ? "is-err" : "");
-    addChip("read_only", "0 writes");
     return strip;
   }
 
@@ -1136,6 +1135,29 @@ export function createCliAgentsPanel(ctx) {
       refresh();
     }
   });
+
+  const PREFLIGHT_REASON_LABELS = Object.freeze({
+    halt_active: "Paused (HALT active)",
+    gpu_cache_stale: "Waiting for GPU metrics",
+    telemetry_stale_or_missing: "Waiting for GPU metrics",
+    workspace_dirty: "Uncommitted workspace changes",
+    invalid_workspace: "Workspace unavailable",
+    missing_workspace: "Workspace not found",
+    slots_full: "All worker slots busy",
+    lane_unavailable: "Selected agent unavailable",
+    binary_missing: "Agent binary missing",
+    host_thermal_high: "Host temperature high",
+    gpu_thermal_high: "GPU temperature high",
+  });
+
+  function humanPreflightReason(raw) {
+    const key = String(raw || "unavailable").trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(PREFLIGHT_REASON_LABELS, key)) {
+      return PREFLIGHT_REASON_LABELS[key];
+    }
+    const clean = key.replace(/_/g, " ").trim();
+    return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "Unavailable";
+  }
 
   async function loadMissionPreflight(force = false) {
     const ws = String(st.workspace || "").trim();
@@ -1210,7 +1232,7 @@ export function createCliAgentsPanel(ctx) {
         wsEl.className = "cli-pf-chip";
         wsEl.setAttribute("data-cli-pf-ws", ws.clean ? "clean" : "dirty");
         if (!ws.valid) {
-          wsEl.textContent = `ws: ${String(ws.reason || "invalid")}`;
+          wsEl.textContent = `Workspace: ${humanPreflightReason(ws.reason || "invalid_workspace")}`;
         } else if (ws.is_git_repo) {
           const br = String(ws.branch || "git");
           wsEl.textContent = ws.clean
@@ -1307,8 +1329,8 @@ export function createCliAgentsPanel(ctx) {
       note.className = `cli-pf-note mono${reasons.length ? " is-blocked" : " is-warn"}`;
       note.setAttribute("data-cli-pf-reasons", "1");
       note.textContent = reasons.length
-        ? `Blocked: ${reasons.map(String).join(", ")}`
-        : `Warn: ${warns.map(String).join(", ")}`;
+        ? `Blocked: ${reasons.map(humanPreflightReason).join(", ")}`
+        : `Notice: ${warns.map(humanPreflightReason).join(", ")}`;
       mount.appendChild(note);
     }
   }

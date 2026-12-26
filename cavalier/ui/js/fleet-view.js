@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=92";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=93";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -909,7 +909,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=92");
+      mod = await import("/spatial-fleet.js?v=93");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1702,7 +1702,7 @@ export function createFleetView(ctx) {
     ttl.textContent = "Fleet Runway";
     const sub = document.createElement("span");
     sub.className = "frw-ro-tag mono";
-    sub.textContent = "Cached only | 0 WoL | 0 writes";
+    sub.textContent = "Idle snapshot (won't wake GPUs)";
     titleWrap.appendChild(ttl);
     titleWrap.appendChild(sub);
 
@@ -1790,9 +1790,10 @@ export function createFleetView(ctx) {
       const haltNote = document.createElement("div");
       haltNote.className = "frw-note is-error mono";
       haltNote.setAttribute("data-runway-halt", "1");
-      haltNote.textContent = d.halt_reason
-        ? `HALT active: ${String(d.halt_reason)}`
-        : "HALT active: all launches blocked.";
+      const hTxt = String(d.halt_reason || "").trim().replace(/_/g, " ");
+      haltNote.textContent = hTxt
+        ? `HALT active: ${hTxt.charAt(0).toUpperCase() + hTxt.slice(1)}`
+        : "HALT active: all launches paused.";
       card.appendChild(haltNote);
     }
 
@@ -1806,7 +1807,7 @@ export function createFleetView(ctx) {
       const elig = Array.isArray(jf.eligible_gpu_ids) ? jf.eligible_gpu_ids.map((x) => String(x || "")).filter(Boolean) : [];
       fitBox.textContent = fits
         ? `Fits ${reqGb} GB on single GPU: ${elig.join(", ")}`
-        : `No single GPU fits ${reqGb} GB (${String(jf.reason || "insufficient_vram")}) | VRAM never summed`;
+        : `No single GPU has ${reqGb} GB free (GPUs cannot pool memory)`;
       card.appendChild(fitBox);
     }
 

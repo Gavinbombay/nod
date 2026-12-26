@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=92";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=93";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=92";
-import { createDebrief } from "/js/debrief.js?v=92";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=92";
-import { createDiffCompare } from "/js/diff-compare.js?v=92";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=92";
-import { createMobileGlass } from "/js/mobile-glass.js?v=92";
-import { createApprovalRail } from "/js/approval-rail.js?v=92";
-import { createCommandPalette } from "/js/command-palette.js?v=92";
-import { createTimeline } from "/js/timeline.js?v=92";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=92";
-import { createDeckOverview } from "/js/deck-overview.js?v=92";
-import { createFleetView } from "/js/fleet-view.js?v=92";
-import { createSocialTriage } from "/js/social-triage.js?v=92";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=92";
-import { createChatView } from "/js/chat-view.js?v=92";
-import { createMemoryView } from "/js/memory-view.js?v=92";
-import { createHoloDeck } from "/js/holo-deck.js?v=92";
-import { createHudDirector } from "/js/hud-director.js?v=92";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=92";
-import { createSocialHub } from "/js/social-hub.js?v=92";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=92";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=92";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=92";
-import { initOpsAttention } from "/js/ops-attention.js?v=92";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=92";
+import { createAppsDeck } from "/js/apps-deck.js?v=93";
+import { createDebrief } from "/js/debrief.js?v=93";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=93";
+import { createDiffCompare } from "/js/diff-compare.js?v=93";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=93";
+import { createMobileGlass } from "/js/mobile-glass.js?v=93";
+import { createApprovalRail } from "/js/approval-rail.js?v=93";
+import { createCommandPalette } from "/js/command-palette.js?v=93";
+import { createTimeline } from "/js/timeline.js?v=93";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=93";
+import { createDeckOverview } from "/js/deck-overview.js?v=93";
+import { createFleetView } from "/js/fleet-view.js?v=93";
+import { createSocialTriage } from "/js/social-triage.js?v=93";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=93";
+import { createChatView } from "/js/chat-view.js?v=93";
+import { createMemoryView } from "/js/memory-view.js?v=93";
+import { createHoloDeck } from "/js/holo-deck.js?v=93";
+import { createHudDirector } from "/js/hud-director.js?v=93";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=93";
+import { createSocialHub } from "/js/social-hub.js?v=93";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=93";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=93";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=93";
+import { initOpsAttention } from "/js/ops-attention.js?v=93";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=93";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=92");
+      mod = await import("/spatial-stage.js?v=93");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=92");
+      mod = await import("/spatial-core.js?v=93");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -3152,6 +3152,46 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     { keys: ["Esc"], label: "Leave the editor", run: null },
   ];
 
+  function syncMobileSocialHeader() {
+    const hdr = $("social-mob-header");
+    if (!hdr) return;
+    const shell = document.querySelector("#page-social .social-shell");
+    const plat = (shell && shell.getAttribute("data-platform")) || "x";
+    const tab = String(state.socialTab || "scout");
+    const primaryTabs = new Set(["inbox", "scout", "studio"]);
+    const isPrimary = plat === "x" && primaryTabs.has(tab);
+    hdr.querySelectorAll("[data-mob-social-tab]").forEach((b) => {
+      const on = plat === "x" && b.getAttribute("data-mob-social-tab") === tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    const moreBtn = $("btn-social-mob-more");
+    if (moreBtn) moreBtn.classList.toggle("is-active", !isPrimary);
+    const activeModeBtn = document.querySelector("#social-list-col [data-scout-mode].is-active, #social-list-col [data-inbox-mode].is-active");
+    const curMode = activeModeBtn
+      ? (activeModeBtn.getAttribute("data-scout-mode") || activeModeBtn.getAttribute("data-inbox-mode") || "swipe")
+      : "swipe";
+    const showSeg = plat === "x" && (tab === "scout" || tab === "inbox");
+    const seg = hdr.querySelector(".social-mob-seg");
+    if (seg) seg.classList.toggle("is-muted", !showSeg);
+    hdr.querySelectorAll("[data-mob-view-mode]").forEach((b) => {
+      const on = b.getAttribute("data-mob-view-mode") === curMode;
+      b.classList.toggle("is-active", on);
+      b.disabled = !showSeg;
+    });
+  }
+
+  function closeMobileSocialSheets() {
+    const m1 = $("social-mob-more-sheet");
+    const m2 = $("social-mob-overflow-sheet");
+    if (m1) m1.classList.add("hidden");
+    if (m2) m2.classList.add("hidden");
+    const b1 = $("btn-social-mob-more");
+    const b2 = $("btn-social-mob-overflow");
+    if (b1) b1.setAttribute("aria-expanded", "false");
+    if (b2) b2.setAttribute("aria-expanded", "false");
+  }
+
   function bindSocialEvents() {
     socialHub.bind();
     $("social-subtabs").addEventListener("click", (e) => {
@@ -3160,7 +3200,92 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       state.socialTab = btn.getAttribute("data-social-tab");
       $("social-pane-desk").classList.remove("mobile-editing");
       renderSocial();
+      syncMobileSocialHeader();
     });
+
+    const mobHdr = $("social-mob-header");
+    if (mobHdr && !mobHdr.dataset.bound) {
+      mobHdr.dataset.bound = "1";
+      mobHdr.addEventListener("click", (e) => {
+        const tabBtn = e.target.closest("[data-mob-social-tab]");
+        if (tabBtn) {
+          closeMobileSocialSheets();
+          const xPlat = document.querySelector('#social-platform-switch [data-hub-platform="x"]');
+          if (xPlat) xPlat.click();
+          const targetTab = tabBtn.getAttribute("data-mob-social-tab");
+          const realTab = document.querySelector(`#social-subtabs [data-social-tab="${targetTab}"]`);
+          if (realTab) realTab.click();
+          syncMobileSocialHeader();
+          return;
+        }
+        const moreTab = e.target.closest("[data-mob-more-tab]");
+        if (moreTab) {
+          closeMobileSocialSheets();
+          const xPlat = document.querySelector('#social-platform-switch [data-hub-platform="x"]');
+          if (xPlat) xPlat.click();
+          const targetTab = moreTab.getAttribute("data-mob-more-tab");
+          const realTab = document.querySelector(`#social-subtabs [data-social-tab="${targetTab}"]`);
+          if (realTab) realTab.click();
+          syncMobileSocialHeader();
+          return;
+        }
+        const morePlat = e.target.closest("[data-mob-more-platform]");
+        if (morePlat) {
+          closeMobileSocialSheets();
+          const p = morePlat.getAttribute("data-mob-more-platform");
+          const realPlat = document.querySelector(`#social-platform-switch [data-hub-platform="${p}"]`);
+          if (realPlat) realPlat.click();
+          syncMobileSocialHeader();
+          return;
+        }
+        const modeBtn = e.target.closest("[data-mob-view-mode]");
+        if (modeBtn) {
+          const m = modeBtn.getAttribute("data-mob-view-mode");
+          const realMode = document.querySelector(`#social-list-col [data-scout-mode="${m}"], #social-list-col [data-inbox-mode="${m}"]`);
+          if (realMode) realMode.click();
+          syncMobileSocialHeader();
+          return;
+        }
+        const ovAct = e.target.closest("[data-mob-overflow-act]");
+        if (ovAct) {
+          closeMobileSocialSheets();
+          const act = ovAct.getAttribute("data-mob-overflow-act");
+          if (act === "topics" && $("btn-social-topics")) $("btn-social-topics").click();
+          else if (act === "queue-audit" && $("btn-studio-queue-audit")) $("btn-studio-queue-audit").click();
+          else if (act === "tools" && $("btn-social-tools-toggle")) $("btn-social-tools-toggle").click();
+          return;
+        }
+        if (e.target.closest("#btn-social-mob-new-post")) {
+          closeMobileSocialSheets();
+          if ($("btn-social-new-post")) $("btn-social-new-post").click();
+          syncMobileSocialHeader();
+          return;
+        }
+        if (e.target.closest("#btn-social-mob-more")) {
+          const sheet = $("social-mob-more-sheet");
+          const wasHidden = sheet && sheet.classList.contains("hidden");
+          closeMobileSocialSheets();
+          if (sheet && wasHidden) {
+            sheet.classList.remove("hidden");
+            $("btn-social-mob-more").setAttribute("aria-expanded", "true");
+          }
+          return;
+        }
+        if (e.target.closest("#btn-social-mob-overflow")) {
+          const sheet = $("social-mob-overflow-sheet");
+          const wasHidden = sheet && sheet.classList.contains("hidden");
+          closeMobileSocialSheets();
+          if (sheet && wasHidden) {
+            sheet.classList.remove("hidden");
+            $("btn-social-mob-overflow").setAttribute("aria-expanded", "true");
+          }
+        }
+      });
+      window.addEventListener("cavalier:locked", closeMobileSocialSheets);
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeMobileSocialSheets();
+      });
+    }
 
     $("btn-social-tools-toggle").addEventListener("click", () => {
       $("social-tools-drawer").classList.toggle("hidden");

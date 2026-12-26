@@ -855,6 +855,41 @@ const digestState = {
   error: "",
 };
 
+const HUMAN_REASON_LABELS = Object.freeze({
+  ok: "Healthy",
+  halt_active: "Paused (HALT active)",
+  external_driver_stalled: "Automation runner paused",
+  schedule_missed_or_duplicate: "Missed or repeated runs",
+  missed_or_duplicate_runs: "Missed or repeated runs",
+  duplicate_executions_detected: "Repeated runs detected",
+  telemetry_stale_or_missing: "Waiting for GPU metrics",
+  cache_stale: "Waiting for GPU metrics",
+  unknown_state: "Status unavailable",
+  unverified_schedule: "Status unavailable",
+  invalid_schedule: "Status unavailable",
+  invalid_cron: "Status unavailable",
+  invalid_timezone: "Status unavailable",
+  no_recorded_pulses: "No recent runs yet",
+  disabled: "Paused",
+});
+
+function humanReasonLabel(raw) {
+  const key = String(raw || "unknown_state").trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(HUMAN_REASON_LABELS, key)) {
+    return HUMAN_REASON_LABELS[key];
+  }
+  const clean = key.replace(/_/g, " ").trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "Status unavailable";
+}
+
+function humanOutcomeLabel(raw) {
+  const key = String(raw || "").trim().toUpperCase();
+  if (key === "SURFACED") return "Sent to queue";
+  if (key === "NO_REPLY") return "Quiet (no reply)";
+  if (key === "ERROR") return "Failed";
+  return humanReasonLabel(key);
+}
+
 function digestStatusMeta(raw) {
   const k = String(raw || "unknown").toLowerCase();
   if (k === "ok") return { key: "ok", label: "OK", tone: "emerald" };
@@ -945,7 +980,7 @@ function hydrateReadinessDigestDom() {
   }
   const ro = document.createElement("span");
   ro.className = "mc-muted mono";
-  ro.textContent = "Read-only | 0 writes | 0 subprocesses";
+  ro.textContent = "Live schedule";
   left.appendChild(ro);
 
   const btns = document.createElement("div");
@@ -1003,7 +1038,7 @@ function hydrateReadinessDigestDom() {
       const chip = document.createElement("span");
       const s = String(rc);
       chip.className = `mc-badge is-${s === "ok" ? "emerald" : s === "halt_active" ? "red" : "amber"} mono`;
-      chip.textContent = s;
+      chip.textContent = humanReasonLabel(s);
       rRow.appendChild(chip);
     });
     card.appendChild(rRow);
@@ -1041,7 +1076,7 @@ function hydrateReadinessDigestDom() {
 
     const rc = document.createElement("div");
     rc.className = "mc-digest-pill-reason mono";
-    rc.textContent = String(item.reason_code || "unknown_state");
+    rc.textContent = humanReasonLabel(item.reason_code || "unknown_state");
     cell.appendChild(rc);
     grid.appendChild(cell);
   });
@@ -1142,7 +1177,7 @@ function buildRunbookHealthNode() {
 
   const roTag = document.createElement("span");
   roTag.className = "mc-muted mono";
-  roTag.textContent = "Burst & fanout health | 0 writes";
+  roTag.textContent = "Runbook pulse health";
   hLeft.appendChild(roTag);
   hHead.appendChild(hLeft);
   wrap.appendChild(hHead);
@@ -1172,9 +1207,9 @@ function buildRunbookHealthNode() {
     { key: "disabled", label: "Disabled", val: Number(sm.disabled || 0), tone: "muted" },
     { key: "no_history", label: "No history", val: Number(sm.no_history || 0), tone: "muted" },
     { key: "unknown", label: "Unknown", val: Number(sm.unknown || 0), tone: Number(sm.unknown || 0) > 0 ? "amber" : "muted" },
-    { key: "execution_bursts", label: "Bursts", val: Number(sm.execution_bursts || 0), tone: "cyan" },
-    { key: "fanout_items", label: "Fanout", val: Number(sm.fanout_items || 0), tone: "cyan" },
-    { key: "duplicate_executions", label: "Dups", val: Number(sm.duplicate_executions || 0), tone: Number(sm.duplicate_executions || 0) > 0 ? "red" : "emerald" },
+    { key: "execution_bursts", label: "Runs", val: Number(sm.execution_bursts || 0), tone: "cyan" },
+    { key: "fanout_items", label: "Items", val: Number(sm.fanout_items || 0), tone: "cyan" },
+    { key: "duplicate_executions", label: "Repeats", val: Number(sm.duplicate_executions || 0), tone: Number(sm.duplicate_executions || 0) > 0 ? "red" : "emerald" },
   ];
 
   const sumRow = document.createElement("div");
@@ -1227,18 +1262,18 @@ function buildRunbookHealthNode() {
 
     const bChip = document.createElement("span");
     bChip.className = "mc-badge is-cyan mono";
-    bChip.textContent = `Bursts ${Number(rb.execution_bursts || 0)}`;
+    bChip.textContent = `Runs ${Number(rb.execution_bursts || 0)}`;
     pills.appendChild(bChip);
 
     const fChip = document.createElement("span");
     fChip.className = "mc-badge is-cyan mono";
-    fChip.textContent = `Fanout ${Number(rb.fanout_items || 0)}`;
+    fChip.textContent = `Items ${Number(rb.fanout_items || 0)}`;
     pills.appendChild(fChip);
 
     const dVal = Number(rb.duplicate_executions || 0);
     const dChip = document.createElement("span");
     dChip.className = `mc-badge is-${dVal > 0 ? "red" : "emerald"} mono`;
-    dChip.textContent = `Dups ${dVal}`;
+    dChip.textContent = `Repeats ${dVal}`;
     pills.appendChild(dChip);
 
     const awakeTxt = formatAwakeAge(rb.awake_age_secs);
@@ -1254,7 +1289,7 @@ function buildRunbookHealthNode() {
       const oChip = document.createElement("span");
       oChip.className = "mc-badge is-muted mono";
       oChip.setAttribute("data-mc-health-outcome", String(rb.last_outcome));
-      oChip.textContent = `Last ${String(rb.last_outcome)}`;
+      oChip.textContent = `Last: ${humanOutcomeLabel(rb.last_outcome)}`;
       pills.appendChild(oChip);
     }
     row.appendChild(pills);
@@ -1262,7 +1297,7 @@ function buildRunbookHealthNode() {
     if (meta.key === "stalled" && rb.reason) {
       const note = document.createElement("div");
       note.className = "mc-sched-note is-warn mono";
-      note.textContent = `Reason: ${String(rb.reason)}`;
+      note.textContent = humanReasonLabel(rb.reason);
       row.appendChild(note);
     } else if (meta.key === "no_history") {
       const note = document.createElement("div");
@@ -1272,7 +1307,7 @@ function buildRunbookHealthNode() {
     } else if (meta.key === "unknown") {
       const note = document.createElement("div");
       note.className = "mc-sched-note is-warn mono";
-      note.textContent = `UNKNOWN (${String(rb.reason || "unverified_schedule")})`;
+      note.textContent = humanReasonLabel(rb.reason || "unverified_schedule");
       row.appendChild(note);
     }
 
@@ -1355,7 +1390,7 @@ function buildScheduleAuditNode() {
 
   const roTag = document.createElement("span");
   roTag.className = "mc-muted mono";
-  roTag.textContent = "UTC epoch match | 0 writes";
+  roTag.textContent = "Schedule check";
   aLeft.appendChild(roTag);
   aHead.appendChild(aLeft);
   wrap.appendChild(aHead);
@@ -1450,7 +1485,7 @@ function buildScheduleAuditNode() {
     } else if (rSt === "unknown") {
       const uk = document.createElement("div");
       uk.className = "mc-sched-note is-warn mono";
-      uk.textContent = `UNKNOWN (${String(rb.reason || "unverified_schedule")})`;
+      uk.textContent = humanReasonLabel(rb.reason || "unverified_schedule");
       row.appendChild(uk);
     } else {
       const c = rb.counts && typeof rb.counts === "object" ? rb.counts : {};
@@ -1596,7 +1631,7 @@ function hydrateSchedulePreviewDom() {
     : `Next Runs (${tzName})`;
   const ro = document.createElement("span");
   ro.className = "mc-muted mono";
-  ro.textContent = "Read-only | 0 writes";
+  ro.textContent = "Live schedule";
   titleWrap.appendChild(ttl);
   titleWrap.appendChild(ro);
 
@@ -1751,7 +1786,7 @@ function hydrateSchedulePreviewDom() {
       const unk = document.createElement("div");
       unk.className = "mc-sched-note is-warn mono";
       unk.setAttribute("data-mc-sched-unknown", "1");
-      unk.textContent = `UNKNOWN (${String(rb.reason || "invalid_schedule")}) | no times fabricated`;
+      unk.textContent = `${humanReasonLabel(rb.reason || "invalid_schedule")} (no times estimated)`;
       item.appendChild(unk);
     } else if (rbSt === "disabled") {
       const dis = document.createElement("div");
