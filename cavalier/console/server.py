@@ -60,6 +60,7 @@ from . import updates_hub
 from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
+from .schedule_preview import SchedulePreviewer
 from .cli_agents import CliAgentEngine
 from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
@@ -589,6 +590,7 @@ class CavalierApp:
             markdown_log_path=(Path(os.environ["CAVALIER_METRICS_LOG_PATH"]) if os.environ.get("CAVALIER_METRICS_LOG_PATH", "").strip() else None),
         )
         self.automations = AutomationsHub(self.db)
+        self.schedule_previewer = SchedulePreviewer(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
         self.evidence_composer = EvidenceComposer(self.db)
@@ -1181,6 +1183,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/cases",
                         "/api/automations/compare",
                         "/api/automations/rules",
+                        "/api/automations/schedule-preview",
                         "/api/fleet/power",
                         "/api/fleet/runway",
                         "/api/power/status",
@@ -1644,6 +1647,25 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/automations/overview":
                 self._send_json(HTTPStatus.OK, app.automations.overview())
+                return
+
+            if path == "/api/automations/schedule-preview":
+                q_hours = (qs.get("hours") or ["24"])[0].strip()
+                q_step = (qs.get("step_mins") or ["30"])[0].strip()
+                q_count = (qs.get("count") or ["6"])[0].strip()
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_rb_id = (raw_qs.get("runbook_id") or [""])[0] if "runbook_id" in raw_qs else None
+                q_at = (qs.get("at") or [""])[0].strip() or None
+                q_tz = (qs.get("tz") or [""])[0].strip() or None
+                st_sp, res_sp = app.schedule_previewer.preview(
+                    hours=q_hours,
+                    step_mins=q_step,
+                    count=q_count,
+                    runbook_id=q_rb_id,
+                    at=q_at,
+                    tz=q_tz,
+                )
+                self._send_json(st_sp, res_sp)
                 return
 
             if path == "/api/automations/compare":
