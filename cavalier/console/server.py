@@ -60,6 +60,7 @@ from . import updates_hub
 from . import integrations as _integrations
 from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
+from .schedule_audit import ScheduleAuditor
 from .schedule_preview import SchedulePreviewer
 from .cli_agents import CliAgentEngine
 from .mission_preflight import MissionPreflightChecker
@@ -592,6 +593,7 @@ class CavalierApp:
         )
         self.automations = AutomationsHub(self.db)
         self.schedule_previewer = SchedulePreviewer(self.db)
+        self.schedule_auditor = ScheduleAuditor(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
         self.mission_preflight = MissionPreflightChecker(self.db, self.cli_agents)
@@ -1186,6 +1188,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/compare",
                         "/api/automations/rules",
                         "/api/automations/schedule-preview",
+                        "/api/automations/schedule-audit",
                         "/api/fleet/power",
                         "/api/fleet/runway",
                         "/api/power/status",
@@ -1669,6 +1672,23 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     tz=q_tz,
                 )
                 self._send_json(st_sp, res_sp)
+                return
+
+            if path == "/api/automations/schedule-audit":
+                q_hours = (qs.get("hours") or ["24"])[0].strip()
+                q_tol = (qs.get("tolerance_mins") or ["5"])[0].strip()
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_rb_id = (raw_qs.get("runbook_id") or [""])[0] if "runbook_id" in raw_qs else None
+                q_at = (qs.get("at") or [""])[0].strip() or None
+                q_tz = (qs.get("tz") or [""])[0].strip() or None
+                st_sa, res_sa = app.schedule_auditor.audit(
+                    hours=q_hours,
+                    runbook_id=q_rb_id,
+                    tolerance_mins=q_tol,
+                    at=q_at,
+                    tz=q_tz,
+                )
+                self._send_json(st_sa, res_sa)
                 return
 
             if path == "/api/automations/compare":
