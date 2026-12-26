@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=95";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=95";
+import { renderUnifiedDiff } from "./diff-compare.js?v=96";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=96";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -890,7 +890,7 @@ export function createCliAgentsPanel(ctx) {
         <div class="hud-head">
           <div>
             <h2 class="hud-title serif">CLI Agent Mission Runner</h2>
-            <div class="hud-stage-sub mono">Bounded shell=False lanes · Live 1.5s tail &amp; Blinded Council</div>
+            <div class="hud-stage-sub mono">Sandboxed agent lanes · Live output &amp; Blinded Council</div>
           </div>
           <button type="button" class="hw-btn hw-btn-sm" data-cli-act="refresh">Refresh</button>
         </div>

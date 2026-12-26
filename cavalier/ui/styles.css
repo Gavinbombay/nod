@@ -14263,7 +14263,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
 
 /* R26-B: Mobile stacked cards for all table.mc-table + unbroken runbook name wrap (desktop >=900px untouched) */
 @media (max-width: 899px) {
-  html body .cli-template-bar { flex-wrap: wrap; overflow-x: visible; min-width: 0; max-width: 100%; }
+  html body .cli-template-bar { flex-wrap: wrap; overflow-x: visible; max-height: none; height: auto; gap: 6px; margin-bottom: 10px; min-width: 0; max-width: 100%; }
   html body .mc-mode-bar { flex-wrap: wrap; overflow-x: visible; min-width: 0; max-width: 100%; }
   html body .mc-rb-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -14771,4 +14771,35 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
     min-height: 44px;
     border-radius: 12px;
   }
+}
+
+/* R31b: Non-overlapping normal-flow slot for Jump to latest pill (covers 0px of any scrolled chat line) */
+.chat-log-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chat-log-wrap > .chat-log {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+html body #btn-chat-latest.chat-latest-btn {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  transform: none;
+  align-self: center;
+  flex: 0 0 auto;
+  display: none;
+  margin: 4px 0 6px;
+}
+html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
+  display: inline-flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.chat-log-wrap:has(.chat-empty-hero) #btn-chat-latest.chat-latest-btn {
+  display: none !important;
 }

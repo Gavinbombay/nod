@@ -1,4 +1,4 @@
-import { getPersona, personaInitials } from "/js/persona-store.js?v=95";
+import { getPersona, personaInitials } from "/js/persona-store.js?v=96";
 /* Cavalier MFD: Studio X Preview + 16:9 Media & Chart Gallery (v25 REQ-14)
  * Live dark-mode X post / thread preview (preview only) and the 16:9 media gallery.
  * Writes go to save-reply (draft) only. Nothing here queues, approves or posts.
