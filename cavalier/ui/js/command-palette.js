@@ -225,7 +225,8 @@ export function createCommandPalette(ctx) {
   }
 
   function openPalette() {
-    if (!state.authenticated) return;
+    const pg = $("pin-gate");
+    if (!state.authenticated || (pg && !pg.classList.contains("hidden"))) return;
     closeShortcutHud(false);
     palette.returnFocus = document.activeElement;
     palette.open = true;
@@ -252,9 +253,12 @@ export function createCommandPalette(ctx) {
   }
 
   function runPaletteItem(idx) {
+    const pg = $("pin-gate");
+    if (!state.authenticated || (pg && !pg.classList.contains("hidden"))) return;
     const c = palette.items[idx];
     if (!c) return;
     if (c.dynamic && c.nav_only !== true) return;
+    if (Object.prototype.hasOwnProperty.call(c, "nav_only") && c.nav_only !== true) return;
     closePalette(false);
     try {
       c.run();

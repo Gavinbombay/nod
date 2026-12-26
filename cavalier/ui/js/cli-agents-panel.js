@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=89";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=89";
+import { renderUnifiedDiff } from "./diff-compare.js?v=90";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=90";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -968,6 +968,10 @@ export function createCliAgentsPanel(ctx) {
     else hydrateDetailDom(curRun, prevScroll);
     renderMissionPreflightDom();
     loadMissionPreflight(false);
+    if (rcptAuditState.pendingOpen) {
+      rcptAuditState.pendingOpen = false;
+      loadReceiptsAudit(true);
+    }
   }
 
   const pfState = {
@@ -978,12 +982,157 @@ export function createCliAgentsPanel(ctx) {
     lastKey: "",
   };
 
+  const rcptAuditState = {
+    seq: 0,
+    open: false,
+    loading: false,
+    pendingOpen: false,
+    data: null,
+    error: "",
+  };
+
   window.addEventListener("cavalier:locked", () => {
     pfState.seq += 1;
     pfState.loading = false;
     pfState.data = null;
     pfState.error = "";
     pfState.lastKey = "";
+
+    rcptAuditState.seq += 1;
+    rcptAuditState.open = false;
+    rcptAuditState.loading = false;
+    rcptAuditState.pendingOpen = false;
+    rcptAuditState.data = null;
+    rcptAuditState.error = "";
+  });
+
+  async function loadReceiptsAudit(force = false) {
+    if (!force && rcptAuditState.loading) return;
+    const mySeq = (rcptAuditState.seq += 1);
+    rcptAuditState.open = true;
+    rcptAuditState.loading = true;
+    rcptAuditState.error = "";
+    renderMissionPreflightDom();
+
+    try {
+      const res = await api("/api/cli-agents/receipts-audit?limit=50");
+      if (mySeq !== rcptAuditState.seq) return;
+      rcptAuditState.loading = false;
+      if (!res || !res.ok || !res.data) {
+        rcptAuditState.data = null;
+        rcptAuditState.error = res && res.status === 401
+          ? "Unlock required for receipts audit."
+          : ((res && res.data && (res.data.message || res.data.error)) || "Receipts audit unavailable.");
+        renderMissionPreflightDom();
+        return;
+      }
+      rcptAuditState.data = res.data;
+      renderMissionPreflightDom();
+    } catch {
+      if (mySeq !== rcptAuditState.seq) return;
+      rcptAuditState.loading = false;
+      rcptAuditState.data = null;
+      rcptAuditState.error = "Receipts audit request failed.";
+      renderMissionPreflightDom();
+    }
+  }
+
+  function buildReceiptsAuditStrip() {
+    const strip = document.createElement("div");
+    strip.className = "cli-rcpt-audit mono";
+    strip.setAttribute("role", "region");
+    strip.setAttribute("aria-label", "Receipts audit summary");
+    strip.setAttribute("data-cli-rcpt-audit", "1");
+
+    const rd = rcptAuditState.data && typeof rcptAuditState.data === "object" ? rcptAuditState.data : null;
+    const rawSt = rd ? String(rd.status || "unknown").toLowerCase() : (rcptAuditState.loading ? "checking" : "unknown");
+    const stInfo = rawSt === "ok"
+      ? { key: "ok", label: "OK", tone: "emerald" }
+      : rawSt === "degraded"
+        ? { key: "warn", label: "WARN", tone: "amber" }
+        : rawSt === "issues_found"
+          ? { key: "error", label: "ERROR", tone: "red" }
+          : rawSt === "checking"
+            ? { key: "checking", label: "AUDITING", tone: "muted" }
+            : { key: "unknown", label: "UNKNOWN", tone: "muted" };
+
+    const stEl = document.createElement("span");
+    stEl.className = `mc-badge is-${stInfo.tone} mono`;
+    stEl.setAttribute("data-cli-rcpt-status", stInfo.key);
+    stEl.textContent = `AUDIT ${stInfo.label}`;
+    strip.appendChild(stEl);
+
+    if (rcptAuditState.error) {
+      const err = document.createElement("span");
+      err.className = "cli-pf-err";
+      err.setAttribute("role", "alert");
+      err.textContent = rcptAuditState.error;
+      strip.appendChild(err);
+      return strip;
+    }
+
+    if (!rd) {
+      const ld = document.createElement("span");
+      ld.className = "cli-pf-chip";
+      ld.textContent = "Checking receipts and artifact SHA-256...";
+      strip.appendChild(ld);
+      return strip;
+    }
+
+    const sm = rd.summary && typeof rd.summary === "object" ? rd.summary : {};
+    const sl = rd.active_slots && typeof rd.active_slots === "object" ? rd.active_slots : {};
+
+    const addChip = (statKey, text, extraCls = "") => {
+      const sp = document.createElement("span");
+      sp.className = `cli-pf-chip${extraCls ? ` ${extraCls}` : ""}`;
+      sp.setAttribute("data-cli-rcpt-stat", statKey);
+      sp.textContent = text;
+      strip.appendChild(sp);
+    };
+
+    const runsAud = Number(sm.runs_audited || 0);
+    const rcptsAud = Number(sm.receipts_audited || 0);
+    const zombies = Number(sm.zombie_runs || 0);
+    const orphans = Number(sm.orphan_run_refs || 0) + Number(sm.orphan_case_refs || 0) + Number(sm.orphan_receipt_refs || 0);
+    const unkOut = Number(sm.outcome_unknown_receipts || 0);
+    const artVer = Number(sm.artifacts_verified || 0);
+    const artMis = Number(sm.artifacts_hash_mismatch || 0);
+    const artMiss = Number(sm.artifacts_missing || 0);
+    const artSym = Number(sm.artifacts_symlink_escapes || 0);
+    const artBad = artMis + artMiss + artSym;
+    const actCnt = Number(sl.active_count || 0);
+    const maxCnt = Number(sl.max_concurrent || 2);
+    const slotWarn = sl.slot_overflow === true || sl.slot_mismatch === true;
+
+    addChip("runs_audited", `Runs ${runsAud}`);
+    addChip("receipts_audited", `Receipts ${rcptsAud}`);
+    addChip("zombie_runs", `Zombies ${zombies}`, zombies > 0 ? "is-err" : "");
+    addChip("orphans", `Orphans ${orphans}`, orphans > 0 ? "is-stale" : "");
+    addChip("outcome_unknown_receipts", `Unknown ${unkOut}`, unkOut > 0 ? "is-stale" : "");
+    addChip(
+      "artifacts",
+      `Artifacts ok:${artVer} mis:${artMis} miss:${artMiss} sym:${artSym}`,
+      artBad > 0 ? "is-err" : (artVer > 0 ? "is-ok" : ""),
+    );
+    addChip("active_slots", `Slots ${actCnt}/${maxCnt}`, slotWarn ? "is-err" : "");
+    addChip("read_only", "0 writes");
+    return strip;
+  }
+
+  window.addEventListener("cavalier:open-inspector", (e) => {
+    const tgt = e && e.detail && e.detail.target ? String(e.detail.target) : "";
+    if (tgt !== "receipts-audit") return;
+    if (state && !state.authenticated) return;
+    const cliTab = document.querySelector("#runs-submodes [data-runs-tab=cli]");
+    if (cliTab) cliTab.click();
+    const mount = rootEl() && rootEl().querySelector("#cli-preflight-mount");
+    if (mount) {
+      loadReceiptsAudit(true);
+      try { mount.scrollIntoView({ block: "nearest" }); } catch {}
+    } else {
+      rcptAuditState.pendingOpen = true;
+      load(false);
+    }
   });
 
   async function loadMissionPreflight(force = false) {
@@ -1123,7 +1272,31 @@ export function createCliAgentsPanel(ctx) {
     chkBtn.addEventListener("click", () => loadMissionPreflight(true));
     bar.appendChild(chkBtn);
 
+    const audBtn = document.createElement("button");
+    audBtn.type = "button";
+    audBtn.id = "btn-cli-receipts-audit";
+    audBtn.className = `hw-btn hw-btn-sm cli-pf-btn${rcptAuditState.open ? " is-active" : ""}`;
+    audBtn.setAttribute("data-cli-rcpt-audit-toggle", "1");
+    audBtn.setAttribute("aria-expanded", String(rcptAuditState.open));
+    audBtn.disabled = rcptAuditState.loading;
+    audBtn.textContent = rcptAuditState.loading ? "Auditing..." : (rcptAuditState.open ? "Hide Audit" : "Receipts Audit");
+    audBtn.addEventListener("click", () => {
+      if (rcptAuditState.open) {
+        rcptAuditState.seq += 1;
+        rcptAuditState.open = false;
+        rcptAuditState.loading = false;
+        renderMissionPreflightDom();
+      } else {
+        loadReceiptsAudit(true);
+      }
+    });
+    bar.appendChild(audBtn);
+
     mount.appendChild(bar);
+
+    if (rcptAuditState.open) {
+      mount.appendChild(buildReceiptsAuditStrip());
+    }
 
     const reasons = d && Array.isArray(d.blocking_reasons) ? d.blocking_reasons.filter(Boolean) : [];
     const warns = d && Array.isArray(d.warnings) ? d.warnings.filter(Boolean) : [];

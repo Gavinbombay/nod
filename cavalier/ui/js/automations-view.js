@@ -2117,6 +2117,19 @@ function init() {
     render();
     loadOverview();
   });
+  window.addEventListener("cavalier:open-inspector", (e) => {
+    const tgt = e && e.detail && e.detail.target ? String(e.detail.target) : "";
+    if (tgt !== "schedule-audit" && tgt !== "runbook-health") return;
+    st.view = "runbooks";
+    render();
+    loadSchedulePreview("");
+    if (tgt === "schedule-audit") {
+      loadScheduleAudit("");
+    } else {
+      loadRunbookHealth("");
+    }
+    if (!st.overview) loadOverview();
+  });
   window.addEventListener("cavalier:open-case", (e) => {
     const cid = e && e.detail && e.detail.caseId ? String(e.detail.caseId) : "";
     st.view = "dossiers";

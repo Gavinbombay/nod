@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=89";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=90";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -908,7 +908,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=89");
+      mod = await import("/spatial-fleet.js?v=90");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1614,6 +1614,7 @@ export function createFleetView(ctx) {
     seq: 0,
     loaded: false,
     loading: false,
+    pendingScroll: false,
     requiredVramGb: "",
     data: null,
     error: "",
@@ -1623,8 +1624,21 @@ export function createFleetView(ctx) {
     runwayState.seq += 1;
     runwayState.loaded = false;
     runwayState.loading = false;
+    runwayState.pendingScroll = false;
     runwayState.data = null;
     runwayState.error = "";
+  });
+
+  window.addEventListener("cavalier:open-inspector", (e) => {
+    const tgt = e && e.detail && e.detail.target ? String(e.detail.target) : "";
+    if (tgt !== "fleet-runway") return;
+    if (state && !state.authenticated) return;
+    runwayState.pendingScroll = true;
+    const el = $("fleet-runway-panel");
+    if (el) {
+      loadFleetRunway(true);
+      try { el.scrollIntoView({ block: "nearest" }); } catch {}
+    }
   });
 
   function formatRunwayGb(mb) {
@@ -1668,6 +1682,10 @@ export function createFleetView(ctx) {
     const el = $("fleet-runway-panel");
     if (!el) return;
     el.textContent = "";
+    if (runwayState.pendingScroll) {
+      runwayState.pendingScroll = false;
+      try { el.scrollIntoView({ block: "nearest" }); } catch {}
+    }
 
     const card = document.createElement("div");
     card.className = "frw-card";
