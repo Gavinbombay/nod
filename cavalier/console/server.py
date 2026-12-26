@@ -65,6 +65,7 @@ from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from .preflight_diff import SocialPreflightDiffer
 from .queue_audit import SocialQueueAuditor
+from .fleet_runway import FleetRunwayEvaluator
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
     decide_nod_approval,
@@ -592,6 +593,7 @@ class CavalierApp:
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
         self.evidence_composer = EvidenceComposer(self.db)
         self.queue_auditor = SocialQueueAuditor(self.db, media_dir=self.media_dir, persona=self.persona)
+        self.fleet_runway = FleetRunwayEvaluator(self.db)
         self.preflight_differ = SocialPreflightDiffer(self.db, media_dir=self.media_dir, persona=self.persona)
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
@@ -1180,6 +1182,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/compare",
                         "/api/automations/rules",
                         "/api/fleet/power",
+                        "/api/fleet/runway",
                         "/api/power/status",
                         "/api/studio/evidence-sources",
                         "/api/palette/index",
@@ -1683,6 +1686,16 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
 
             if path in ("/api/fleet/power", "/api/power/status"):
                 self._send_json(HTTPStatus.OK, app.power_hub.get_power_status())
+                return
+
+            if path == "/api/fleet/runway":
+                q_mb = (qs.get("required_vram_mb") or [""])[0].strip() or None
+                q_gb = (qs.get("required_vram_gb") or [""])[0].strip() or None
+                st_rw, res_rw = app.fleet_runway.evaluate(
+                    required_vram_mb=q_mb,
+                    required_vram_gb=q_gb,
+                )
+                self._send_json(st_rw, res_rw)
                 return
 
             if path == "/api/studio/evidence-sources":
