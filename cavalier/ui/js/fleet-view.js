@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=85";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=86";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -651,6 +651,7 @@ export function createFleetView(ctx) {
           <div class="fleet-dials-row" id="fleet-dials-root"></div>
         </div>
         <div class="fleet-standby-row" id="fleet-standby-root"></div>
+        <div class="fleet-runway-panel" id="fleet-runway-panel" aria-live="polite"></div>
         <div class="fleet-power-panel" id="fleet-power-panel"></div>
         <div class="fleet-receipts-panel" id="fleet-receipts-panel"></div>
         <div class="fleet-jobs-head">
@@ -677,6 +678,8 @@ export function createFleetView(ctx) {
       renderFleetInspector();
       renderFleetJobs();
       renderFleetVitalsRibbon();
+      renderFleetRunwayPanel();
+      loadFleetRunway(false);
       renderPowerPanel();
       renderFleetReceiptsPanel();
       applyFleetView();
@@ -905,7 +908,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=85");
+      mod = await import("/spatial-fleet.js?v=86");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;
@@ -1604,6 +1607,257 @@ export function createFleetView(ctx) {
       fleetReceiptBusy = "";
       renderFleetReceiptsPanel();
     }
+  }
+
+  const RUNWAY_VRAM_PRESETS_GB = [4, 8, 12, 16, 24];
+  const runwayState = {
+    seq: 0,
+    loaded: false,
+    loading: false,
+    requiredVramGb: "",
+    data: null,
+    error: "",
+  };
+
+  window.addEventListener("cavalier:locked", () => {
+    runwayState.seq += 1;
+    runwayState.loaded = false;
+    runwayState.loading = false;
+    runwayState.data = null;
+    runwayState.error = "";
+  });
+
+  function formatRunwayGb(mb) {
+    if (mb == null || !Number.isFinite(Number(mb))) return "unknown";
+    return `${(Number(mb) / 1024).toFixed(1)} GB`;
+  }
+
+  async function loadFleetRunway(force = false) {
+    if (!force && (runwayState.loading || runwayState.loaded)) return;
+    const mySeq = (runwayState.seq += 1);
+    runwayState.loading = true;
+    runwayState.error = "";
+    renderFleetRunwayPanel();
+
+    const qs = runwayState.requiredVramGb !== ""
+      ? `?required_vram_gb=${encodeURIComponent(runwayState.requiredVramGb)}`
+      : "";
+    try {
+      const res = await api(`/api/fleet/runway${qs}`);
+      if (mySeq !== runwayState.seq) return;
+      runwayState.loading = false;
+      if (!res || !res.ok || !res.data) {
+        runwayState.error = res && res.status === 401
+          ? "Operator unlock required to view cached fleet runway."
+          : ((res && res.data && (res.data.message || res.data.error)) || "Cached fleet runway unavailable.");
+        renderFleetRunwayPanel();
+        return;
+      }
+      runwayState.loaded = true;
+      runwayState.data = res.data;
+      renderFleetRunwayPanel();
+    } catch {
+      if (mySeq !== runwayState.seq) return;
+      runwayState.loading = false;
+      runwayState.error = "Fleet runway request failed.";
+      renderFleetRunwayPanel();
+    }
+  }
+
+  function renderFleetRunwayPanel() {
+    const el = $("fleet-runway-panel");
+    if (!el) return;
+    el.textContent = "";
+
+    const card = document.createElement("div");
+    card.className = "frw-card";
+    card.setAttribute("data-fleet-runway-card", "1");
+
+    const head = document.createElement("div");
+    head.className = "frw-head";
+
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "frw-title-wrap";
+    const ttl = document.createElement("span");
+    ttl.className = "hud-section-label frw-title";
+    ttl.textContent = "Fleet Runway";
+    const sub = document.createElement("span");
+    sub.className = "frw-ro-tag mono";
+    sub.textContent = "Cached only | 0 WoL | 0 writes";
+    titleWrap.appendChild(ttl);
+    titleWrap.appendChild(sub);
+
+    const ctrls = document.createElement("div");
+    ctrls.className = "frw-controls";
+
+    const d = runwayState.data && typeof runwayState.data === "object" ? runwayState.data : null;
+    const tel = d && d.telemetry && typeof d.telemetry === "object" ? d.telemetry : {};
+    const rawSt = d ? String(d.status || "unknown").toLowerCase() : "unknown";
+    const isStale = Boolean(!d || tel.stale === true || rawSt === "unknown");
+    const stKey = d ? (rawSt === "ready" || rawSt === "warn" || rawSt === "hot" || rawSt === "blocked" || rawSt === "sleeping" ? rawSt : "unknown") : "unknown";
+    const stPill = document.createElement("span");
+    stPill.className = `frw-pill mono is-${stKey}`;
+    stPill.setAttribute("data-runway-status", stKey);
+    stPill.textContent = runwayState.loading && !d ? "CHECKING" : stKey.toUpperCase();
+    ctrls.appendChild(stPill);
+
+    if (d) {
+      const agePill = document.createElement("span");
+      agePill.className = `frw-age mono${isStale ? " is-stale" : ""}`;
+      agePill.setAttribute("data-runway-age", isStale ? "stale" : "fresh");
+      const ageVal = tel.gpu_sample_age_secs;
+      const staleLimit = (d.thresholds && d.thresholds.stale_sample_secs) || 45;
+      agePill.textContent = isStale
+        ? `STALE >${Number(staleLimit)}s (unknown)`
+        : (ageVal != null && Number.isFinite(Number(ageVal)) ? `Age ${Math.round(Number(ageVal))}s` : "Cached");
+      ctrls.appendChild(agePill);
+    }
+
+    const sel = document.createElement("select");
+    sel.id = "fleet-runway-vram-select";
+    sel.className = "mfd-input frw-vram-select mono";
+    sel.setAttribute("aria-label", "Check single-GPU VRAM fit");
+    const defOpt = document.createElement("option");
+    defOpt.value = "";
+    defOpt.textContent = "Check Fit (GB)";
+    if (runwayState.requiredVramGb === "") defOpt.selected = true;
+    sel.appendChild(defOpt);
+    RUNWAY_VRAM_PRESETS_GB.forEach((gb) => {
+      const opt = document.createElement("option");
+      opt.value = String(gb);
+      opt.textContent = `${gb} GB single GPU`;
+      if (runwayState.requiredVramGb === String(gb)) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener("change", () => {
+      runwayState.requiredVramGb = sel.value;
+      loadFleetRunway(true);
+    });
+    ctrls.appendChild(sel);
+
+    const refBtn = document.createElement("button");
+    refBtn.type = "button";
+    refBtn.id = "btn-fleet-runway-refresh";
+    refBtn.className = "hw-btn hw-btn-sm";
+    refBtn.textContent = runwayState.loading ? "Checking..." : "Refresh";
+    refBtn.disabled = runwayState.loading;
+    refBtn.addEventListener("click", () => loadFleetRunway(true));
+    ctrls.appendChild(refBtn);
+
+    head.appendChild(titleWrap);
+    head.appendChild(ctrls);
+    card.appendChild(head);
+
+    if (runwayState.error) {
+      const err = document.createElement("div");
+      err.className = "frw-note is-error mono";
+      err.setAttribute("role", "alert");
+      err.textContent = runwayState.error;
+      card.appendChild(err);
+      el.appendChild(card);
+      return;
+    }
+
+    if (!d) {
+      const ld = document.createElement("div");
+      ld.className = "frw-note mono";
+      ld.textContent = runwayState.loading ? "Reading cached fleet telemetry..." : "No cached runway snapshot loaded.";
+      card.appendChild(ld);
+      el.appendChild(card);
+      return;
+    }
+
+    if (d.halt_active) {
+      const haltNote = document.createElement("div");
+      haltNote.className = "frw-note is-error mono";
+      haltNote.setAttribute("data-runway-halt", "1");
+      haltNote.textContent = d.halt_reason
+        ? `HALT active: ${String(d.halt_reason)}`
+        : "HALT active: all launches blocked.";
+      card.appendChild(haltNote);
+    }
+
+    if (d.job_fit && typeof d.job_fit === "object") {
+      const jf = d.job_fit;
+      const reqGb = jf.required_vram_mb != null ? (Number(jf.required_vram_mb) / 1024).toFixed(0) : runwayState.requiredVramGb;
+      const fitBox = document.createElement("div");
+      const fits = jf.fits_single_gpu === true;
+      fitBox.className = `frw-fit-box mono ${fits ? "is-ok" : "is-no"}`;
+      fitBox.setAttribute("data-runway-fit", fits ? "fits" : "no_fit");
+      const elig = Array.isArray(jf.eligible_gpu_ids) ? jf.eligible_gpu_ids.map((x) => String(x || "")).filter(Boolean) : [];
+      fitBox.textContent = fits
+        ? `Fits ${reqGb} GB on single GPU: ${elig.join(", ")}`
+        : `No single GPU fits ${reqGb} GB (${String(jf.reason || "insufficient_vram")}) | VRAM never summed`;
+      card.appendChild(fitBox);
+    }
+
+    const gpus = Array.isArray(d.gpus) ? d.gpus.filter((g) => g && typeof g === "object") : [];
+    if (gpus.length) {
+      const gGrid = document.createElement("div");
+      gGrid.className = "frw-gpu-grid";
+      gpus.forEach((g) => {
+        const row = document.createElement("div");
+        const gStale = g.stale === true;
+        const gRd = gStale ? "unknown" : String(g.readiness || "unknown").toLowerCase();
+        row.className = `frw-gpu-row is-${gRd}`;
+        row.setAttribute("data-runway-gpu", String(g.id || g.worker_id || ""));
+
+        const top = document.createElement("div");
+        top.className = "frw-gpu-top";
+        const nm = document.createElement("span");
+        nm.className = "frw-gpu-name";
+        nm.textContent = String(g.name || g.id || "GPU");
+        const rdBadge = document.createElement("span");
+        rdBadge.className = `frw-pill mono is-${gRd}`;
+        rdBadge.textContent = gRd.toUpperCase();
+        top.appendChild(nm);
+        top.appendChild(rdBadge);
+
+        const stats = document.createElement("div");
+        stats.className = "frw-gpu-stats mono";
+        if (gStale) {
+          stats.textContent = "Stale (>45s) | VRAM & temp unknown";
+        } else {
+          const freeTxt = formatRunwayGb(g.vram_free_mb);
+          const totTxt = formatRunwayGb(g.vram_total_mb);
+          const tempTxt = g.temp_c != null && Number.isFinite(Number(g.temp_c))
+            ? `${Math.round(Number(g.temp_c))} C (${String(g.thermal_status || "ok")})`
+            : "temp unknown";
+          const obsTxt = String(g.observed_state || "unknown");
+          stats.textContent = `${freeTxt} / ${totTxt} free | ${tempTxt} | ${obsTxt}`;
+        }
+
+        row.appendChild(top);
+        row.appendChild(stats);
+        gGrid.appendChild(row);
+      });
+      card.appendChild(gGrid);
+    } else {
+      const noGpu = document.createElement("div");
+      noGpu.className = "frw-note mono";
+      noGpu.textContent = "No cached per-GPU telemetry rows available.";
+      card.appendChild(noGpu);
+    }
+
+    const colab = d.colab && typeof d.colab === "object" ? d.colab : null;
+    if (colab) {
+      const cRow = document.createElement("div");
+      const floor = Number(colab.floor_cu != null ? colab.floor_cu : 200);
+      const cUnknown = colab.stale === true || colab.balance_cu == null;
+      const cOk = !cUnknown && colab.above_floor === true;
+      cRow.className = `frw-colab-row mono ${cUnknown ? "is-unknown" : cOk ? "is-ok" : "is-low"}`;
+      cRow.setAttribute("data-runway-colab", cUnknown ? "unknown" : cOk ? "above_floor" : "below_floor");
+      if (cUnknown) {
+        cRow.textContent = `Colab CU: unknown (cached sample stale or absent) | floor ${floor} CU`;
+      } else if (cOk) {
+        cRow.textContent = `Colab CU: ${Number(colab.balance_cu).toFixed(1)} CU (+${Number(colab.headroom_cu || 0).toFixed(1)} CU headroom vs ${floor} CU floor)`;
+      } else {
+        cRow.textContent = `Colab CU: ${Number(colab.balance_cu).toFixed(1)} CU (below ${floor} CU floor)`;
+      }
+      card.appendChild(cRow);
+    }
+
+    el.appendChild(card);
   }
 
   function renderFleetReceiptsPanel() {

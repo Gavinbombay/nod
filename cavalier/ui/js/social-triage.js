@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=85";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=85";
+import { getPersona } from "/js/persona-store.js?v=86";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=86";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -11,7 +11,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=85";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=85";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=86";
 
 export function createSocialTriage(ctx) {
   const {

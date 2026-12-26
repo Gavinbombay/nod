@@ -6168,7 +6168,7 @@ html.lb-open { overflow: hidden; }
   .filter-strip.social-subtabs {
     order: 3;
     width: 100%;
-    display: flex !important;
+    display: flex;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     overflow-x: auto !important;
@@ -13756,5 +13756,225 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   .fleet-insp-accels,
   .fjd-grid {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+
+/* ==========================================================================
+ * v86 ROUND 23: SOCIAL SUBTABS MOBILE WRAP (R23-B) & FLEET RUNWAY CARD (R23-A)
+ * ========================================================================== */
+
+.fleet-runway-panel {
+  margin: 14px 0 10px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.frw-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.24);
+  background: rgba(10, 16, 24, 0.72);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.frw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.frw-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.frw-title {
+  margin: 0;
+}
+.frw-ro-tag {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.frw-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.frw-vram-select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.frw-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-secondary);
+}
+.frw-pill.is-ready {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.14);
+  color: #a7f3d0;
+}
+.frw-pill.is-warn {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(217, 119, 6, 0.14);
+  color: #fde68a;
+}
+.frw-pill.is-hot,
+.frw-pill.is-blocked {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fecaca;
+}
+.frw-pill.is-sleeping {
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(14, 165, 233, 0.12);
+  color: #bae6fd;
+}
+.frw-pill.is-unknown {
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--ink-muted);
+}
+.frw-age {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+.frw-age.is-stale {
+  color: #fde68a;
+}
+.frw-fit-box {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.frw-fit-box.is-ok {
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: rgba(16, 185, 129, 0.12);
+  color: #a7f3d0;
+}
+.frw-fit-box.is-no {
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  background: rgba(217, 119, 6, 0.12);
+  color: #fde68a;
+}
+.frw-gpu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.frw-gpu-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.frw-gpu-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.frw-gpu-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.frw-gpu-stats {
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.frw-colab-row {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 11px;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.frw-colab-row.is-ok {
+  border-color: rgba(52, 211, 153, 0.34);
+  color: #a7f3d0;
+}
+.frw-colab-row.is-low {
+  border-color: rgba(248, 113, 113, 0.46);
+  color: #fecaca;
+}
+.frw-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.frw-note.is-error {
+  color: #fca5a5;
+}
+
+@media (max-width: 899px) {
+  /* R23-B: Wrap #social-subtabs cleanly on mobile without breaking non-X display:none hiding */
+  #page-social #social-subtabs,
+  #page-social #social-subtabs.filter-strip {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    mask: none !important;
+    -webkit-mask-image: none !important;
+    -webkit-mask: none !important;
+    gap: 5px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #page-social #social-subtabs .filter-tab {
+    min-height: 38px !important;
+    height: auto !important;
+    padding: 7px 10px !important;
+    box-sizing: border-box !important;
+    flex: 0 1 auto !important;
+    max-width: 100% !important;
+  }
+
+  /* R23-A: Mobile clamp for Fleet Runway inspector */
+  .frw-gpu-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .frw-vram-select {
+    font-size: 16px !important;
+    height: auto !important;
+    min-height: 40px !important;
+    flex: 1 1 140px;
+  }
+  #btn-fleet-runway-refresh {
+    min-height: 40px;
   }
 }
