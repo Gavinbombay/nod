@@ -1,31 +1,32 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=108";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=109";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=108";
-import { createDebrief } from "/js/debrief.js?v=108";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=108";
-import { createDiffCompare } from "/js/diff-compare.js?v=108";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=108";
-import { createMobileGlass } from "/js/mobile-glass.js?v=108";
-import { createApprovalRail } from "/js/approval-rail.js?v=108";
-import { createCommandPalette } from "/js/command-palette.js?v=108";
-import { createTimeline } from "/js/timeline.js?v=108";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=108";
-import { mountStudio280Meter, syncStudio280Meter, mountStudioDraftControls, scheduleStudioDraftSave, clearStudioDraftForThread, bindStudioDraftLockGuard } from "/js/studio-draft-autosave.js?v=108";
-import { createDeckOverview } from "/js/deck-overview.js?v=108";
-import { createFleetView } from "/js/fleet-view.js?v=108";
-import { createSocialTriage } from "/js/social-triage.js?v=108";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=108";
-import { createChatView } from "/js/chat-view.js?v=108";
-import { createMemoryView } from "/js/memory-view.js?v=108";
-import { createHoloDeck } from "/js/holo-deck.js?v=108";
-import { createHudDirector } from "/js/hud-director.js?v=108";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=108";
-import { createSocialHub } from "/js/social-hub.js?v=108";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=108";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=108";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=108";
-import { initOpsAttention } from "/js/ops-attention.js?v=108";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=108";
+import { createAppsDeck } from "/js/apps-deck.js?v=109";
+import { createDebrief } from "/js/debrief.js?v=109";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=109";
+import { createDiffCompare } from "/js/diff-compare.js?v=109";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=109";
+import { createMobileGlass } from "/js/mobile-glass.js?v=109";
+import { createApprovalRail } from "/js/approval-rail.js?v=109";
+import { createCommandPalette } from "/js/command-palette.js?v=109";
+import { createTimeline } from "/js/timeline.js?v=109";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=109";
+import { mountStudio280Meter, syncStudio280Meter, mountStudioDraftControls, scheduleStudioDraftSave, clearStudioDraftForThread, bindStudioDraftLockGuard } from "/js/studio-draft-autosave.js?v=109";
+import { createDeckOverview } from "/js/deck-overview.js?v=109";
+import { createFleetView } from "/js/fleet-view.js?v=109";
+import { createSocialTriage } from "/js/social-triage.js?v=109";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=109";
+import { createChatView } from "/js/chat-view.js?v=109";
+import { createMemoryView } from "/js/memory-view.js?v=109";
+import { createHoloDeck } from "/js/holo-deck.js?v=109";
+import { createHudDirector } from "/js/hud-director.js?v=109";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=109";
+import { createSocialHub } from "/js/social-hub.js?v=109";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=109";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=109";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=109";
+import { initOpsAttention } from "/js/ops-attention.js?v=109";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=109";
+import { renderNodScheduleCards, renderNodRunCards, renderNodTaskCards, syncCronLivePreview } from "/js/schedule-cards.js?v=109";
 (() => {
   "use strict";
 
@@ -814,7 +815,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=108");
+      mod = await import("/spatial-stage.js?v=109");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -864,7 +865,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=108");
+      mod = await import("/spatial-core.js?v=109");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1688,87 +1689,44 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
 
     const sEl = $("nod-schedules-list");
     if (sEl) {
-      sEl.innerHTML = scheds.length
-        ? scheds
-            .map((s) => `<div class="mem-tile">
-              <div class="mem-tile-head">
-                <span class="mem-tile-title">${esc(s.title)}</span>
-                <span class="dot-indicator ${s.enabled ? "dot-pass" : "dot-warn"}">${s.enabled ? "Active" : "Paused"}</span>
-              </div>
-              <div class="mono muted" style="font-size:11px">${esc(s.cron || s.runAt || "")} · ${esc(s.timeZone || "UTC")}</div>
-              <div class="mem-fact-text">${esc(s.prompt)}</div>
-              <div class="tile-actions">
-                <button type="button" class="hw-btn hw-btn-sm hw-btn-champagne" data-run-sched="${esc(s.id)}">Run Now</button>
-                <button type="button" class="hw-btn hw-btn-sm" data-toggle-sched="${esc(s.id)}" data-enabled="${s.enabled ? "1" : "0"}">${s.enabled ? "Pause" : "Resume"}</button>
-                <button type="button" class="hw-btn hw-btn-sm" data-del-sched="${esc(s.id)}">Delete</button>
-                ${askBtnHtml("sched", s.id, s.title)}
-              </div>
-            </div>`)
-            .join("")
-        : emptyState("No Nod schedules yet.", "Recurring checks and drafts run on the NUC once created.", "New schedule", () => {
-            const t = $("sched-title");
-            if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); t.focus(); }
-          });
-
-      sEl.querySelectorAll("[data-run-sched]").forEach((b) => {
-        b.addEventListener("click", async () => {
-          const id = b.getAttribute("data-run-sched");
+      renderNodScheduleCards({
+        container: sEl,
+        schedules: scheds,
+        onRun: async (id) => {
           const { ok: rok } = await api(`/api/nod/schedules/${encodeURIComponent(id)}/run`, { method: "POST", body: {} });
           showToast(rok ? "Schedule triggered" : "Failed to trigger schedule", !rok);
           loadNodRuns();
-        });
-      });
-      sEl.querySelectorAll("[data-toggle-sched]").forEach((b) => {
-        b.addEventListener("click", async () => {
-          const id = b.getAttribute("data-toggle-sched");
-          const en = b.getAttribute("data-enabled") === "1";
+        },
+        onToggle: async (id, en) => {
           const { ok: tok } = await api(`/api/nod/schedules/${encodeURIComponent(id)}`, { method: "PATCH", body: { enabled: !en } });
           showToast(tok ? (en ? "Schedule paused" : "Schedule resumed") : "Update failed", !tok);
           loadNodRuns();
-        });
-      });
-      sEl.querySelectorAll("[data-del-sched]").forEach((b) => {
-        b.addEventListener("click", async () => {
-          const id = b.getAttribute("data-del-sched");
+        },
+        onDelete: async (id) => {
           const { ok: dok } = await api(`/api/nod/schedules/${encodeURIComponent(id)}`, { method: "DELETE" });
           showToast(dok ? "Schedule deleted" : "Delete failed", !dok);
           loadNodRuns();
-        });
+        },
+        onNewFocus: () => {
+          const t = $("sched-title");
+          if (t) { t.scrollIntoView({ block: "center", behavior: "smooth" }); t.focus(); }
+        },
       });
     }
 
     const rEl = $("nod-runs-list");
-    if (rEl) {
-      rEl.innerHTML = runs.length
-        ? runs.slice(0, 8).map((r) => `<div class="mem-tile">
-            <div class="mem-tile-head">
-              <span class="mono" style="font-size:12px">${esc(r.title || r.scheduleTitle || r.id)}</span>
-              <span class="pill pill-brass mono">${esc(r.status || "done")}</span>
-            </div>
-            <div class="mono muted" style="font-size:11px">${esc(r.createdAt || r.startedAt || "")}</div>
-          </div>`).join("")
-        : emptyState("No schedule runs recorded yet.");
-    }
+    if (rEl) renderNodRunCards({ container: rEl, runs });
 
     const tEl = $("nod-tasks-list");
     if (tEl) {
-      tEl.innerHTML = tasks.length
-        ? tasks.map((t) => `<div class="mem-tile">
-            <div class="mem-tile-head">
-              <span class="mem-tile-title">${esc(t.title || t.id)}</span>
-              <span class="pill pill-brass mono">${esc(t.status || "active")}</span>
-            </div>
-            <div class="mem-fact-text">${esc(t.summary || t.prompt || "")}</div>
-            <div class="tile-actions">${t.status === "running" ? `<button type="button" class="hw-btn hw-btn-sm" data-stop-task="${esc(t.id)}">Stop</button>` : ""}${askBtnHtml("task", t.id, t.title || t.id)}</div>
-          </div>`).join("")
-        : emptyState("Nod is not running any background tasks.");
-      tEl.querySelectorAll("[data-stop-task]").forEach((b) => {
-        b.addEventListener("click", async () => {
-          const id = b.getAttribute("data-stop-task");
+      renderNodTaskCards({
+        container: tEl,
+        tasks,
+        onStop: async (id) => {
           const { ok: sok } = await api(`/api/nod/tasks/${encodeURIComponent(id)}/stop`, { method: "POST", body: {} });
           showToast(sok ? "Task stopped" : "Stop failed", !sok);
           loadNodRuns();
-        });
+        },
       });
     }
   }
@@ -4606,10 +4564,24 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       });
     }
 
-    // Schedule cron presets & create form
+    // Schedule cron presets & create form (with live human-readable preview)
+    const schedCronInput = $("sched-cron");
+    let schedCronPreview = $("sched-cron-human-preview");
+    if (schedCronInput && !schedCronPreview) {
+      schedCronPreview = document.createElement("div");
+      schedCronPreview.id = "sched-cron-human-preview";
+      schedCronPreview.className = "sched-cron-live mono";
+      schedCronPreview.setAttribute("aria-live", "polite");
+      schedCronInput.insertAdjacentElement("afterend", schedCronPreview);
+      schedCronInput.addEventListener("input", () => syncCronLivePreview(schedCronInput, schedCronPreview));
+      syncCronLivePreview(schedCronInput, schedCronPreview);
+    }
     document.querySelectorAll("[data-cron]").forEach((b) => {
       b.addEventListener("click", () => {
-        if ($("sched-cron")) $("sched-cron").value = b.getAttribute("data-cron");
+        if ($("sched-cron")) {
+          $("sched-cron").value = b.getAttribute("data-cron");
+          syncCronLivePreview($("sched-cron"), $("sched-cron-human-preview"));
+        }
       });
     });
     if ($("sched-create-form")) {

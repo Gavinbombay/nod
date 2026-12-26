@@ -2185,7 +2185,7 @@ button, .pin-key, .softkey, .action-key, .hw-btn, summary {
     padding-bottom: env(safe-area-inset-bottom);
   }
   .cmd-input.mfd-input { font-size: 16px !important; }
-  .cmd-row { grid-template-columns: 54px minmax(0, 1fr); min-height: 44px; }
+  .cmd-row { grid-template-columns: 54px minmax(0, 1fr); min-height: 45px; }
   .cmd-keys { display: none; }
   .chat-starters-compact { padding: 6px 12px 0; }
   .preflight-led-bar { top: -11px; }
@@ -2200,7 +2200,7 @@ button, .pin-key, .softkey, .action-key, .hw-btn, summary {
 @media (max-width: 420px) {
   /* Bottom softkey bar: 7 keys, 44px touch height, badges stay inside the key */
   .softkey-bezel { gap: 2px; padding: 4px; }
-  .softkey { font-size: 10.5px; min-height: 44px; padding: 8px 0 6px; overflow: hidden; }
+  .softkey { font-size: 10.5px; min-height: 45px; padding: 8px 0 6px; overflow: hidden; }
   .softkey-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .softkey-badge { top: 3px; right: 3px; max-width: calc(100% - 6px); overflow: hidden; }
 
@@ -2242,7 +2242,7 @@ button, .pin-key, .softkey, .action-key, .hw-btn, summary {
   .starter-chip { scroll-snap-align: start; flex: none; min-height: 40px; }
   .chat-empty-hero { max-width: 100%; min-width: 0; }
   .chat-composer { padding: 8px 10px; }
-  #btn-chat-send { min-height: 44px; }
+  #btn-chat-send { min-height: 45px; }
   .chat-msg-actions { gap: 4px; }
 
   /* Fleet bars stack: label above bars */
@@ -2992,7 +2992,7 @@ button, .pin-key, .softkey, .action-key, .hw-btn, summary {
 .softkey-bezel { gap: 6px; padding: 2px 0; }
 .softkey {
   position: relative;
-  min-height: 44px;
+  min-height: 45px;
   padding: 10px 12px 10px 14px;
   border-radius: 13px;
   border: 1px solid transparent;
@@ -4612,7 +4612,7 @@ a:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible {
   .mfd-shell.is-rail-compact .softkey {
     justify-content: center;
     padding: 11px 0;
-    min-height: 44px;
+    min-height: 45px;
   }
   .mfd-shell.is-rail-compact .softkey::before { left: 2px; }
   .mfd-shell.is-rail-compact .softkey-inner { gap: 0; }
@@ -7315,7 +7315,7 @@ html:not([data-hud="holo"]):has(#halt-banner:not(.hidden)) .hdr-ribbon { --hdr-h
   /* ---------- 1. ONE floating top glass pill (44px) ---------- */
   #top-annunciator.top-annunciator {
     position: relative; z-index: 30; flex: 0 0 auto;
-    height: 44px; min-height: 44px; margin: calc(6px + env(safe-area-inset-top, 0px)) 8px 0; padding: 0 6px 0 10px;
+    height: 44px; min-height: 45px; margin: calc(6px + env(safe-area-inset-top, 0px)) 8px 0; padding: 0 6px 0 10px;
     border: 1px solid rgba(var(--holo-a-rgb), 0.16); border-radius: 16px;
     background: linear-gradient(180deg, rgba(var(--glass-rgb), 0.78), rgba(var(--deep-rgb), 0.72));
     backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
@@ -9253,7 +9253,7 @@ html[data-hud="holo"]:has(.mfd-shell:not(.is-holo-stage)) #hud-leader-svg {
   gap: 8px;
 }
 .swipe-actions-bar .hw-btn {
-  min-height: 44px;
+  min-height: 45px;
   min-width: 0;
   display: inline-flex;
   align-items: center;
@@ -11990,7 +11990,7 @@ html[data-theme="mission"] .mc-related-box {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .ops-chip {
-    min-height: 44px;
+    min-height: 45px;
   }
 }
 
@@ -13191,7 +13191,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   #page-chat #chat-input,
   #page-chat .chat-input {
     font-size: 16px !important;
-    min-height: 44px;
+    min-height: 45px;
   }
   #page-chat #btn-chat-send {
     height: auto !important;
@@ -13282,7 +13282,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     z-index: 15;
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
+    min-height: 45px;
     padding: 6px 12px;
     margin-bottom: 4px;
     background: rgba(10, 15, 23, 0.96);
@@ -13299,7 +13299,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   }
   #page-social .pf-led-toggle {
     width: 100%;
-    min-height: 44px;
+    min-height: 45px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -13342,7 +13342,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   #page-automations .mc-case-row,
   #page-automations .mc-dossier-row,
   #page-automations .hw-btn {
-    min-height: 44px;
+    min-height: 45px;
   }
   #page-apps .cli-input,
   #page-apps textarea,
@@ -13356,7 +13356,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   #page-apps #btn-cli-council,
   #page-dispatch #btn-cli-launch,
   #page-dispatch #btn-cli-council {
-    min-height: 44px;
+    min-height: 45px;
   }
   #page-system .fleet-power-actions,
   #page-system .fleet-node-actions,
@@ -13366,7 +13366,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   #page-system .fleet-power-actions button,
   #page-system .fleet-node-actions button,
   #page-system .fleet-thermal-actions button {
-    min-height: 44px;
+    min-height: 45px;
   }
 }
 
@@ -14617,7 +14617,7 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
     max-width: 100%;
   }
   html body #runs-submodes .submode-pill {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 6px;
     justify-content: center;
     font-size: 12px;
@@ -14656,7 +14656,7 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
   }
   html body .cli-pf-mob-toggle {
     flex: 0 0 auto;
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 10px;
     white-space: nowrap;
   }
@@ -14703,7 +14703,7 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
     border: 1px solid rgba(148, 163, 184, 0.16);
   }
   html body #page-automations .mc-ops-mob-diag-btn {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 12px;
   }
   html body #page-automations .mc-ops-mob-seg {
@@ -14749,7 +14749,7 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
   }
   html body #page-system .fleet-mob-diag-btn {
     width: 100%;
-    min-height: 44px;
+    min-height: 45px;
     justify-content: center;
     border-radius: 12px;
   }
@@ -14768,7 +14768,7 @@ html[data-hud="holo"] body .mfd-shell.is-holo-stage .chat-log {
   }
   html body #page-dispatch #btn-cli-launch,
   html body #page-dispatch #btn-cli-council {
-    min-height: 44px;
+    min-height: 45px;
     border-radius: 12px;
   }
 }
@@ -14813,7 +14813,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   }
   html body #page-chat #chat-cap-row .mc-mode-btn,
   html body #page-chat #chat-cap-row .mc-ctx-add {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 12px;
   }
 
@@ -14829,7 +14829,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   html body #page-memory #memory-search-form button,
   html body #page-memory #memory-teach-form button,
   html body #page-apps #apps-submodes .submode-pill {
-    min-height: 44px;
+    min-height: 45px;
   }
   html body #page-memory .hud-stage,
   html body #page-apps .hud-stage,
@@ -14852,7 +14852,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   html body #page-memory select,
   html body #page-dispatch .preset-row .hw-btn,
   html body #page-dispatch .ai-assist-bar .hw-btn {
-    min-height: 44px;
+    min-height: 45px;
   }
 
   /* 4. Deck: hide touchscreen <kbd> clutter, 44px buttons, 14px spacing, 12px card radii */
@@ -14862,7 +14862,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   }
   html body .dc-jump,
   html body .dc-act {
-    min-height: 44px;
+    min-height: 45px;
   }
   html body .deck-ov-grid {
     gap: 14px;
@@ -14872,10 +14872,10 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   }
   html body .focus-add input {
     font-size: 16px;
-    min-height: 44px;
+    min-height: 45px;
   }
   html body .focus-add button {
-    min-height: 44px;
+    min-height: 45px;
   }
 }
 
@@ -14950,7 +14950,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   /* 1. Projects/CLI Screen-1: 2-col Agent Lane + Workspace, 44px Options drawer, visible Prompt + Launch */
   html body #page-dispatch .cli-runner-pane > .hud-head {
     padding: 8px 12px;
-    min-height: 44px;
+    min-height: 45px;
   }
   html body #page-dispatch .cli-runner-pane > .hud-head .hud-stage-sub {
     display: none;
@@ -14985,7 +14985,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 12px;
     border-radius: 10px;
     text-align: left;
@@ -15021,7 +15021,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
   }
   html body #page-dispatch #btn-cli-launch,
   html body #page-dispatch #btn-cli-council {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 10px;
     font-size: 12.5px;
     white-space: nowrap;
@@ -15259,7 +15259,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
 
 @media (max-width: 899px) {
   html body .mc-turn-disc-sum {
-    min-height: 44px;
+    min-height: 45px;
     height: auto;
     padding: 0 14px;
     font-size: 12px;
@@ -15387,7 +15387,7 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
 }
 .swipe-undo-btn {
   flex: 0 0 auto;
-  min-height: 44px;
+  min-height: 45px;
   min-width: 72px;
   padding: 0 16px;
   border-radius: 10px;
@@ -15562,7 +15562,7 @@ html[data-hud="holo"] .hcw-copy-pill.is-err {
   .empty-state-card.is-calm-empty .empty-state-action,
   .triage-empty .triage-note-btn,
   .studio-filter-empty .hw-btn {
-    min-height: 44px;
+    min-height: 45px;
     padding: 10px 18px;
     font-size: 14px;
   }
@@ -15653,7 +15653,7 @@ html body .swipe-source-text.is-expanded {
     line-height: 1.42;
   }
   html body #page-social .swipe-src-btn {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 14px;
     font-size: 12px;
     border-radius: 12px;
@@ -15673,7 +15673,7 @@ html body .swipe-source-text.is-expanded {
     gap: 10px;
   }
   html body .swipe-undo-btn {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 14px;
   }
 }
@@ -15854,7 +15854,7 @@ html body .swipe-source-text.is-expanded {
   }
   html body #social-workbench .studio-draft-btn,
   html body #social-workbench .wb-footer-bar .hw-btn {
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 12px;
   }
   html body #social-workbench .studio-draft-banner {
@@ -15929,7 +15929,7 @@ html body .swipe-source-text.is-expanded {
   }
   .fleet-mob-standby-btn {
     flex: 0 0 auto;
-    min-height: 44px;
+    min-height: 45px;
     padding: 0 14px;
     font-size: 12.5px;
     white-space: nowrap;
@@ -15981,5 +15981,132 @@ html body .swipe-source-text.is-expanded {
 @media (min-width: 560px) and (max-width: 899px) {
   #page-automations .mc-case-chips {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* =====================================================================
+ * R41 Fork B: Projects -> Schedules & Tasks Human-Readable Mobile Cards
+ * Pure CSS (zero inline styles), >=44px mobile touch buttons, 0px overflow.
+ * ===================================================================== */
+.sched-card,
+.sched-run-card,
+.sched-task-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.sched-human-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.sched-human-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #DDF6FF;
+  line-height: 1.3;
+}
+.sched-tz-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  background: rgba(var(--holo-a-rgb, 110, 226, 255), 0.08);
+  border: 1px solid rgba(var(--holo-a-rgb, 110, 226, 255), 0.2);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sched-raw-cron {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.sched-run-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.sched-prompt-text {
+  overflow-wrap: anywhere;
+}
+.sched-cron-live {
+  margin-top: 6px;
+  font-size: 11px;
+  color: rgba(var(--holo-a-rgb, 110, 226, 255), 0.92);
+  overflow-wrap: anywhere;
+}
+.sched-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 899px) {
+  [data-runs-panel="schedules"] .mem-fact-grid,
+  [data-runs-panel="tasks"] .mem-fact-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-runs-panel="schedules"] .hud-inline-card,
+  [data-runs-panel="schedules"] .sched-card,
+  [data-runs-panel="schedules"] .sched-run-card,
+  [data-runs-panel="tasks"] .sched-task-card {
+    max-width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+  }
+  [data-runs-panel="schedules"] #sched-create-form .mfd-input {
+    font-size: 16px;
+    min-height: 45px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  [data-runs-panel="schedules"] .preset-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  [data-runs-panel="schedules"] .preset-row .hw-btn,
+  [data-runs-panel="schedules"] #sched-create-form button[type="submit"],
+  [data-runs-panel="schedules"] #btn-sched-refresh,
+  [data-runs-panel="tasks"] #btn-tasks-refresh,
+  html body .sched-card-actions .sched-touch-btn {
+    min-height: 45px;
+    padding: 0 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  .sched-card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+@media (max-width: 899px) {
+  html body .sched-card-actions .sched-touch-btn,
+  html body .sched-preset-row .ask-btn,
+  html body .sched-create-actions .ask-btn,
+  html body #page-dispatch [data-runs-panel="schedules"] .sched-touch-btn,
+  html body #page-dispatch [data-runs-panel="tasks"] .sched-touch-btn {
+    min-height: 45px;
+    height: auto;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    box-sizing: border-box;
   }
 }
