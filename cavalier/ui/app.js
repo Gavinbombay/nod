@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=82";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=83";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=82";
-import { createDebrief } from "/js/debrief.js?v=82";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=82";
-import { createDiffCompare } from "/js/diff-compare.js?v=82";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=82";
-import { createMobileGlass } from "/js/mobile-glass.js?v=82";
-import { createApprovalRail } from "/js/approval-rail.js?v=82";
-import { createCommandPalette } from "/js/command-palette.js?v=82";
-import { createTimeline } from "/js/timeline.js?v=82";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=82";
-import { createDeckOverview } from "/js/deck-overview.js?v=82";
-import { createFleetView } from "/js/fleet-view.js?v=82";
-import { createSocialTriage } from "/js/social-triage.js?v=82";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=82";
-import { createChatView } from "/js/chat-view.js?v=82";
-import { createMemoryView } from "/js/memory-view.js?v=82";
-import { createHoloDeck } from "/js/holo-deck.js?v=82";
-import { createHudDirector } from "/js/hud-director.js?v=82";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=82";
-import { createSocialHub } from "/js/social-hub.js?v=82";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=82";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=82";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=82";
-import { initOpsAttention } from "/js/ops-attention.js?v=82";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=82";
+import { createAppsDeck } from "/js/apps-deck.js?v=83";
+import { createDebrief } from "/js/debrief.js?v=83";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=83";
+import { createDiffCompare } from "/js/diff-compare.js?v=83";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=83";
+import { createMobileGlass } from "/js/mobile-glass.js?v=83";
+import { createApprovalRail } from "/js/approval-rail.js?v=83";
+import { createCommandPalette } from "/js/command-palette.js?v=83";
+import { createTimeline } from "/js/timeline.js?v=83";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=83";
+import { createDeckOverview } from "/js/deck-overview.js?v=83";
+import { createFleetView } from "/js/fleet-view.js?v=83";
+import { createSocialTriage } from "/js/social-triage.js?v=83";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=83";
+import { createChatView } from "/js/chat-view.js?v=83";
+import { createMemoryView } from "/js/memory-view.js?v=83";
+import { createHoloDeck } from "/js/holo-deck.js?v=83";
+import { createHudDirector } from "/js/hud-director.js?v=83";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=83";
+import { createSocialHub } from "/js/social-hub.js?v=83";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=83";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=83";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=83";
+import { initOpsAttention } from "/js/ops-attention.js?v=83";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=83";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=82");
+      mod = await import("/spatial-stage.js?v=83");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=82");
+      mod = await import("/spatial-core.js?v=83");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2256,8 +2256,41 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
   let wbPfSeq = 0;
   state.pfBarOpen = false;
 
-  function preflightBarShellHtml() {
-    return `<div class="preflight-led-bar" id="pf-led-bar"><span class="pf-not-run mono">Preflight not run yet</span></div>`;
+  function studioInitialPfMeta(group) {
+    const posts = group && Array.isArray(group.posts) ? group.posts : [];
+    if (!posts.length) return { cls: "is-checking", text: "Checking..." };
+    let flaggedCount = 0;
+    let cleanCount = 0;
+    let storedFails = 0;
+    let storedWarns = 0;
+    for (const p of posts) {
+      const it = p && p.item ? p.item : null;
+      if (!it) continue;
+      const st = studioHygiene.getDraftAuditState(it);
+      if (st === "flagged") flaggedCount += 1;
+      else if (st === "no_flags") cleanCount += 1;
+      const pf = it.proof_preflight;
+      const list = pf ? (Array.isArray(pf.checks) ? pf.checks : (Array.isArray(pf.leds) ? pf.leds : [])) : [];
+      for (const c of list) {
+        const cs = String(c.status || (c.passed === false ? "FAIL" : "PASS")).toUpperCase();
+        if (cs === "FAIL") storedFails += 1;
+        else if (cs === "WARN") storedWarns += 1;
+      }
+    }
+    if (flaggedCount > 0) return { cls: "is-fail", text: `${flaggedCount} flagged` };
+    if (storedFails > 0) return { cls: "is-fail", text: `${storedFails} fail` };
+    if (storedWarns > 0) return { cls: "is-warn", text: `${storedWarns} warn` };
+    if (cleanCount === posts.length) return { cls: "is-pass", text: "Ready" };
+    return { cls: "is-checking", text: "Checking..." };
+  }
+
+  function preflightBarShellHtml(initMeta = null) {
+    const meta = initMeta && typeof initMeta === "object"
+      ? initMeta
+      : { cls: "is-checking", text: "Checking..." };
+    const cls = esc(String(meta.cls || "is-checking"));
+    const txt = esc(String(meta.text || "Checking..."));
+    return `<div class="preflight-led-bar" id="pf-led-bar"><button type="button" class="pf-led-toggle" aria-expanded="false" title="Preflight gate status"><span class="pf-mobile-title mono">Preflight Gates</span><span class="pf-led-summary mono ${cls}">${txt}</span></button></div>`;
   }
 
   function activeStudioFormat(item) {
@@ -2679,7 +2712,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     wbEl.innerHTML = `
       <div class="wb-scroll-body">
         <button type="button" id="btn-wb-mobile-back" class="hw-btn hw-btn-sm wb-mobile-back"><span class="chev chev-left" aria-hidden="true"></span> All Drafts</button>
-        ${preflightBarShellHtml()}
+        ${preflightBarShellHtml(studioInitialPfMeta(activeGroup))}
         <div class="thread-header-banner">
           <div>
             <h3 class="serif" style="margin:0;font-size:20px;color:var(--ink)">${esc(activeGroup.key)}</h3>

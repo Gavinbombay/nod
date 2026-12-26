@@ -2,7 +2,7 @@
  * Renders /api/social/metrics in v53 Optical Holo smoked-glass cards with sparklineSvg trends,
  * Capture Snapshot action, and honest unavailable states. Zero invented numbers.
  */
-import { sparklineSvg } from "./sparklines.js?v=82";
+import { sparklineSvg } from "./sparklines.js?v=83";
 
 function fmtVal(v) {
   if (v === null || v === undefined || v === "" || v === "unavailable") return null;

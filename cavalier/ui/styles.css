@@ -13244,6 +13244,14 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     padding: 8px 10px !important;
     gap: 6px !important;
   }
+  #page-social .thread-header-banner > div {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  #page-social .thread-header-banner .muted {
+    overflow-wrap: anywhere;
+  }
   #page-social .thread-header-banner h3 {
     font-size: 16px !important;
   }
@@ -13384,5 +13392,126 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     min-height: 36px;
     padding: 0 8px !important;
     font-size: 11px !important;
+  }
+}
+
+
+/* ==========================================================================
+ * v83 ROUND 20: READ-ONLY PREFLIGHT DIFF PANEL & PAIR COMPARE (FORK B)
+ * ========================================================================== */
+
+.pf-led-summary.is-checking {
+  color: var(--ink-muted);
+}
+.qa-diff-pair-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.28);
+  background: rgba(255, 255, 255, 0.03);
+}
+.qa-diff-select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.qa-diff-arrow {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.qa-diff-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.36);
+  background: rgba(8, 14, 22, 0.92);
+}
+.qa-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qa-diff-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.qa-diff-notice {
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: rgba(217, 119, 6, 0.12);
+  color: #fde68a;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.qa-diff-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 10.5px;
+}
+.qa-diff-stat {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+}
+.qa-diff-gates {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.qa-diff-group-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+.qa-diff-chip {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+.qa-diff-chip.is-fixed {
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+.qa-diff-chip.is-regressed {
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fecaca;
+}
+.qa-diff-chip.is-unchanged {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--ink-muted);
+}
+.qa-diff-note {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.qa-diff-note.is-error {
+  color: #fca5a5;
+}
+@media (max-width: 899px) {
+  .qa-diff-select {
+    font-size: 16px;
+    min-height: 40px;
   }
 }

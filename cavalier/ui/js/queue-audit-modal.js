@@ -284,6 +284,185 @@ async function copyPlainText(text) {
   }
 }
 
+function fmtSignedDelta(val) {
+  const n = Number(val || 0);
+  if (!Number.isFinite(n) || n === 0) return "0";
+  return n > 0 ? `+${n}` : String(n);
+}
+
+function shortSha8(val) {
+  return typeof val === "string" && SHA256_HEX_RE.test(val) ? val.slice(0, 8) : "none";
+}
+
+function formatReadinessShort(val) {
+  if (!val) return "none";
+  const k = String(val).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(READINESS_META, k) ? READINESS_META[k].label : sanitizeToken(k, "unknown");
+}
+
+function renderPreflightDiffPanel(diffState, onClose) {
+  const wrap = document.createElement("div");
+  wrap.className = "qa-diff-panel";
+  wrap.setAttribute("data-qa-diff-panel", "1");
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", "Read-only preflight diff");
+
+  const head = document.createElement("div");
+  head.className = "qa-diff-head";
+  const titleEl = document.createElement("div");
+  titleEl.className = "qa-diff-title mono";
+  titleEl.textContent = diffState.label || "Preflight Gate Diff";
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "hw-btn hw-btn-sm";
+  closeBtn.setAttribute("data-qa-diff-close", "1");
+  closeBtn.textContent = "Close diff";
+  closeBtn.addEventListener("click", onClose);
+  head.appendChild(titleEl);
+  head.appendChild(closeBtn);
+  wrap.appendChild(head);
+
+  if (diffState.loading) {
+    const ld = document.createElement("div");
+    ld.className = "qa-diff-note mono";
+    ld.setAttribute("role", "status");
+    ld.textContent = "Comparing gate snapshots read-only...";
+    wrap.appendChild(ld);
+    return wrap;
+  }
+
+  if (diffState.error) {
+    const err = document.createElement("div");
+    err.className = "qa-diff-note is-error mono";
+    err.setAttribute("role", "alert");
+    err.textContent = String(diffState.error);
+    wrap.appendChild(err);
+    return wrap;
+  }
+
+  const d = diffState.data && typeof diffState.data === "object" ? diffState.data : null;
+  if (!d) return wrap;
+
+  const status = String(d.status || "compared");
+  wrap.setAttribute("data-qa-diff-status", status);
+
+  if (status === "no_proofed_snapshot") {
+    const notice = document.createElement("div");
+    notice.className = "qa-diff-notice mono";
+    notice.setAttribute("data-qa-no-snapshot", "1");
+    notice.textContent = "No proofed snapshot saved yet. Showing current read-only gates (0 DB writes).";
+    wrap.appendChild(notice);
+  }
+
+  // Summary transition + deltas + 8-hex SHA row
+  const metaRow = document.createElement("div");
+  metaRow.className = "qa-diff-meta mono";
+
+  const rdBefore = formatReadinessShort(d.readiness_before);
+  const rdAfter = formatReadinessShort(d.readiness_after);
+  const dir = String(d.readiness_direction || "unknown").toLowerCase();
+  wrap.setAttribute("data-qa-diff-direction", dir);
+  const dirTone = dir === "improved" ? "emerald" : dir === "regressed" ? "red" : "muted";
+
+  const rdChip = document.createElement("span");
+  rdChip.className = `mc-badge is-${dirTone}`;
+  rdChip.setAttribute("data-qa-diff-readiness", `${rdBefore}->${rdAfter}`);
+  rdChip.textContent = `${rdBefore} -> ${rdAfter} (${dir})`;
+  metaRow.appendChild(rdChip);
+
+  const shaBefore = shortSha8(d.sha256_before || d.sha256_a);
+  const shaAfter = shortSha8(d.sha256_after || d.sha256_b);
+  const shaChip = document.createElement("span");
+  shaChip.className = "qa-diff-stat";
+  shaChip.setAttribute("data-qa-diff-sha", `${shaBefore}->${shaAfter}`);
+  shaChip.textContent = `sha ${shaBefore} -> ${shaAfter}`;
+  metaRow.appendChild(shaChip);
+
+  const charChip = document.createElement("span");
+  charChip.className = "qa-diff-stat";
+  charChip.textContent = `chars ${fmtSignedDelta(d.char_delta)}`;
+  metaRow.appendChild(charChip);
+
+  const claimChip = document.createElement("span");
+  claimChip.className = "qa-diff-stat";
+  claimChip.textContent = `claims ${fmtSignedDelta(d.claim_delta)}`;
+  metaRow.appendChild(claimChip);
+
+  wrap.appendChild(metaRow);
+
+  // Closed allowlist privacy category transitions
+  const privFixed = sanitizePrivacyCategories(d.privacy_categories_fixed);
+  const privAdded = sanitizePrivacyCategories(d.privacy_categories_added);
+  const privAfter = status === "no_proofed_snapshot" ? sanitizePrivacyCategories(d.privacy_categories_after) : [];
+  if (privFixed.length || privAdded.length || privAfter.length) {
+    const pRow = document.createElement("div");
+    pRow.className = "qa-diff-gates mono";
+    privFixed.forEach((cat) => {
+      const sp = document.createElement("span");
+      sp.className = "qa-diff-chip is-fixed";
+      sp.setAttribute("data-qa-diff-priv-fixed", cat);
+      sp.textContent = `privacy fixed: ${cat}`;
+      pRow.appendChild(sp);
+    });
+    privAdded.forEach((cat) => {
+      const sp = document.createElement("span");
+      sp.className = "qa-diff-chip is-regressed";
+      sp.setAttribute("data-qa-diff-priv-added", cat);
+      sp.textContent = `privacy added: ${cat}`;
+      pRow.appendChild(sp);
+    });
+    privAfter.forEach((cat) => {
+      const sp = document.createElement("span");
+      sp.className = "qa-cat-chip";
+      sp.setAttribute("data-qa-diff-priv-current", cat);
+      sp.textContent = cat;
+      pRow.appendChild(sp);
+    });
+    wrap.appendChild(pRow);
+  }
+
+  // Structured gate groups: fixed (green), regressed (red), unchanged (muted)
+  const groups = [
+    { key: "fixed", label: "Fixed", cls: "is-fixed", items: Array.isArray(d.fixed_gates) ? d.fixed_gates : [] },
+    { key: "regressed", label: "Regressed", cls: "is-regressed", items: Array.isArray(d.regressed_gates) ? d.regressed_gates : [] },
+    { key: "unchanged", label: "Unchanged", cls: "is-unchanged", items: Array.isArray(d.unchanged_gates) ? d.unchanged_gates : [] },
+  ];
+  let totalRows = 0;
+  groups.forEach((grp) => {
+    const valid = grp.items.filter((g) => g && typeof g === "object");
+    if (!valid.length) return;
+    totalRows += valid.length;
+    const gWrap = document.createElement("div");
+    gWrap.className = "qa-diff-gates mono";
+    gWrap.setAttribute("data-qa-diff-group", grp.key);
+    const gLbl = document.createElement("span");
+    gLbl.className = "qa-diff-group-lbl";
+    gLbl.textContent = `${grp.label}:`;
+    gWrap.appendChild(gLbl);
+    valid.forEach((g) => {
+      const chip = document.createElement("span");
+      chip.className = `qa-diff-chip ${grp.cls}`;
+      const gName = sanitizeToken(g.gate, "gate");
+      const fName = sanitizeToken(g.field, "field");
+      const bSt = g.before_status ? sanitizeToken(g.before_status, "none") : "none";
+      const aSt = g.after_status ? sanitizeToken(g.after_status, "none") : "none";
+      chip.setAttribute("title", getGateGuide(gName));
+      chip.textContent = `${gName} \u00b7 ${fName} (${bSt} -> ${aSt})`;
+      gWrap.appendChild(chip);
+    });
+    wrap.appendChild(gWrap);
+  });
+
+  if (totalRows === 0) {
+    const cleanNote = document.createElement("div");
+    cleanNote.className = "qa-diff-note mono";
+    cleanNote.textContent = "No gate findings in either snapshot (0 DB writes).";
+    wrap.appendChild(cleanNote);
+  }
+
+  return wrap;
+}
+
 export function createQueueAuditModal({ api, onOpenDraft }) {
   let root = null;
   let bodyEl = null;
@@ -297,6 +476,11 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
   let lastData = null;
   let copyTimer = null;
   let reqSeq = 0;
+  let diffSeq = 0;
+  let pairBarOpen = false;
+  let pairDraftA = "";
+  let pairDraftB = "";
+  let activeDiff = null;
   let lastFocus = null;
 
   function clearCopyTimer() {
@@ -316,6 +500,9 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
 
   function close() {
     reqSeq += 1;
+    diffSeq += 1;
+    activeDiff = null;
+    pairBarOpen = false;
     clearCopyTimer();
     if (!root || root.hidden) return false;
     root.hidden = true;
@@ -412,6 +599,44 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       });
       bucketBarEl.appendChild(btn);
     });
+  }
+
+  async function loadPreflightDiff(spec) {
+    diffSeq += 1;
+    const myDiffSeq = diffSeq;
+    const isPair = spec && spec.mode === "pair";
+    const idA = sanitizeDraftId(isPair ? spec.draftA : spec && spec.draftId);
+    const idB = isPair ? sanitizeDraftId(spec.draftB) : "";
+    if (!idA || (isPair && !idB)) return;
+
+    const label = isPair
+      ? `Pair Diff \u00b7 ${idA} -> ${idB}`
+      : `Snapshot Diff \u00b7 ${idA}`;
+    activeDiff = { loading: true, label, error: "", data: null };
+    if (lastData) renderResults(lastData);
+
+    const url = isPair
+      ? `/api/social/preflight-diff?draft_a=${encodeURIComponent(idA)}&draft_b=${encodeURIComponent(idB)}`
+      : `/api/social/preflight-diff?draft_id=${encodeURIComponent(idA)}`;
+    try {
+      const res = await api(url);
+      if (myDiffSeq !== diffSeq) return;
+      if (!res || !res.ok || !res.data) {
+        activeDiff = {
+          loading: false,
+          label,
+          error: (res && res.data && (res.data.message || res.data.error)) || "Preflight diff unavailable.",
+          data: null,
+        };
+      } else {
+        activeDiff = { loading: false, label, error: "", data: res.data };
+      }
+      if (lastData) renderResults(lastData);
+    } catch {
+      if (myDiffSeq !== diffSeq) return;
+      activeDiff = { loading: false, label, error: "Preflight diff request failed.", data: null };
+      if (lastData) renderResults(lastData);
+    }
   }
 
   function renderResults(data) {
@@ -645,6 +870,20 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       tbBtns.appendChild(resetBtn);
     }
 
+    if (drafts.length >= 2) {
+      const cmpBtn = document.createElement("button");
+      cmpBtn.type = "button";
+      cmpBtn.className = `hw-btn hw-btn-sm${pairBarOpen ? " is-active" : ""}`;
+      cmpBtn.setAttribute("data-qa-compare-toggle", "1");
+      cmpBtn.setAttribute("aria-expanded", String(pairBarOpen));
+      cmpBtn.textContent = "Compare Gates";
+      cmpBtn.addEventListener("click", () => {
+        pairBarOpen = !pairBarOpen;
+        renderResults(lastData);
+      });
+      tbBtns.appendChild(cmpBtn);
+    }
+
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "hw-btn hw-btn-sm qa-copy-btn";
@@ -667,6 +906,66 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     tbBtns.appendChild(copyBtn);
     toolbar.appendChild(tbBtns);
     bodyEl.appendChild(toolbar);
+
+    if (pairBarOpen && drafts.length >= 2) {
+      const validIds = drafts.map((d) => sanitizeDraftId(d.id)).filter(Boolean);
+      if (validIds.length >= 2) {
+        if (!validIds.includes(pairDraftA)) pairDraftA = validIds[0];
+        if (!validIds.includes(pairDraftB) || pairDraftB === pairDraftA) {
+          pairDraftB = validIds.find((x) => x !== pairDraftA) || validIds[1];
+        }
+        const pairBar = document.createElement("div");
+        pairBar.className = "qa-diff-pair-bar mono";
+        pairBar.setAttribute("data-qa-diff-pair-bar", "1");
+
+        const mkSel = (selName, curVal, onChg) => {
+          const sel = document.createElement("select");
+          sel.className = "mfd-input qa-diff-select mono";
+          sel.setAttribute("aria-label", selName);
+          sel.setAttribute("data-qa-diff-select", selName);
+          drafts.forEach((d) => {
+            const did = sanitizeDraftId(d.id);
+            if (!did) return;
+            const opt = document.createElement("option");
+            opt.value = did;
+            opt.textContent = `${did} (${normalizeReadiness(d)})`;
+            if (did === curVal) opt.selected = true;
+            sel.appendChild(opt);
+          });
+          sel.addEventListener("change", () => onChg(sel.value));
+          return sel;
+        };
+
+        const selA = mkSel("draft_a", pairDraftA, (v) => { pairDraftA = v; });
+        const arrow = document.createElement("span");
+        arrow.className = "qa-diff-arrow";
+        arrow.textContent = "->";
+        const selB = mkSel("draft_b", pairDraftB, (v) => { pairDraftB = v; });
+        const runBtn = document.createElement("button");
+        runBtn.type = "button";
+        runBtn.className = "hw-btn hw-btn-sm";
+        runBtn.setAttribute("data-qa-diff-run-pair", "1");
+        runBtn.textContent = "Compare";
+        runBtn.addEventListener("click", () => {
+          loadPreflightDiff({ mode: "pair", draftA: pairDraftA, draftB: pairDraftB });
+        });
+        pairBar.appendChild(selA);
+        pairBar.appendChild(arrow);
+        pairBar.appendChild(selB);
+        pairBar.appendChild(runBtn);
+        bodyEl.appendChild(pairBar);
+      }
+    }
+
+    if (activeDiff) {
+      bodyEl.appendChild(
+        renderPreflightDiffPanel(activeDiff, () => {
+          diffSeq += 1;
+          activeDiff = null;
+          if (lastData) renderResults(lastData);
+        }),
+      );
+    }
 
     if (!drafts.length) {
       const empty = document.createElement("div");
@@ -724,7 +1023,17 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
         close();
         if (typeof onOpenDraft === "function") onOpenDraft(d);
       });
+      const diffBtn = document.createElement("button");
+      diffBtn.type = "button";
+      diffBtn.className = "hw-btn hw-btn-sm";
+      diffBtn.setAttribute("data-qa-diff-draft", String(d.id || ""));
+      diffBtn.setAttribute("title", "Read-only gate diff against last proofed snapshot (0 DB writes)");
+      diffBtn.textContent = "Diff";
+      diffBtn.addEventListener("click", () => {
+        loadPreflightDiff({ mode: "snapshot", draftId: d.id });
+      });
       right.appendChild(badge);
+      right.appendChild(diffBtn);
       right.appendChild(openBtn);
       top.appendChild(left);
       top.appendChild(right);
@@ -842,6 +1151,9 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     activeGate = typeof o.gate === "string" && o.gate.trim()
       ? o.gate.trim()
       : "all";
+    diffSeq += 1;
+    activeDiff = null;
+    pairBarOpen = false;
     if (root.hidden) {
       lastFocus = document.activeElement;
       root.hidden = false;
