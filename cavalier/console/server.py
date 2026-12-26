@@ -62,6 +62,7 @@ from . import nod_bridge as _nod_bridge
 from .automations_hub import AutomationLoopWorker, AutomationsHub
 from .schedule_preview import SchedulePreviewer
 from .cli_agents import CliAgentEngine
+from .mission_preflight import MissionPreflightChecker
 from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from .preflight_diff import SocialPreflightDiffer
@@ -593,6 +594,7 @@ class CavalierApp:
         self.schedule_previewer = SchedulePreviewer(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
+        self.mission_preflight = MissionPreflightChecker(self.db, self.cli_agents)
         self.evidence_composer = EvidenceComposer(self.db)
         self.queue_auditor = SocialQueueAuditor(self.db, media_dir=self.media_dir, persona=self.persona)
         self.fleet_runway = FleetRunwayEvaluator(self.db)
@@ -1192,6 +1194,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
+                        "/api/projects/mission-preflight",
                         "/api/cli-agents/councils",
                     )
                     or (path.startswith("/api/automations/cases/") and len([p for p in path.split("/") if p]) == 4)
@@ -1743,6 +1746,14 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                 if len(parts) == 5 and parts[4] == "artifact":
                     self._serve_receipt_artifact(parts[3])
                     return
+
+            if path == "/api/projects/mission-preflight":
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_ws = (raw_qs.get("workspace") or [""])[0] if "workspace" in raw_qs else None
+                q_lane = (raw_qs.get("lane") or [""])[0] if "lane" in raw_qs else None
+                st_mp, res_mp = app.mission_preflight.check(workspace=q_ws, lane=q_lane)
+                self._send_json(st_mp, res_mp)
+                return
 
             if path == "/api/cli-agents/catalog":
                 self._send_json(HTTPStatus.OK, app.cli_agents.catalog())
