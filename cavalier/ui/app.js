@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=90";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=91";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=90";
-import { createDebrief } from "/js/debrief.js?v=90";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=90";
-import { createDiffCompare } from "/js/diff-compare.js?v=90";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=90";
-import { createMobileGlass } from "/js/mobile-glass.js?v=90";
-import { createApprovalRail } from "/js/approval-rail.js?v=90";
-import { createCommandPalette } from "/js/command-palette.js?v=90";
-import { createTimeline } from "/js/timeline.js?v=90";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=90";
-import { createDeckOverview } from "/js/deck-overview.js?v=90";
-import { createFleetView } from "/js/fleet-view.js?v=90";
-import { createSocialTriage } from "/js/social-triage.js?v=90";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=90";
-import { createChatView } from "/js/chat-view.js?v=90";
-import { createMemoryView } from "/js/memory-view.js?v=90";
-import { createHoloDeck } from "/js/holo-deck.js?v=90";
-import { createHudDirector } from "/js/hud-director.js?v=90";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=90";
-import { createSocialHub } from "/js/social-hub.js?v=90";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=90";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=90";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=90";
-import { initOpsAttention } from "/js/ops-attention.js?v=90";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=90";
+import { createAppsDeck } from "/js/apps-deck.js?v=91";
+import { createDebrief } from "/js/debrief.js?v=91";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=91";
+import { createDiffCompare } from "/js/diff-compare.js?v=91";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=91";
+import { createMobileGlass } from "/js/mobile-glass.js?v=91";
+import { createApprovalRail } from "/js/approval-rail.js?v=91";
+import { createCommandPalette } from "/js/command-palette.js?v=91";
+import { createTimeline } from "/js/timeline.js?v=91";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=91";
+import { createDeckOverview } from "/js/deck-overview.js?v=91";
+import { createFleetView } from "/js/fleet-view.js?v=91";
+import { createSocialTriage } from "/js/social-triage.js?v=91";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=91";
+import { createChatView } from "/js/chat-view.js?v=91";
+import { createMemoryView } from "/js/memory-view.js?v=91";
+import { createHoloDeck } from "/js/holo-deck.js?v=91";
+import { createHudDirector } from "/js/hud-director.js?v=91";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=91";
+import { createSocialHub } from "/js/social-hub.js?v=91";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=91";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=91";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=91";
+import { initOpsAttention } from "/js/ops-attention.js?v=91";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=91";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=90");
+      mod = await import("/spatial-stage.js?v=91");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=90");
+      mod = await import("/spatial-core.js?v=91");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
