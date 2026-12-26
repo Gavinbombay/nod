@@ -170,3 +170,22 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Audited Runtime SHA:** `4a0dcbee` (`r14-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
 - **Docs HEAD SHA:** The commit immediately following `4a0dcbee` containing only docs, metadata-stripped synthetic v78 capture (`holo-remediation-guide-v78.png`), and skill parity updates (`git diff 4a0dcbee..HEAD -- cavalier/ src/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`432` checks):** `365` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across all `10` core UI files).
+
+## Rounds 15 to 19 Delta Audit Receipts (`4a0dcbee..8e533d6e`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R15 | `r15-luna-delta` | `4a0dcbee..d718f1c4` | `4a0dcbee` (docs `d718f1c4`) | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Milestone consolidation docs, v78 remediation capture, empty runtime diff |
+| R16 | `r16-luna-delta` | `d718f1c4..0906a9db` | `0906a9db` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Canonical 4-field `inspected_sha256` and `draft_id` scoping in Queue Audit + Studio Hygiene Badge |
+| R17 | `r17-luna-delta` | `0906a9db..b31955a7` | `b31955a7` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Batch Studio hygiene hydration (sequence guards, hash mismatch -> unknown) + `Flagged` filter chip |
+| R18 | `r18-luna-delta` | `b31955a7..5a9b4c9c` | `5a9b4c9c` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | Strict `no-store` cache headers on shell/`sw.js`/`manifest.json` + Mobile UX Pass 1 (6-tab dock, Studio drill-down) |
+| R19 | `r19-luna-delta` | `5a9b4c9c..8e533d6e` | `8e533d6e` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Mobile UX Pass 2 (zero chat/studio overlap, `Ops` dock label, `cavalier-mfd-v82`, `/api/` & `/ws` bypass) |
+
+## Round 19 Milestone Consolidation (`8e533d6e`, Cavalier v1.19 / Optical Holo v82)
+
+- **Audited Runtime SHA:** `8e533d6e` (`r19-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `8e533d6e` on `exp/factory-r19-docs` containing only docs, metadata-stripped synthetic v82 mobile capture (`holo-mobile-chat-v82.png`), and skill parity updates (`git diff 8e533d6e..HEAD -- cavalier/ src/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`436` checks):** `369` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
+- **Public Repository Note:** GitHub repository renamed to `https://github.com/Gavinbombay/Cavalier` (local consolidation branch not pushed to remote yet).

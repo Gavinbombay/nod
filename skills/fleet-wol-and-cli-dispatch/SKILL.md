@@ -97,3 +97,9 @@ Coordinate WoL/CLI work cleanly alongside the v73 read-only inspection and triag
 - **Closed `privacy_leak_gate` category allowlist:** Queue Audit findings emit only bounded allowlisted category tokens (`private_ip`, `local_path`, `secret_token_shape`, `mac_address`, `email_addr`, `internal_binary_name`, `persona_banned_term`, `unknown`) and never echo raw secret substrings or banned-term literals.
 - **Intersecting Status x Gate filters:** Counts count each draft once per gate, letting operators narrow quickly across `Ready` / `Warning` / `Missing Evidence` / `Failed` intersected with any active gate chip.
 - **Static inline remediation guidance & safe checklist copy:** Guidance text comes strictly from static client maps (`GATE_REMEDIATION_GUIDE`, category tips) rendered via `createElement`/`textContent`. `Copy filtered checklist` exports bounded IDs, readiness, gate/field/count tuples, and allowlisted categories with zero mutations and zero auto-post behavior.
+
+## 10. Optical Holo v82 Hygiene Badge & Cache Parity
+
+- **Canonical 4-field SHA-256 hygiene badge (`inspected_sha256`):** Studio binds each displayed hygiene status to the canonical SHA-256 digest of the inspected draft fields. Batch hydration uses sequence guards so older responses never overwrite newer edits; missing entries or hash mismatches fall back honestly to `unknown`.
+- **Batch `Flagged` filter chip:** Lets operators isolate drafts with failed, warning, or missing-evidence hygiene states without mutating database records or triggering auto-post.
+- **Strict shell cache headers:** `/`, `/index.html`, `/sw.js`, and `/manifest.json` send `Cache-Control: no-cache, no-store, must-revalidate` so edge proxies never serve stale service workers or outdated mobile layouts.
