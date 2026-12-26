@@ -214,6 +214,7 @@ export function createSocialTriage(ctx) {
       if (pendingPass.timerId) clearTimeout(pendingPass.timerId);
       pendingPass = null;
     }
+    swipeDraftCache.clear();
     hideSwipeUndoBar();
   });
 
