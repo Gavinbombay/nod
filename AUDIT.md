@@ -245,7 +245,7 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R26 | `r26-luna-delta` | `0ec3e1c4..e17419d7` | `e17419d7` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | `runbook-health` (winner of R26 2-worktree shootout, column-allowlisted pulses, stall/fanout diagnostics) + all 3 `table.mc-table` mobile stacked cards (`cavalier-mfd-v89`) |
 | R27 | `r27-luna-delta` + `r27-luna-hygiene` | `e17419d7..ec76f8b6` | `ec76f8b6` | `0/0/0/0/0/0` | `4 + 1` | PASS (closure) | `CLEAN_PASS` | Promoted `GET /api/cli-agents/receipts-audit` (`0.908ms` p50, HTTP artifact proofs) + 4 `nav_only: true` Command Palette quick-jumps; `r27-luna-hygiene` closed full-delta line-by-line hygiene check |
-| R28 | `r28-luna-hotfix` (pending) | `ec76f8b6..52467bb8` | `52467bb8` | Pending | Pending | Pending | Pending | Fixed latent `fleet-view.js:190` `ReferenceError: h is not defined` inside `fleetWorkerKeys()` (`const h = fleetHostFor(id);`), `?v=91`, `cavalier-mfd-v91` |
+| R28 | `r28-luna-hotfix` | `ec76f8b6..52467bb8` | `52467bb8` | `0/0/0/0/0/0` | `2` | PASS | `CLEAN_PASS` | Session `01a2b0e0-f5d6-7e12-b35c-f23188e638df` (`2026-12-26 02:15 NST`); fixed latent `fleet-view.js:190` `ReferenceError: h is not defined` inside `fleetWorkerKeys()`, `?v=91`, `cavalier-mfd-v91` |
 
 ### Round 26 Real 2-Worktree Shootout Record (`R26-A`)
 
@@ -261,3 +261,20 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Audited Runtime SHA (pending `r28-luna-hotfix`):** `52467bb8` (`fleet-view.js:190` hotfix + `?v=91` / `cavalier-mfd-v91`).
 - **Docs HEAD SHA:** The commit immediately following `52467bb8` on `exp/factory-r28b` containing only docs and metadata-stripped synthetic v91 capture (`holo-desktop-palette-v91.png`) (`git diff 52467bb8..HEAD -- cavalier/ src/ tests/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`478` checks):** `411` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
+
+## Rounds 29 to 31b Delta Audit Receipts (`23c2f020..bd7b3e27`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | Date (NST) | Session ID | C/H/M/L/Info/NV | Units | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R29 | `r29-luna-delta` | `23c2f020..07186113` | `07186113` | `2026-12-26 02:34` | `01a2b0f1-def1-78a0-a94c-f46e4f86b49d` | `0/0/0/0/0/0` | `3` | `CLEAN_PASS` | Unified read-only 4-inspector `readiness-digest` endpoint (`c80d7281`) + Readiness Digest card & cold Receipts Audit mount fix (`?v=92`) |
+| R30 | `r30-luna-delta` | `07186113..dbdc84b1` | `dbdc84b1` | `2026-12-26 04:34` | `01a2b160-6c31-70a3-9b74-6a90a0b3b58a` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Mobile Human UX Pass 1: 2-row Social header & plain-English copy (`textContent`, `cavalier-mfd-v93`) |
+| R30b | `r30b-holo-luna-delta` | `dbdc84b1..2ac42bc6` | `2ac42bc6` | `2026-12-26 04:47` | `01a2b16c-6374-7ee3-90c4-17445da75fde` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Optical Holo Stage chat header layout, orbital radar label spacing, and humanized ticker (`cavalier-mfd-v94`) |
+| R31 | `r31-luna-delta` | `2ac42bc6..977d47e8` | `977d47e8` | `2026-12-26 04:58` | `01a2b175-f49e-7733-acc3-6f82582055fd` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Mobile UX Pass 2: Projects/Ops/Fleet triage sheets & bounded ticker normalizer (`cavalier-mfd-v95`) |
+| R31b | `r31b-luna-delta` | `977d47e8..bd7b3e27` | `bd7b3e27` | `2026-12-26 05:02` | `01a2b179-a144-7bb2-b597-d50635d0c68f` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | CLI template wrap clearance & non-overlapping `Jump to latest` slot (`cavalier-mfd-v96`, `/api/` & `/ws` bypass intact) |
+
+## Round 31b Milestone Audit Refresh (`bd7b3e27`, Optical Holo v96)
+
+- **Audited Runtime SHA:** `bd7b3e27` (`r31b-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `bd7b3e27` updating `AUDIT.md` only (`git diff bd7b3e27..HEAD -- cavalier/ src/ tests/` == `0` bytes).
