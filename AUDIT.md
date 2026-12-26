@@ -278,3 +278,18 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 
 - **Audited Runtime SHA:** `bd7b3e27` (`r31b-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
 - **Docs HEAD SHA:** The commit immediately following `bd7b3e27` updating `AUDIT.md` only (`git diff bd7b3e27..HEAD -- cavalier/ src/ tests/` == `0` bytes).
+
+## Rounds 32 to 33b Delta Audit Receipts (`60752b0d..7713cab2`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | Date (NST) | Session ID | C/H/M/L/Info/NV | Units | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R32 | `r32-luna-delta` | `60752b0d..4f6eb537` | `4f6eb537` | `2026-12-26 05:18` | `01a2b187-dbb4-71a1-990a-2be8d3336909` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Mobile UX Pass 3: Chat, Memory, Dispatch, Connected Apps & Deck polish (`cavalier-mfd-v97`, `/api/` & `/ws` bypass intact) |
+| R32b | `r32b-luna-delta` | `4f6eb537..71061281` | `71061281` | `2026-12-26 05:29` | `01a2b192-6fcc-75c2-8b8d-030e5860c2d2` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Strict `44px` mobile targets on Connected/Deck, hidden Deck `kbd`, concise Memory placeholder (`cavalier-mfd-v98`) |
+| R33/R33b | `r33-luna-delta` | `71061281..7713cab2` | `7713cab2` | `2026-12-26 05:46` | `01a2b1a2-12e5-76f1-99cc-a1e2d96da556` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Mobile Screen-1 CLI options, single-active dock, Ops segmented tabs, 1-row Chat bar, `1280px` Holo Council fit, and unclipped `Blinded Council` label (`cavalier-mfd-v100`) |
+
+## Round 34 Milestone Audit Refresh (`7713cab2`, Optical Holo v100)
+
+- **Audited Runtime SHA:** `7713cab2` (`r33-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `7713cab2` updating `AUDIT.md` only (`git diff 7713cab2..HEAD -- cavalier/ src/ tests/` == `0` bytes).
