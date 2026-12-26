@@ -46,6 +46,37 @@ export function createTimeline(ctx) {
     return b ? b.label : (page || "");
   }
 
+  const TICKER_VERDICT_LABELS = Object.freeze({
+    ASK_CLARIFYING_QUESTION: "Needs clarification",
+    ASK_CLARIFYING_QUESTIONS: "Needs clarification",
+    REPLY_WITH_RECEIPTS: "Reply with receipts",
+    NO_REPLY_STAY_SILENT: "Quiet (no reply)",
+    NO_REPLY: "Quiet (no reply)",
+    SURFACED: "Sent to queue",
+    APPROVED_STAGED: "Approved (staged)",
+    EXTERNAL_DRIVER_STALLED: "Automation runner paused",
+  });
+
+  function humanizeTickerDetail(raw) {
+    let s = String(raw || "").trim();
+    if (!s) return "";
+    s = s.replace(/\bverdict=([A-Z0-9_]+)\b/g, (_m, code) => {
+      if (Object.prototype.hasOwnProperty.call(TICKER_VERDICT_LABELS, code)) {
+        return TICKER_VERDICT_LABELS[code];
+      }
+      const clean = code.toLowerCase().replace(/_/g, " ").trim();
+      return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : "";
+    });
+    s = s.replace(/\b([A-Z]{2,}(?:_[A-Z0-9]+)+)\b/g, (_m, code) => {
+      if (Object.prototype.hasOwnProperty.call(TICKER_VERDICT_LABELS, code)) {
+        return TICKER_VERDICT_LABELS[code];
+      }
+      const clean = code.toLowerCase().replace(/_/g, " ").trim();
+      return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : code;
+    });
+    return s;
+  }
+
   let tickerSig = "";
   function renderTicker() {
     const dot = $("ticker-dot");
@@ -68,11 +99,12 @@ export function createTimeline(ctx) {
       age.textContent = "";
       return;
     }
-    const sig = `${latest.id}|${latest.title}|${latest.detail}`;
+    const cleanDetail = humanizeTickerDetail(latest.detail);
+    const sig = `${latest.id}|${latest.title}|${cleanDetail}`;
     if (sig !== tickerSig) {
       tickerSig = sig;
-      txt.innerHTML = `<span class="ticker-title">${esc(latest.title)}</span>${latest.detail ? `<span class="ticker-detail"> · ${esc(latest.detail)}</span>` : ""}`;
-      txt.title = latest.detail ? `${latest.title}: ${latest.detail}` : latest.title;
+      txt.innerHTML = `<span class="ticker-title">${esc(latest.title)}</span>${cleanDetail ? `<span class="ticker-detail"> · ${esc(cleanDetail)}</span>` : ""}`;
+      txt.title = cleanDetail ? `${latest.title}: ${cleanDetail}` : latest.title;
     }
     age.textContent = relAge(latest.ts);
   }

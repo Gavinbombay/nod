@@ -1,4 +1,4 @@
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=93";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=94";
 /* Cavalier MFD: Fleet view (v34 Pass 17, ES module split part 3)
  *
  * Page 7 Fleet (2D Fleet Bars, Diffuser/NUC panels, n8n links) and the v21 Fleet 3D
@@ -909,7 +909,7 @@ export function createFleetView(ctx) {
     const token = ++fleetMap.token;
     let mod;
     try {
-      mod = await import("/spatial-fleet.js?v=93");
+      mod = await import("/spatial-fleet.js?v=94");
     } catch {
       if (token === fleetMap.token) { fleetMap.loading = false; fleetMapFallback("load-failed"); }
       return;

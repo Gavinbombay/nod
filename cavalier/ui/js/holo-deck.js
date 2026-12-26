@@ -1,6 +1,6 @@
-import { getPersona } from "/js/persona-store.js?v=93";
-import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=93";
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=93";
+import { getPersona } from "/js/persona-store.js?v=94";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=94";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=94";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -35,11 +35,11 @@ const WING_TABS = [
   { id: "telemetry", label: "Telemetry", short: "Telemetry" },
 ];
 /* Node slots on the table, degrees counter-clockwise from 3 o'clock (y up), radius in R units. */
-const RIG_SLOTS = [34, -36, -144, 146, 180, 0];
+const RIG_SLOTS = [30, -34, -146, 150, 180, 0];
 const WOL_REASONS = ["Interactive session", "Media/Music job", "Benchmark"];
-const CLOUD_SLOTS = [96, -96, 192, -12, 64];
-const RIG_RADIUS = 0.52;
-const CLOUD_RADIUS = 0.53;
+const CLOUD_SLOTS = [126, 78, -90, 198, -12];
+const RIG_RADIUS = 0.62;
+const CLOUD_RADIUS = 0.65;
 
 /* Keep these factors aligned with cloudLook() in spatial-holo.js. */
 function cloudScale(sku) {
@@ -233,7 +233,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=93");
+      mod = await import("/spatial-holo.js?v=94");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -451,11 +451,11 @@ export function createHoloDeck(ctx) {
       const px = m.cx + n.x * m.R;
       const py = m.cy - n.y * m.R;
       const sc = n.size || 1;
-      // Anchor every non-core node radially clear of its 3D mesh; keep core label cleanly below the orb.
-      const above = n.kind !== "core" && n.y >= 0.16;
-      const clear = (n.kind === "rig" ? 0.19 : 0.12) * sc * m.R + 6;
+      // Anchor every non-core node radially clear of its 3D wireframe/orb; keep core label cleanly below the orb rings.
+      const above = n.kind !== "core" && n.y >= 0.12;
+      const clear = (n.kind === "rig" ? 0.275 : 0.165) * sc * m.R + 10;
       const ly = n.kind === "core"
-        ? (m.cy + 0.145 * m.R)
+        ? (m.cy + 0.215 * m.R)
         : (above ? (py - clear) : (py + clear));
       const glyphR = (n.kind === "core" ? 0.1 : n.kind === "rig" ? 0.2 * sc : 0.06 * sc) * m.R;
       const title = n.kind === "core" ? "NUC" : n.kind === "rig" ? rigTitle(n) : n.short;
