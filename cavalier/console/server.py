@@ -81,6 +81,7 @@ DEFAULT_DB_PATH = Path(os.environ.get("CAVALIER_DB_PATH", str(BASE_DIR / "data" 
 DEFAULT_PIN_JSON = Path(os.environ.get("CAVALIER_PIN_FILE", "data/config/pin.json"))
 DEFAULT_PIN_REF = Path(os.environ.get("CAVALIER_PIN_REF_FILE", "data/operator_pin.txt"))
 DEFAULT_MEDIA_DIR = Path(os.environ.get("CAVALIER_MEDIA_DIR", "data/media"))
+NO_CACHE_STATIC_PATHS = frozenset({"/", "/index.html", "/sw.js", "/manifest.json"})
 
 
 def _configured_media_dirs(primary: Path) -> list[Path]:
@@ -967,11 +968,16 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             elif target.suffix == ".html":
                 mime = "text/html; charset=utf-8"
             data = target.read_bytes()
+            canonical_path = "/" + target.relative_to(root).as_posix()
             self.send_response(HTTPStatus.OK)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-cache")
+            if canonical_path in NO_CACHE_STATIC_PATHS:
+                self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+                self.send_header("Pragma", "no-cache")
+            else:
+                self.send_header("Cache-Control", "no-cache")
             if self._is_https():
                 self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
             self.send_header("Content-Type", mime or "application/octet-stream")
