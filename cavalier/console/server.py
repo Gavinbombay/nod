@@ -70,6 +70,7 @@ from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
 from .preflight_diff import SocialPreflightDiffer
 from .queue_audit import SocialQueueAuditor
+from .readiness_digest import ReadinessDigestBuilder
 from .fleet_runway import FleetRunwayEvaluator
 from ..core.investigator import extract_allowed_urls
 from .nod_bridge import (
@@ -610,6 +611,13 @@ class CavalierApp:
         self.queue_auditor = SocialQueueAuditor(self.db, media_dir=self.media_dir, persona=self.persona)
         self.fleet_runway = FleetRunwayEvaluator(self.db)
         self.preflight_differ = SocialPreflightDiffer(self.db, media_dir=self.media_dir, persona=self.persona)
+        self.readiness_digest = ReadinessDigestBuilder(
+            self.db,
+            fleet_runway=self.fleet_runway,
+            schedule_auditor=self.schedule_auditor,
+            runbook_health=self.runbook_health,
+            receipts_auditor=self.receipts_auditor,
+        )
 
     def enrich_comms_item(self, item: dict[str, Any]) -> dict[str, Any]:
         pf = run_preflight(
@@ -1199,6 +1207,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/automations/schedule-preview",
                         "/api/automations/schedule-audit",
                         "/api/automations/runbook-health",
+                        "/api/brief/readiness-digest",
                         "/api/fleet/power",
                         "/api/fleet/runway",
                         "/api/power/status",
@@ -1551,6 +1560,22 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                     HTTPStatus.OK,
                     morning_brief.build_brief(app.db, slow_jobs=app.brief_slow_jobs, power_hub=app.power_hub),
                 )
+                return
+
+            if path == "/api/brief/readiness-digest":
+                q_hours = (qs.get("hours") or ["24"])[0].strip()
+                q_tol = (qs.get("tolerance_mins") or ["5"])[0].strip()
+                q_lim = (qs.get("receipts_limit") or ["50"])[0].strip()
+                q_at = (qs.get("at") or [""])[0].strip() or None
+                q_tz = (qs.get("tz") or [""])[0].strip() or None
+                st_rd, res_rd = app.readiness_digest.build(
+                    hours=q_hours,
+                    tolerance_mins=q_tol,
+                    receipts_limit=q_lim,
+                    at=q_at,
+                    tz=q_tz,
+                )
+                self._send_json(st_rd, res_rd)
                 return
 
             if path == "/api/laya/status":
