@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=103";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=103";
+import { getPersona } from "/js/persona-store.js?v=104";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=104";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -11,7 +11,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=103";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=103";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=104";
 
 export function createSocialTriage(ctx) {
   const {
@@ -43,6 +43,119 @@ export function createSocialTriage(ctx) {
   const SWIPE_UNDO_MS = 5000;
   let pendingPass = null;
   const swipeDraftCache = new Map();
+  const swipeSourceExpanded = new Set();
+  let swipeSourceCopyTimer = 0;
+
+  function clearSwipeSourceState() {
+    swipeSourceExpanded.clear();
+    if (swipeSourceCopyTimer) {
+      clearTimeout(swipeSourceCopyTimer);
+      swipeSourceCopyTimer = 0;
+    }
+  }
+
+  async function copyPlainText(text) {
+    const val = String(text || "");
+    if (!val) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(val);
+        return true;
+      }
+    } catch {
+      // fall through to textarea fallback
+    }
+    try {
+      const helper = document.createElement("textarea");
+      helper.value = val;
+      helper.setAttribute("readonly", "");
+      helper.className = "sr-only";
+      document.body.appendChild(helper);
+      helper.select();
+      const ok = Boolean(document.execCommand && document.execCommand("copy"));
+      helper.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function mountSwipeSourceBox(wrapEl, cur) {
+    if (!wrapEl) return;
+    wrapEl.textContent = "";
+    const fullText = String((cur && cur.source_text) || "");
+    const idKey = String((cur && cur.id) || "");
+    const isExpanded = swipeSourceExpanded.has(idKey);
+
+    const textEl = document.createElement("div");
+    textEl.id = "swipe-source-text";
+    textEl.className = isExpanded ? "swipe-source-text is-expanded" : "swipe-source-text is-clamped";
+    textEl.textContent = fullText;
+    wrapEl.appendChild(textEl);
+
+    const tools = document.createElement("div");
+    tools.id = "swipe-source-tools";
+    tools.className = "swipe-source-tools";
+
+    const needsToggle = fullText.length > 150 || fullText.includes("\n") || textEl.scrollHeight > textEl.clientHeight + 2;
+    if (needsToggle) {
+      const expBtn = document.createElement("button");
+      expBtn.type = "button";
+      expBtn.id = "btn-swipe-source-expand";
+      expBtn.className = "hw-btn hw-btn-sm swipe-src-btn mono";
+      expBtn.setAttribute("aria-controls", "swipe-source-text");
+      expBtn.setAttribute("aria-expanded", String(isExpanded));
+      expBtn.textContent = isExpanded ? "Collapse" : "Expand";
+      expBtn.addEventListener("click", () => {
+        const next = !swipeSourceExpanded.has(idKey);
+        if (next) swipeSourceExpanded.add(idKey);
+        else swipeSourceExpanded.delete(idKey);
+        textEl.classList.toggle("is-expanded", next);
+        textEl.classList.toggle("is-clamped", !next);
+        expBtn.setAttribute("aria-expanded", String(next));
+        expBtn.textContent = next ? "Collapse" : "Expand";
+      });
+      tools.appendChild(expBtn);
+    }
+
+    if (fullText.trim().length > 0) {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.id = "btn-swipe-source-copy";
+      copyBtn.className = "hw-btn hw-btn-sm swipe-src-btn mono";
+      copyBtn.setAttribute("aria-label", "Copy source post text");
+      copyBtn.textContent = "Copy";
+
+      const statusPill = document.createElement("span");
+      statusPill.id = "swipe-source-copy-status";
+      statusPill.className = "swipe-copy-pill mono hidden";
+      statusPill.setAttribute("role", "status");
+      statusPill.setAttribute("aria-live", "polite");
+
+      copyBtn.addEventListener("click", async () => {
+        const ok = await copyPlainText(fullText);
+        statusPill.textContent = ok ? "Copied" : "Copy failed";
+        statusPill.classList.remove("hidden");
+        statusPill.classList.toggle("is-fail", !ok);
+        if (swipeSourceCopyTimer) clearTimeout(swipeSourceCopyTimer);
+        swipeSourceCopyTimer = setTimeout(() => {
+          swipeSourceCopyTimer = 0;
+          if (statusPill.isConnected) {
+            statusPill.textContent = "";
+            statusPill.classList.add("hidden");
+            statusPill.classList.remove("is-fail");
+          }
+        }, 2200);
+      });
+
+      tools.appendChild(copyBtn);
+      tools.appendChild(statusPill);
+    }
+
+    if (tools.childElementCount > 0) {
+      wrapEl.appendChild(tools);
+    }
+  }
 
   function swipeCharTone(len) {
     if (len > 275) return "is-coral";
@@ -215,6 +328,7 @@ export function createSocialTriage(ctx) {
       pendingPass = null;
     }
     swipeDraftCache.clear();
+    clearSwipeSourceState();
     hideSwipeUndoBar();
   });
 
@@ -427,7 +541,7 @@ export function createSocialTriage(ctx) {
                   ${srcLink}
                 </div>
               </div>
-              <div class="swipe-source-text">${esc(cur.source_text || "")}</div>
+              <div class="swipe-source-wrap" id="swipe-source-wrap"></div>
               ${cur.scout_angle ? `<div class="swipe-angle-box"><b>Verified Receipt Angle:</b> ${esc(cur.scout_angle)}</div>` : ""}
             </div>
             <div class="swipe-col-reply">
@@ -469,6 +583,7 @@ export function createSocialTriage(ctx) {
     else bindScoutModeBar(listEl);
 
     const card = $("swipe-active-card");
+    mountSwipeSourceBox($("swipe-source-wrap"), cur);
     const ta = $("swipe-reply-input");
     const cnt = $("swipe-char-count");
     const draftBtn = $("btn-inbox-draft") || $("btn-swipe-draft");

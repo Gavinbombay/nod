@@ -15577,3 +15577,103 @@ html[data-hud="holo"] .hcw-copy-pill.is-err {
     overflow-wrap: anywhere;
   }
 }
+
+/* R37: Swipe Deck Source Pure-DOM Expand/Collapse + Copy & Clean Mobile Undo Bar Clearance */
+.swipe-source-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+html body .swipe-source-text.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  max-height: none;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+html body .swipe-source-text.is-expanded {
+  display: block;
+  max-height: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.swipe-source-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.swipe-src-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  border-color: rgba(var(--holo-a-rgb, 103, 232, 249), 0.24);
+  background: rgba(8, 16, 28, 0.72);
+  color: var(--ink-secondary, #cbd5e1);
+}
+.swipe-src-btn:hover {
+  color: #ecfeff;
+  border-color: rgba(var(--holo-a-rgb, 103, 232, 249), 0.48);
+}
+.swipe-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #5eead4;
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  background: rgba(13, 148, 136, 0.16);
+}
+.swipe-copy-pill.is-fail {
+  color: #fda4af;
+  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(136, 19, 55, 0.24);
+}
+.swipe-copy-pill.hidden {
+  display: none;
+}
+
+.swipe-undo-bar {
+  pointer-events: auto;
+}
+
+@media (max-width: 899px) {
+  html body #page-social .swipe-source-text.is-clamped {
+    -webkit-line-clamp: 4;
+    padding: 8px 11px;
+    font-size: 13.5px;
+    line-height: 1.42;
+  }
+  html body #page-social .swipe-src-btn {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 12px;
+    border-radius: 12px;
+  }
+  html body #page-social .swipe-deck-stage {
+    padding-bottom: 72px;
+  }
+  html body .swipe-undo-bar {
+    bottom: 80px;
+    width: calc(100vw - 24px);
+    max-width: 400px;
+    border-radius: 12px;
+    pointer-events: auto;
+  }
+  html body .swipe-undo-row {
+    padding: 4px 8px 4px 12px;
+    gap: 10px;
+  }
+  html body .swipe-undo-btn {
+    min-height: 44px;
+    padding: 0 14px;
+  }
+}
