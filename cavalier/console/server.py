@@ -64,6 +64,7 @@ from .runbook_health import RunbookHealthEvaluator
 from .schedule_audit import ScheduleAuditor
 from .schedule_preview import SchedulePreviewer
 from .cli_agents import CliAgentEngine
+from .receipts_audit import CliReceiptsAuditor
 from .mission_preflight import MissionPreflightChecker
 from .evidence_composer import EvidenceComposer, build_palette_index
 from .power_hub import NODE_ID_RE as _POWER_NODE_RE, PowerHub
@@ -598,6 +599,12 @@ class CavalierApp:
         self.runbook_health = RunbookHealthEvaluator(self.db)
         self.power_hub = PowerHub(self.db)
         self.cli_agents = CliAgentEngine(self.db, power_hub=self.power_hub)
+        self.receipts_auditor = CliReceiptsAuditor(
+            self.db,
+            self.cli_agents,
+            media_dir_provider=lambda: self.media_dir,
+            include_env_media_dirs=True,
+        )
         self.mission_preflight = MissionPreflightChecker(self.db, self.cli_agents)
         self.evidence_composer = EvidenceComposer(self.db)
         self.queue_auditor = SocialQueueAuditor(self.db, media_dir=self.media_dir, persona=self.persona)
@@ -1200,6 +1207,7 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
                         "/api/fleet/receipts",
                         "/api/cli-agents/catalog",
                         "/api/cli-agents/runs",
+                        "/api/cli-agents/receipts-audit",
                         "/api/projects/mission-preflight",
                         "/api/cli-agents/councils",
                     )
@@ -1800,6 +1808,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if path == "/api/cli-agents/runs":
                 lim_q = arg_int((qs.get("limit") or ["40"])[0], 40, 1, 200, "limit")
                 self._send_json(HTTPStatus.OK, app.cli_agents.list_runs(limit=lim_q))
+                return
+
+            if path == "/api/cli-agents/receipts-audit":
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_lim = (raw_qs.get("limit") or [""])[0] if "limit" in raw_qs else None
+                st_ra, res_ra = app.receipts_auditor.audit(limit=q_lim)
+                self._send_json(st_ra, res_ra)
                 return
 
             if path.startswith("/api/cli-agents/runs/"):
