@@ -15162,3 +15162,112 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     font-size: 11.5px;
   }
 }
+
+/* R34: Compact Chat Turn Provenance & Actions Disclosure + Holo 1440 1-Row Cap Bar + Clean Mobile Selects */
+.mc-turn-disclosure {
+  margin-top: 2px;
+}
+.mc-turn-disc-sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted, #9aa6b4);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.mc-turn-disc-sum::-webkit-details-marker {
+  display: none;
+}
+.mc-turn-disc-sum:hover,
+.mc-turn-disclosure[open] > .mc-turn-disc-sum {
+  color: var(--ink, #f2f4f7);
+  border-color: rgba(122, 210, 255, 0.34);
+  background: rgba(122, 210, 255, 0.09);
+}
+.mc-turn-disc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(122, 210, 255, 0.78);
+  flex: 0 0 auto;
+}
+.mc-turn-disc-chev {
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+  margin-left: 2px;
+}
+.mc-turn-disclosure[open] > .mc-turn-disc-sum .mc-turn-disc-chev {
+  transform: rotate(45deg);
+}
+.mc-turn-disclosure:not([open]) > .mc-turn-disc-body {
+  display: none;
+}
+.mc-turn-disc-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mc-turn-disc-body .mc-card-actions {
+  margin-top: 0;
+}
+
+/* Keep 1440px+ Holo left wing #chat-cap-row on 1 clean row (no orphan @ Context wrap) */
+@media (min-width: 1361px) {
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    padding: 5px 8px 2px;
+    gap: 4px;
+  }
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-mode-bar {
+    gap: 1px;
+    padding: 2px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-mode-btn {
+    padding: 0 6px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-ctx-chips {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+  }
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-ctx-add,
+  html[data-hud="holo"] body .mfd-shell.is-holo-stage:not(.is-layout-chat):not(.is-layout-right) #chat-cap-row .mc-ctx-chip {
+    padding: 0 6px;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 899px) {
+  html body .mc-turn-disc-sum {
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
+    font-size: 12px;
+  }
+  html body #page-dispatch #cli-agent-select,
+  html body #page-dispatch #cli-workspace-select {
+    font-family: var(--font-sans, system-ui, -apple-system, sans-serif);
+    padding-left: 10px;
+    padding-right: 24px;
+  }
+}

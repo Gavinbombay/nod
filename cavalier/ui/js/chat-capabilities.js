@@ -7,7 +7,7 @@ import {
   esc as escHtml, safeHttpsUrl, parseMaybe, normalizeCase, investigateTarget, loadCase,
   reverifyCase, stageCase, distillRule, openAutomations, renderCaseSummaryHtml,
   verdictBadgeHtml, toolTraceHtml, preflightStripHtml,
-} from "./automations-view.js?v=100";
+} from "./automations-view.js?v=101";
 
 const MODES = [
   { id: "direct", label: "Direct", hint: "Answer directly" },
@@ -292,9 +292,6 @@ export function createChatCapabilities(ctx) {
     if (meta.no_reply_reason) {
       parts.push(`<div class="mc-card mc-noreply"><span class="mc-badge is-muted mono">NO_REPLY</span><span>${esc(meta.no_reply_reason)}</span></div>`);
     }
-    if (meta.preflight) parts.push(preflightStripHtml(meta.preflight));
-    const trace = parseMaybe(meta.tool_trace, []);
-    if (Array.isArray(trace) && trace.length) parts.push(toolTraceHtml(trace));
     const wol = parseMaybe(meta.wake_preview ?? meta.wol_confirm ?? (meta.action === "wake_confirm" ? meta : null), null);
     if (wol && (wol.node || wol.target)) {
       const node = String(wol.node || wol.target || "");
@@ -321,13 +318,29 @@ export function createChatCapabilities(ctx) {
         <div class="mc-card-actions"><button type="button" class="speak-btn mono" data-cap-act="open-cli-run" data-id="${esc(cliRunId)}">Inspect in Mission Runner</button></div>
       </div>`);
     }
+    const trace = parseMaybe(meta.tool_trace, []);
+    const traceLen = Array.isArray(trace) ? trace.length : 0;
+    const discParts = [];
+    if (meta.preflight) discParts.push(preflightStripHtml(meta.preflight));
+    if (traceLen) discParts.push(toolTraceHtml(trace, true));
     if (meta.case_id) {
       const cid = esc(meta.case_id);
-      parts.push(`<div class="mc-card-actions">
+      discParts.push(`<div class="mc-card-actions">
         <button type="button" class="speak-btn mono" data-cap-act="dossier" data-id="${cid}">Open Living Dossier</button>
         <button type="button" class="speak-btn mono" data-cap-act="stage" data-id="${cid}" data-idx="${idx}">Stage to Approval Queue</button>
         <button type="button" class="speak-btn mono" data-cap-act="distill" data-id="${cid}">Distill Rule</button>
       </div>`);
+    }
+    if (discParts.length) {
+      const sumBits = [];
+      if (traceLen) sumBits.push(`${traceLen} step${traceLen === 1 ? "" : "s"}`);
+      if (meta.case_id) sumBits.push("Actions");
+      else if (meta.preflight && !traceLen) sumBits.push("Checks");
+      const sumLabel = sumBits.join(" · ") || "Details";
+      parts.push(`<details class="mc-turn-disclosure" data-cap-disclosure="1">
+        <summary class="mc-turn-disc-sum mono"><span class="mc-turn-disc-dot" aria-hidden="true"></span><span>${esc(sumLabel)}</span><span class="mc-turn-disc-chev" aria-hidden="true"></span></summary>
+        <div class="mc-turn-disc-body">${discParts.join("")}</div>
+      </details>`);
     }
     return parts.length ? `<div class="mc-meta-cards">${parts.join("")}</div>` : "";
   }

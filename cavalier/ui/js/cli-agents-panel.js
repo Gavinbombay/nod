@@ -3,15 +3,50 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=100";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=100";
+import { renderUnifiedDiff } from "./diff-compare.js?v=101";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=101";
 
 const FALLBACK_AGENTS = [
-  { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
-  { id: "codex-astra-architect", label: "Codex Astra Architect", description: "Read-only architecture and product synthesis", profiles: ["read_only"], available: true },
-  { id: "cursor-ultra-inspect", label: "Cursor Ultra Inspect", description: "Read-only inspection or isolated worktree patch diff", profiles: ["read_only", "worktree_patch"], available: true },
-  { id: "diffuser-fleet-probe", label: "Diffuser Capability Probe", description: "Bounded Diffuser fleet capability check with optional auto-wake", profiles: ["read_only"], available: true, supports_auto_wake: true },
+  { id: "codex-luna-audit", label: "Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
+  { id: "codex-astra-architect", label: "Astra Arch", description: "Read-only architecture and product synthesis", profiles: ["read_only"], available: true },
+  { id: "cursor-ultra-inspect", label: "Cursor Ultra", description: "Read-only inspection or isolated worktree patch diff", profiles: ["read_only", "worktree_patch"], available: true },
+  { id: "diffuser-fleet-probe", label: "Fleet Probe", description: "Bounded Diffuser fleet capability check with optional auto-wake", profiles: ["read_only"], available: true, supports_auto_wake: true },
 ];
+
+const AGENT_SHORT_LABELS = {
+  "codex-luna-audit": "Luna Audit",
+  "codex-astra-architect": "Astra Arch",
+  "cursor-ultra-inspect": "Cursor Ultra",
+  "diffuser-fleet-probe": "Fleet Probe",
+};
+
+function shortAgentLabel(agent) {
+  const id = String((agent && agent.id) || "").trim();
+  const key = id.toLowerCase();
+  if (AGENT_SHORT_LABELS[key]) return AGENT_SHORT_LABELS[key];
+  const raw = String((agent && agent.label) || id || "Agent").trim();
+  const cleaned = raw
+    .replace(/^codex[\s_-]+/i, "")
+    .replace(/^diffuser[\s_-]+/i, "")
+    .replace(/\barchitect\b/i, "Arch")
+    .replace(/\bcapability\b/i, "Fleet")
+    .replace(/\binspect\b/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || raw;
+}
+
+function shortWorkspaceLabel(ws) {
+  const raw = String((ws && (ws.label || ws.slug)) || "").trim();
+  if (!raw) return "Default";
+  const base = raw.split("/").pop() || raw;
+  const cleaned = base
+    .replace(/[-_](?:public|mirror|repo|workspace)$/i, "")
+    .replace(/^cavalier-nod$/i, "cavalier")
+    .trim();
+  return cleaned || base;
+}
 
 const MISSION_TEMPLATES = [
   {
@@ -863,8 +898,12 @@ export function createCliAgentsPanel(ctx) {
     const curRun = selectedRun();
     const curCouncil = selectedCouncil();
     const wsOptions = [
-      `<option value="">${st.workspaces.length ? "None (fleet probe / default)" : "No configured workspaces"}</option>`,
-      ...st.workspaces.map((w) => `<option value="${esc(w.slug)}"${w.slug === st.workspace ? " selected" : ""}>${esc(w.label)}</option>`),
+      `<option value="" title="${st.workspaces.length ? "None (fleet probe / default)" : "No configured workspaces"}">${st.workspaces.length ? "Default" : "No workspaces"}</option>`,
+      ...st.workspaces.map((w) => {
+        const full = String(w.label || w.slug || "");
+        const disp = shortWorkspaceLabel(w);
+        return `<option value="${esc(w.slug)}" title="${esc(full)}"${w.slug === st.workspace ? " selected" : ""}>${esc(disp)}</option>`;
+      }),
     ].join("");
     const runsHtml = st.runs.length ? st.runs.map((r) => {
       const rid = String(r.id || r.run_id || "");
@@ -905,7 +944,11 @@ export function createCliAgentsPanel(ctx) {
             <div class="field-group">
               <label class="field-label" for="cli-agent-select">Agent Lane</label>
               <select id="cli-agent-select" class="mfd-input mono">
-                ${st.agents.map((a) => `<option value="${esc(a.id)}"${a.id === ag.id ? " selected" : ""}>${esc(a.label || a.id)}${a.available === false ? " (unavailable)" : ""}</option>`).join("")}
+                ${st.agents.map((a) => {
+                  const full = String(a.label || a.id || "");
+                  const disp = shortAgentLabel(a);
+                  return `<option value="${esc(a.id)}" title="${esc(full)}"${a.id === ag.id ? " selected" : ""}>${esc(disp)}${a.available === false ? " (off)" : ""}</option>`;
+                }).join("")}
               </select>
               <div class="mc-note cli-agent-desc">${esc(ag.description || "")}</div>
             </div>
