@@ -7,7 +7,7 @@ import {
   esc as escHtml, safeHttpsUrl, parseMaybe, normalizeCase, investigateTarget, loadCase,
   reverifyCase, stageCase, distillRule, openAutomations, renderCaseSummaryHtml,
   verdictBadgeHtml, toolTraceHtml, preflightStripHtml,
-} from "./automations-view.js?v=88";
+} from "./automations-view.js?v=89";
 
 const MODES = [
   { id: "direct", label: "Direct", hint: "Answer directly" },

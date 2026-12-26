@@ -14237,3 +14237,121 @@ html[data-theme="mission"] .mc-case-chip.is-active {
     margin-left: 0;
   }
 }
+
+/* R26-A: Read-only Runbook Health summary strip inside Next Runs drawer */
+.mc-sched-health {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(52, 211, 153, 0.24);
+  background: rgba(12, 22, 32, 0.8);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* R26-B: Mobile stacked cards for all table.mc-table + unbroken runbook name wrap (desktop >=900px untouched) */
+@media (max-width: 899px) {
+  html body .cli-template-bar { flex-wrap: wrap; overflow-x: visible; min-width: 0; max-width: 100%; }
+  html body .mc-rb-grid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    max-width: 100%;
+  }
+  html body .mc-rb-card,
+  html body .mc-rb-head,
+  html body .mc-rb-meta,
+  html body .mc-rb-actions {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body .mc-rb-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  html body .mc-rb-name,
+  html body .mc-rb-id,
+  html body .mc-rb-desc {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  html body .mc-table-wrap {
+    overflow-x: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body .mc-table-wrap > table.mc-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    border-collapse: separate;
+  }
+  html body .mc-table-wrap > table.mc-table > thead {
+    display: none;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--mc-glass-border, rgba(148, 163, 184, 0.22));
+    background: var(--mc-glass-bg, rgba(15, 23, 36, 0.76));
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr > td {
+    display: grid;
+    grid-template-columns: minmax(64px, 34%) minmax(0, 1fr);
+    align-items: start;
+    gap: 6px;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    box-sizing: border-box;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr > td:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr > td:empty {
+    display: none;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr > td::before {
+    content: attr(data-label);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted, #8e9aa8);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  html body .mc-table-wrap > table.mc-table > tbody > tr > td > * {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}

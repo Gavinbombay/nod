@@ -1,6 +1,6 @@
-import { getPersona } from "/js/persona-store.js?v=88";
-import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=88";
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=88";
+import { getPersona } from "/js/persona-store.js?v=89";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=89";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=89";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -233,7 +233,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=88");
+      mod = await import("/spatial-holo.js?v=89");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;

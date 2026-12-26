@@ -579,12 +579,12 @@ function runbooksHtml() {
         const tone = out === "SURFACED" ? "amber" : out === "NO_REPLY" ? "muted" : "red";
         const href = safeHttpsUrl(p.source_url);
         return `<tr>
-          <td class="mono">${esc(relTime(p.created_at) || p.created_at || "")}</td>
-          <td class="mono">${esc(p.runbook_id || "")}</td>
-          <td><span class="mc-badge is-${tone} mono">${esc(out || "?")}</span></td>
-          <td>${esc(p.reason || "")}</td>
-          <td>${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="mono">Open</a>` : ""}</td>
-          <td>${p.case_id ? `<button type="button" class="mc-link-btn mono" data-act="select-case" data-id="${esc(p.case_id)}">${esc(p.case_id)}</button>` : ""}</td>
+          <td class="mono" data-label="When">${esc(relTime(p.created_at) || p.created_at || "")}</td>
+          <td class="mono" data-label="Runbook">${esc(p.runbook_id || "")}</td>
+          <td data-label="Outcome"><span class="mc-badge is-${tone} mono">${esc(out || "?")}</span></td>
+          <td data-label="Reason">${esc(p.reason || "")}</td>
+          <td data-label="Source">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="mono">Open</a>` : ""}</td>
+          <td data-label="Case">${p.case_id ? `<button type="button" class="mc-link-btn mono" data-act="select-case" data-id="${esc(p.case_id)}">${esc(p.case_id)}</button>` : ""}</td>
         </tr>`;
       }).join("")}</tbody></table></div>`
     : `<div class="mc-empty"><strong>No pulses logged</strong><span>Run a pulse to scan read-only. Quiet NO_REPLY outcomes are logged with reasons.</span></div>`;
@@ -805,6 +805,16 @@ const auditState = {
   error: "",
 };
 
+const healthState = {
+  seq: 0,
+  open: false,
+  loading: false,
+  runbookId: "",
+  hours: 24,
+  data: null,
+  error: "",
+};
+
 window.addEventListener("cavalier:locked", () => {
   schedState.seq += 1;
   schedState.open = false;
@@ -819,7 +829,247 @@ window.addEventListener("cavalier:locked", () => {
   auditState.runbookId = "";
   auditState.data = null;
   auditState.error = "";
+
+  healthState.seq += 1;
+  healthState.open = false;
+  healthState.loading = false;
+  healthState.runbookId = "";
+  healthState.data = null;
+  healthState.error = "";
 });
+
+function formatAwakeAge(secs) {
+  if (secs == null || !Number.isFinite(Number(secs))) return "";
+  const s = Math.max(0, Math.round(Number(secs)));
+  if (s < 60) return `${s}s awake`;
+  if (s < 3600) return `${Math.floor(s / 60)}m awake`;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return m > 0 ? `${h}h ${m}m awake` : `${h}h awake`;
+}
+
+function healthStatusMeta(raw) {
+  const stKey = String(raw || "unknown").toLowerCase();
+  if (stKey === "healthy" || stKey === "ok") return { key: "ok", label: "OK", tone: "emerald" };
+  if (stKey === "stalled") return { key: "stalled", label: "STALLED", tone: "red" };
+  if (stKey === "degraded") return { key: "degraded", label: "DEGRADED", tone: "amber" };
+  if (stKey === "halted") return { key: "halted", label: "HALTED", tone: "red" };
+  if (stKey === "disabled") return { key: "disabled", label: "DISABLED", tone: "muted" };
+  if (stKey === "no_history") return { key: "no_history", label: "NO HISTORY", tone: "muted" };
+  return { key: "unknown", label: "UNKNOWN", tone: "amber" };
+}
+
+async function loadRunbookHealth(runbookId = "") {
+  const mySeq = (healthState.seq += 1);
+  healthState.open = true;
+  healthState.loading = true;
+  healthState.runbookId = String(runbookId || "");
+  healthState.error = "";
+  hydrateSchedulePreviewDom();
+
+  const qs = healthState.runbookId
+    ? `?hours=${healthState.hours}&runbook_id=${encodeURIComponent(healthState.runbookId)}`
+    : `?hours=${healthState.hours}`;
+  try {
+    const res = await mcFetch(`/api/automations/runbook-health${qs}`);
+    if (mySeq !== healthState.seq) return;
+    healthState.loading = false;
+    if (!res || !res.ok || !res.data) {
+      healthState.error = res && res.status === 401
+        ? "Operator unlock required for runbook health."
+        : ((res && res.data && (res.data.message || res.data.error)) || "Runbook health unavailable.");
+      hydrateSchedulePreviewDom();
+      return;
+    }
+    healthState.data = res.data;
+    hydrateSchedulePreviewDom();
+  } catch {
+    if (mySeq !== healthState.seq) return;
+    healthState.loading = false;
+    healthState.error = "Runbook health request failed.";
+    hydrateSchedulePreviewDom();
+  }
+}
+
+function buildRunbookHealthNode() {
+  const wrap = document.createElement("div");
+  wrap.className = "mc-sched-health";
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", "Runbook health summary");
+  wrap.setAttribute("data-mc-sched-health", "1");
+
+  const hd = healthState.data && typeof healthState.data === "object" ? healthState.data : null;
+  const tzName = hd && hd.tz_name ? String(hd.tz_name) : "America/St_Johns";
+  const hrs = hd && Number.isFinite(Number(hd.hours)) ? Number(hd.hours) : healthState.hours;
+
+  const hHead = document.createElement("div");
+  hHead.className = "mc-sched-audit-head";
+  const hLeft = document.createElement("div");
+  hLeft.className = "mc-sched-title-wrap";
+  const hTitle = document.createElement("span");
+  hTitle.className = "mc-sched-audit-title mono";
+  hTitle.textContent = healthState.runbookId
+    ? `Runbook Health (${hrs}h, ${healthState.runbookId}, ${tzName})`
+    : `Runbook Health (${hrs}h, ${tzName})`;
+  hLeft.appendChild(hTitle);
+
+  if (hd) {
+    const meta = healthStatusMeta(hd.status);
+    const stBadge = document.createElement("span");
+    stBadge.className = `mc-badge is-${meta.tone} mono`;
+    stBadge.setAttribute("data-mc-health-status", meta.key);
+    stBadge.textContent = meta.label;
+    hLeft.appendChild(stBadge);
+  }
+  if (hd && hd.halt_active === true) {
+    const hBadge = document.createElement("span");
+    hBadge.className = "mc-badge is-red mono";
+    hBadge.setAttribute("data-mc-health-halt", "1");
+    hBadge.textContent = "HALT active";
+    hLeft.appendChild(hBadge);
+  }
+
+  const roTag = document.createElement("span");
+  roTag.className = "mc-muted mono";
+  roTag.textContent = "Burst & fanout health | 0 writes";
+  hLeft.appendChild(roTag);
+  hHead.appendChild(hLeft);
+  wrap.appendChild(hHead);
+
+  if (healthState.error) {
+    const err = document.createElement("div");
+    err.className = "mc-sched-note is-error mono";
+    err.setAttribute("role", "alert");
+    err.textContent = healthState.error;
+    wrap.appendChild(err);
+    return wrap;
+  }
+
+  if (!hd) {
+    const ld = document.createElement("div");
+    ld.className = "mc-sched-note mono";
+    ld.textContent = "Loading read-only runbook health...";
+    wrap.appendChild(ld);
+    return wrap;
+  }
+
+  const sm = hd.summary && typeof hd.summary === "object" ? hd.summary : {};
+  const stats = [
+    { key: "stalled", label: "Stalled", val: Number(sm.stalled || 0), tone: Number(sm.stalled || 0) > 0 ? "red" : "muted" },
+    { key: "healthy", label: "OK", val: Number(sm.healthy || 0), tone: Number(sm.healthy || 0) > 0 ? "emerald" : "muted" },
+    { key: "degraded", label: "Degraded", val: Number(sm.degraded || 0), tone: Number(sm.degraded || 0) > 0 ? "amber" : "muted" },
+    { key: "disabled", label: "Disabled", val: Number(sm.disabled || 0), tone: "muted" },
+    { key: "no_history", label: "No history", val: Number(sm.no_history || 0), tone: "muted" },
+    { key: "unknown", label: "Unknown", val: Number(sm.unknown || 0), tone: Number(sm.unknown || 0) > 0 ? "amber" : "muted" },
+    { key: "execution_bursts", label: "Bursts", val: Number(sm.execution_bursts || 0), tone: "cyan" },
+    { key: "fanout_items", label: "Fanout", val: Number(sm.fanout_items || 0), tone: "cyan" },
+    { key: "duplicate_executions", label: "Dups", val: Number(sm.duplicate_executions || 0), tone: Number(sm.duplicate_executions || 0) > 0 ? "red" : "emerald" },
+  ];
+
+  const sumRow = document.createElement("div");
+  sumRow.className = "mc-sched-audit-summary mono";
+  stats.forEach((s) => {
+    const chip = document.createElement("span");
+    chip.className = `mc-badge is-${s.tone} mono`;
+    chip.setAttribute("data-mc-health-stat", s.key);
+    chip.textContent = `${s.label} ${s.val}`;
+    sumRow.appendChild(chip);
+  });
+  wrap.appendChild(sumRow);
+
+  const rbs = hd.runbook && typeof hd.runbook === "object"
+    ? [hd.runbook]
+    : (Array.isArray(hd.runbooks) ? hd.runbooks.filter((x) => x && typeof x === "object") : []);
+
+  if (!rbs.length) {
+    const emp = document.createElement("div");
+    emp.className = "mc-sched-note mono";
+    emp.textContent = "No runbooks found for health check.";
+    wrap.appendChild(emp);
+    return wrap;
+  }
+
+  const rbList = document.createElement("div");
+  rbList.className = "mc-sched-audit-list";
+  rbs.forEach((rb) => {
+    const meta = healthStatusMeta(rb.status);
+    const row = document.createElement("div");
+    row.className = `mc-sched-audit-item is-${meta.key}`;
+    row.setAttribute("data-mc-health-rb", String(rb.id || ""));
+
+    const top = document.createElement("div");
+    top.className = "mc-sched-item-top";
+    const nm = document.createElement("span");
+    nm.className = "mc-sched-rb-name mono";
+    nm.textContent = String(rb.name || rb.id || "Runbook");
+
+    const badge = document.createElement("span");
+    badge.className = `mc-badge is-${meta.tone} mono`;
+    badge.setAttribute("data-mc-health-rb-status", meta.key);
+    badge.textContent = meta.label;
+    top.appendChild(nm);
+    top.appendChild(badge);
+    row.appendChild(top);
+
+    const pills = document.createElement("div");
+    pills.className = "mc-sched-audit-summary mono";
+
+    const bChip = document.createElement("span");
+    bChip.className = "mc-badge is-cyan mono";
+    bChip.textContent = `Bursts ${Number(rb.execution_bursts || 0)}`;
+    pills.appendChild(bChip);
+
+    const fChip = document.createElement("span");
+    fChip.className = "mc-badge is-cyan mono";
+    fChip.textContent = `Fanout ${Number(rb.fanout_items || 0)}`;
+    pills.appendChild(fChip);
+
+    const dVal = Number(rb.duplicate_executions || 0);
+    const dChip = document.createElement("span");
+    dChip.className = `mc-badge is-${dVal > 0 ? "red" : "emerald"} mono`;
+    dChip.textContent = `Dups ${dVal}`;
+    pills.appendChild(dChip);
+
+    const awakeTxt = formatAwakeAge(rb.awake_age_secs);
+    if (awakeTxt) {
+      const aChip = document.createElement("span");
+      aChip.className = `mc-badge is-${meta.key === "stalled" ? "amber" : "muted"} mono`;
+      aChip.setAttribute("data-mc-health-awake", "1");
+      aChip.textContent = awakeTxt;
+      pills.appendChild(aChip);
+    }
+
+    if (rb.last_outcome) {
+      const oChip = document.createElement("span");
+      oChip.className = "mc-badge is-muted mono";
+      oChip.setAttribute("data-mc-health-outcome", String(rb.last_outcome));
+      oChip.textContent = `Last ${String(rb.last_outcome)}`;
+      pills.appendChild(oChip);
+    }
+    row.appendChild(pills);
+
+    if (meta.key === "stalled" && rb.reason) {
+      const note = document.createElement("div");
+      note.className = "mc-sched-note is-warn mono";
+      note.textContent = `Reason: ${String(rb.reason)}`;
+      row.appendChild(note);
+    } else if (meta.key === "no_history") {
+      const note = document.createElement("div");
+      note.className = "mc-sched-note mono";
+      note.textContent = "No recorded pulses in window.";
+      row.appendChild(note);
+    } else if (meta.key === "unknown") {
+      const note = document.createElement("div");
+      note.className = "mc-sched-note is-warn mono";
+      note.textContent = `UNKNOWN (${String(rb.reason || "unverified_schedule")})`;
+      row.appendChild(note);
+    }
+
+    rbList.appendChild(row);
+  });
+  wrap.appendChild(rbList);
+  return wrap;
+}
 
 async function loadScheduleAudit(runbookId = "") {
   const mySeq = (auditState.seq += 1);
@@ -1072,6 +1322,11 @@ async function loadSchedulePreview(runbookId = "") {
     if (auditState.open) {
       loadScheduleAudit(nextId);
     }
+    healthState.data = null;
+    healthState.error = "";
+    if (healthState.open) {
+      loadRunbookHealth(nextId);
+    }
   }
   hydrateSchedulePreviewDom();
 
@@ -1155,6 +1410,24 @@ function hydrateSchedulePreviewDom() {
     }
   });
 
+  const hlthBtn = document.createElement("button");
+  hlthBtn.type = "button";
+  hlthBtn.className = `hw-btn hw-btn-sm${healthState.open ? " is-active" : ""}`;
+  hlthBtn.setAttribute("data-mc-sched-health-toggle", "1");
+  hlthBtn.setAttribute("aria-expanded", String(healthState.open));
+  hlthBtn.disabled = healthState.loading;
+  hlthBtn.textContent = healthState.loading ? "Checking..." : (healthState.open ? "Hide Health" : "Health");
+  hlthBtn.addEventListener("click", () => {
+    if (healthState.open) {
+      healthState.seq += 1;
+      healthState.open = false;
+      healthState.loading = false;
+      hydrateSchedulePreviewDom();
+    } else {
+      loadRunbookHealth(schedState.runbookId);
+    }
+  });
+
   const refBtn = document.createElement("button");
   refBtn.type = "button";
   refBtn.className = "hw-btn hw-btn-sm";
@@ -1164,6 +1437,7 @@ function hydrateSchedulePreviewDom() {
   refBtn.addEventListener("click", () => {
     loadSchedulePreview(schedState.runbookId);
     if (auditState.open) loadScheduleAudit(schedState.runbookId);
+    if (healthState.open) loadRunbookHealth(schedState.runbookId);
   });
 
   const clsBtn = document.createElement("button");
@@ -1178,9 +1452,13 @@ function hydrateSchedulePreviewDom() {
     auditState.seq += 1;
     auditState.open = false;
     auditState.loading = false;
+    healthState.seq += 1;
+    healthState.open = false;
+    healthState.loading = false;
     hydrateSchedulePreviewDom();
   });
   btns.appendChild(audBtn);
+  btns.appendChild(hlthBtn);
   btns.appendChild(refBtn);
   btns.appendChild(clsBtn);
   head.appendChild(titleWrap);
@@ -1189,6 +1467,9 @@ function hydrateSchedulePreviewDom() {
 
   if (auditState.open) {
     box.appendChild(buildScheduleAuditNode());
+  }
+  if (healthState.open) {
+    box.appendChild(buildRunbookHealthNode());
   }
 
   if (schedState.error) {
@@ -1495,12 +1776,15 @@ function ensureCompareModal() {
         if (row && row.changed) tr.className = "is-changed";
         const c1 = document.createElement("td");
         c1.className = "mono";
+        c1.setAttribute("data-label", "Check");
         c1.textContent = String((row && (row.check || row.name)) || "check");
         const c2 = document.createElement("td");
         c2.className = "mono";
+        c2.setAttribute("data-label", String(leftId || "Left"));
         c2.textContent = String((row && row.left_status) || "not recorded");
         const c3 = document.createElement("td");
         c3.className = "mono";
+        c3.setAttribute("data-label", String(rightId || "Right"));
         c3.textContent = String((row && row.right_status) || "not recorded");
         tr.appendChild(c1);
         tr.appendChild(c2);
@@ -1544,14 +1828,16 @@ function ensureCompareModal() {
         const rVal = row.right ?? row.right_score;
         const dVal = row.delta;
         if (dVal != null && Number(dVal) !== 0) tr.className = "is-changed";
+        const rLabels = ["Axis", String(leftId || "Left"), String(rightId || "Right"), "Delta"];
         [
           String(row.axis || row.criterion || row.metric || row.name || "axis"),
           lVal != null ? String(lVal) : "not recorded",
           rVal != null ? String(rVal) : "not recorded",
           dVal != null ? (Number(dVal) > 0 ? `+${dVal}` : String(dVal)) : "0",
-        ].forEach((txt) => {
+        ].forEach((txt, idx) => {
           const td = document.createElement("td");
           td.className = "mono";
+          td.setAttribute("data-label", rLabels[idx] || "");
           td.textContent = txt;
           tr.appendChild(td);
         });
