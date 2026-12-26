@@ -77,7 +77,7 @@
  * zero object allocations inside frame(), frame-time + battery governor, context-loss
  * fallback, and a full dispose().
  */
-import * as THREE from "/vendor/three.module.js?v=86";
+import * as THREE from "/vendor/three.module.js?v=87";
 
 function themeHex(key, fallback) {
   const t = typeof window !== "undefined" ? window.__cavalierTheme : null;

@@ -13820,6 +13820,7 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   font-size: 11px;
 }
 .frw-pill {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -13900,12 +13901,14 @@ html[data-theme="mission"] .mc-case-chip.is-active {
 }
 .frw-gpu-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
 }
 .frw-gpu-name {
+  flex: 1 1 0;
+  min-width: 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
@@ -13976,5 +13979,188 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   }
   #btn-fleet-runway-refresh {
     min-height: 40px;
+  }
+}
+
+
+/* ==========================================================================
+ * v87 ROUND 24: NEXT RUNS SCHEDULE PREVIEW (R24-A) & MISSION PREFLIGHT (R24-B)
+ * ========================================================================== */
+
+.mc-section-btns {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mc-sched-mount {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-sched-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.3);
+  background: rgba(10, 16, 24, 0.86);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-sched-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mc-sched-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.mc-sched-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mc-sched-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mc-sched-dst {
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  background: rgba(217, 119, 6, 0.14);
+  color: #fde68a;
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+.mc-sched-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-sched-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-sched-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mc-sched-rb-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mc-sched-occs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mc-sched-occ-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+}
+.mc-sched-occ-time {
+  overflow-wrap: anywhere;
+}
+.mc-sched-note {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+.mc-sched-note.is-warn {
+  color: #fde68a;
+}
+.mc-sched-note.is-error {
+  color: #fca5a5;
+}
+
+.cli-pf-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cli-pf-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 10.5px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.cli-pf-chip {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.cli-pf-chip.is-stale {
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+.cli-pf-btn {
+  margin-left: auto;
+}
+.cli-pf-err {
+  color: #fca5a5;
+  overflow-wrap: anywhere;
+}
+.cli-pf-note {
+  font-size: 10px;
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+.cli-pf-note.is-blocked {
+  color: #fca5a5;
+}
+.cli-pf-note.is-warn {
+  color: #fde68a;
+}
+@media (max-width: 899px) {
+  .cli-pf-btn {
+    margin-left: 0;
   }
 }

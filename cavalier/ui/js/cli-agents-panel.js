@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=86";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=86";
+import { renderUnifiedDiff } from "./diff-compare.js?v=87";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=87";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -940,6 +940,7 @@ export function createCliAgentsPanel(ctx) {
             <label class="field-label" for="cli-prompt-input">Mission Prompt</label>
             <textarea id="cli-prompt-input" class="mfd-textarea" rows="3" placeholder="Audit the Wake-on-LAN boundary or launch a blinded Luna vs Astra council...">${esc(st.prompt)}</textarea>
           </div>
+          <div class="cli-pf-strip" id="cli-preflight-mount" aria-live="polite"></div>
           <div class="cli-launch-foot">
             <button type="button" id="btn-cli-launch" class="hw-btn ${st.templateTarget === "council" ? "" : "hw-btn-primary"}${st.activeTemplateId && st.templateTarget !== "council" ? " is-recommended" : ""}" data-cli-act="launch" ${halted || st.busy ? "disabled" : ""}>${st.busy ? "Launching..." : "Launch Mission"}</button>
             <button type="button" id="btn-cli-council" class="hw-btn ${st.templateTarget === "council" ? "hw-btn-primary is-recommended" : ""}" data-cli-act="launch-council" ${halted || st.busy ? "disabled" : ""} title="Wave 1 parallel Luna + Astra, Wave 2 blinded A/B rubric + SHA-256 receipt">Blinded Council (Luna vs Astra)</button>
@@ -965,6 +966,172 @@ export function createCliAgentsPanel(ctx) {
 
     if (st.rightMode === "councils") hydrateCouncilDom(curCouncil);
     else hydrateDetailDom(curRun, prevScroll);
+    renderMissionPreflightDom();
+    loadMissionPreflight(false);
+  }
+
+  const pfState = {
+    seq: 0,
+    loading: false,
+    data: null,
+    error: "",
+    lastKey: "",
+  };
+
+  window.addEventListener("cavalier:locked", () => {
+    pfState.seq += 1;
+    pfState.loading = false;
+    pfState.data = null;
+    pfState.error = "";
+    pfState.lastKey = "";
+  });
+
+  async function loadMissionPreflight(force = false) {
+    const ws = String(st.workspace || "").trim();
+    const lane = String(st.selectedAgent || "").trim();
+    const key = `${ws}|${lane}`;
+    if (!force && pfState.lastKey === key && (pfState.loading || pfState.data)) return;
+    const mySeq = (pfState.seq += 1);
+    pfState.loading = true;
+    pfState.error = "";
+    pfState.lastKey = key;
+    renderMissionPreflightDom();
+
+    const params = [];
+    if (ws) params.push(`workspace=${encodeURIComponent(ws)}`);
+    if (lane) params.push(`lane=${encodeURIComponent(lane)}`);
+    const qs = params.length ? `?${params.join("&")}` : "";
+    try {
+      const res = await api(`/api/projects/mission-preflight${qs}`);
+      if (mySeq !== pfState.seq) return;
+      pfState.loading = false;
+      if (!res || !res.ok || !res.data) {
+        pfState.data = null;
+        pfState.error = res && res.status === 401
+          ? "Unlock required for mission preflight."
+          : ((res && res.data && (res.data.message || res.data.error)) || "Mission preflight unavailable.");
+        renderMissionPreflightDom();
+        return;
+      }
+      pfState.data = res.data;
+      renderMissionPreflightDom();
+    } catch {
+      if (mySeq !== pfState.seq) return;
+      pfState.loading = false;
+      pfState.data = null;
+      pfState.error = "Mission preflight request failed.";
+      renderMissionPreflightDom();
+    }
+  }
+
+  function renderMissionPreflightDom() {
+    const root = rootEl();
+    if (!root) return;
+    const mount = root.querySelector("#cli-preflight-mount");
+    if (!mount) return;
+    mount.textContent = "";
+
+    const bar = document.createElement("div");
+    bar.className = "cli-pf-bar mono";
+    bar.setAttribute("data-cli-preflight-bar", "1");
+
+    const d = pfState.data && typeof pfState.data === "object" ? pfState.data : null;
+    const rd = d ? String(d.readiness || "unknown").toLowerCase() : "unknown";
+    const tone = rd === "ready" ? "emerald" : rd === "warn" ? "amber" : rd === "blocked" ? "red" : "muted";
+
+    const pill = document.createElement("span");
+    pill.className = `mc-badge is-${tone} mono`;
+    pill.setAttribute("data-cli-pf-status", rd);
+    pill.textContent = pfState.loading && !d ? "CHECKING" : rd.toUpperCase();
+    bar.appendChild(pill);
+
+    if (pfState.error) {
+      const err = document.createElement("span");
+      err.className = "cli-pf-err";
+      err.setAttribute("role", "alert");
+      err.textContent = pfState.error;
+      bar.appendChild(err);
+    } else if (d && d.checks && typeof d.checks === "object") {
+      const ck = d.checks;
+      const ws = ck.workspace && typeof ck.workspace === "object" ? ck.workspace : null;
+      if (ws) {
+        const wsEl = document.createElement("span");
+        wsEl.className = "cli-pf-chip";
+        wsEl.setAttribute("data-cli-pf-ws", ws.clean ? "clean" : "dirty");
+        if (!ws.valid) {
+          wsEl.textContent = `ws: ${String(ws.reason || "invalid")}`;
+        } else if (ws.is_git_repo) {
+          const br = String(ws.branch || "git");
+          wsEl.textContent = ws.clean
+            ? `${br} (clean)`
+            : `${br} (${Number(ws.dirty_count || 0)} dirty)`;
+        } else {
+          wsEl.textContent = "non-git workspace";
+        }
+        bar.appendChild(wsEl);
+      }
+
+      const conc = ck.concurrency && typeof ck.concurrency === "object" ? ck.concurrency : null;
+      if (conc) {
+        const sEl = document.createElement("span");
+        sEl.className = "cli-pf-chip";
+        sEl.setAttribute("data-cli-pf-slots", `${Number(conc.active_runs || 0)}/${Number(conc.max_concurrent || 2)}`);
+        sEl.textContent = `Slots ${Number(conc.active_runs || 0)}/${Number(conc.max_concurrent || 2)}`;
+        bar.appendChild(sEl);
+      }
+
+      const lane = ck.lane && typeof ck.lane === "object" ? ck.lane : null;
+      if (lane) {
+        const lEl = document.createElement("span");
+        lEl.className = "cli-pf-chip";
+        const bName = String(lane.binary_name || lane.selected || "lane");
+        lEl.textContent = lane.binary_executable === false ? `${bName} missing` : `${bName} OK`;
+        bar.appendChild(lEl);
+      }
+
+      const th = ck.thermal && typeof ck.thermal === "object" ? ck.thermal : null;
+      if (th) {
+        const gEl = document.createElement("span");
+        const gpuStale = th.gpu_cache_stale === true || String(th.gpu_thermal_status || "").toLowerCase() === "unknown";
+        gEl.className = `cli-pf-chip${gpuStale ? " is-stale" : ""}`;
+        gEl.setAttribute("data-cli-pf-gpu", gpuStale ? "stale_unknown" : String(th.gpu_thermal_status || "ok"));
+        gEl.textContent = gpuStale
+          ? "GPU: STALE >45s / UNKNOWN"
+          : `GPU ${Math.round(Number(th.gpu_max_temp_c || 0))} C (${String(th.gpu_thermal_status || "ok")})`;
+        bar.appendChild(gEl);
+
+        if (th.host_cpu_temp_c != null && Number.isFinite(Number(th.host_cpu_temp_c))) {
+          const cEl = document.createElement("span");
+          cEl.className = "cli-pf-chip";
+          cEl.setAttribute("data-cli-pf-cpu", String(th.host_thermal_status || "ok"));
+          cEl.textContent = `CPU ${Math.round(Number(th.host_cpu_temp_c))} C`;
+          bar.appendChild(cEl);
+        }
+      }
+    }
+
+    const chkBtn = document.createElement("button");
+    chkBtn.type = "button";
+    chkBtn.id = "btn-cli-preflight-refresh";
+    chkBtn.className = "hw-btn hw-btn-sm cli-pf-btn";
+    chkBtn.disabled = pfState.loading;
+    chkBtn.textContent = pfState.loading ? "Checking..." : "Preflight Check";
+    chkBtn.addEventListener("click", () => loadMissionPreflight(true));
+    bar.appendChild(chkBtn);
+
+    mount.appendChild(bar);
+
+    const reasons = d && Array.isArray(d.blocking_reasons) ? d.blocking_reasons.filter(Boolean) : [];
+    const warns = d && Array.isArray(d.warnings) ? d.warnings.filter(Boolean) : [];
+    if (reasons.length || warns.length) {
+      const note = document.createElement("div");
+      note.className = `cli-pf-note mono${reasons.length ? " is-blocked" : " is-warn"}`;
+      note.setAttribute("data-cli-pf-reasons", "1");
+      note.textContent = reasons.length
+        ? `Blocked: ${reasons.map(String).join(", ")}`
+        : `Warn: ${warns.map(String).join(", ")}`;
+      mount.appendChild(note);
+    }
   }
 
   function bind() {
@@ -979,6 +1146,7 @@ export function createCliAgentsPanel(ctx) {
         render();
       } else if (e.target.id === "cli-workspace-select") {
         st.workspace = e.target.value;
+        loadMissionPreflight(true);
       } else if (e.target.id === "cli-timeout-select") {
         st.timeoutSecs = Number(e.target.value) || 120;
       } else if (e.target.id === "cli-autowake") {
