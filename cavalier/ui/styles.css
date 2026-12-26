@@ -15428,3 +15428,152 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     min-height: 44px !important;
   }
 }
+
+/* =====================================================================
+ * R36: Holo Right-Wing Excerpt Expand & Quick Copy + Calm Empty States
+ * ===================================================================== */
+html[data-hud="holo"] .hcw-pv-text.is-expanded,
+html[data-hud="holo"][data-hud-layout="right"] .holo-context-wing:has(.hcw-pv-media) .hcw-pv-text.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+}
+html[data-hud="holo"] .hcw-item-card {
+  cursor: default;
+  gap: 5px;
+}
+html[data-hud="holo"] .hcw-item-open {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-hud="holo"] .hcw-item-open:focus-visible {
+  outline: 1px solid rgba(var(--holo-a-rgb), 0.7);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+html[data-hud="holo"] .hcw-item-text.is-expanded {
+  display: block;
+  -webkit-line-clamp: unset;
+  overflow: visible;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+html[data-hud="holo"] .hcw-pv-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+html[data-hud="holo"] .hcw-pv-tools[hidden] {
+  display: none;
+}
+html[data-hud="holo"] .hcw-pv-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--holo-a-rgb), 0.28);
+  background: rgba(var(--holo-a-rgb), 0.08);
+  color: #CFEFFF;
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+html[data-hud="holo"] .hcw-pv-tool-btn:hover,
+html[data-hud="holo"] .hcw-pv-tool-btn:focus-visible {
+  border-color: rgba(var(--holo-a-rgb), 0.65);
+  background: rgba(var(--holo-a-rgb), 0.18);
+  color: #FFFFFF;
+  outline: none;
+}
+html[data-hud="holo"] .hcw-pv-tools.is-compact .hcw-pv-tool-btn {
+  min-height: 24px;
+  padding: 1px 8px;
+  font-size: 10px;
+}
+html[data-hud="holo"] .hcw-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: #9FFAE0;
+  background: rgba(45, 212, 191, 0.16);
+  border: 1px solid rgba(45, 212, 191, 0.42);
+}
+html[data-hud="holo"] .hcw-copy-pill.is-err {
+  color: #FDA4AF;
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(244, 63, 94, 0.42);
+}
+
+/* Calm Inbox / Studio empty-state cards (mobile + desktop zero overflow) */
+.empty-state-card.is-calm-empty {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 4px auto;
+  padding: 26px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--holo-a-rgb, 110, 226, 255), 0.16);
+  background: rgba(4, 14, 26, 0.38);
+  gap: 8px;
+  text-align: center;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.empty-state-card.is-calm-empty .empty-state-title {
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.empty-state-card.is-calm-empty .empty-state-hint {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 34ch;
+}
+.empty-state-card.is-calm-empty .empty-state-action {
+  margin-top: 6px;
+  max-width: 100%;
+}
+@media (max-width: 899px) {
+  .empty-state-card.is-calm-empty {
+    padding: 22px 14px;
+    margin: 2px 0;
+  }
+  .empty-state-card.is-calm-empty .empty-state-action,
+  .triage-empty .triage-note-btn,
+  .studio-filter-empty .hw-btn {
+    min-height: 44px;
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+  .triage-empty {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 20px 14px;
+    border-radius: 14px;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+}

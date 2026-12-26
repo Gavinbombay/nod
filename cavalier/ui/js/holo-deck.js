@@ -1,6 +1,6 @@
-import { getPersona } from "/js/persona-store.js?v=102";
-import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=102";
-import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=102";
+import { getPersona } from "/js/persona-store.js?v=103";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=103";
+import { isPreviewableReceipt, previewReceiptArtifact } from "/js/artifact-viewer.js?v=103";
 /* Cavalier Optical Holo Stage (v40, Pass 23)
  *
  * The flagship desktop HUD (>= 1180px, HUD Mode "holo", the default there):
@@ -86,6 +86,7 @@ export function createHoloDeck(ctx) {
     autoData: null, autoLoading: false, autoFetchedAt: 0, autoFailedAt: 0, autoPulsing: false,
     selectedNode: "", wolReason: "Interactive session", wolLease60: false, wolBusy: false, wolAlert: null, wolPollTimer: 0, wolPollLeft: 0,
     receipts: [], receiptsLoading: false, receiptsFetchedAt: 0, receiptsFailedAt: 0, receiptCheckingId: "",
+    expandedPreviews: new Set(), previewTexts: new Map(), copiedPreviewId: "", copiedPreviewStatus: "", copiedTimer: 0,
   };
   try {
     const p = localStorage.getItem(HUD_KEY);
@@ -233,7 +234,7 @@ export function createHoloDeck(ctx) {
     const token = ++holo.token;
     let mod;
     try {
-      mod = await import("/spatial-holo.js?v=102");
+      mod = await import("/spatial-holo.js?v=103");
     } catch {
       if (token === holo.token) { holo.loading = false; holo.paused = "load-failed"; showToast("3D holo table paused, showing the 2D reticle: the 3D module failed to load.", true); }
       return;
@@ -591,12 +592,14 @@ export function createHoloDeck(ctx) {
         ? `<img class="hcw-pv-media" src="${esc(media)}" alt="" loading="lazy" decoding="async" data-lightbox="holo-preview" data-lightbox-name="Attached media">`
         : "";
     const age = relAge && it.updated_at ? relAge(it.updated_at) : "";
+    if (body) holo.previewTexts.set(String(it.id || ""), body);
     const len = body.length;
     return `<div class="hcw-eyebrow mono">Post Composer · ${esc(it.status || "")}</div>
       <div class="hcw-draft-title">${esc(meta.key)}${meta.total > 1 ? ` <span class="mono">(${meta.index}/${meta.total})</span>` : ""}</div>
       <article class="hcw-preview" aria-label="Quick preview of the latest Studio draft">
         <header class="hcw-pv-head"><img src="/cavalier-hero.jpg" alt="" width="26" height="26"><span class="hcw-pv-name">${esc(getPersona().display_name || "Operator")}</span><span class="hcw-pv-handle mono">${esc(getPersona().handle || "@operator")}</span></header>
-        <div class="hcw-pv-text">${body ? esc(body) : '<span class="muted">Empty draft</span>'}</div>
+        <div class="hcw-pv-text" data-holo-pv-body="${esc(it.id)}">${body ? "" : '<span class="muted">Empty draft</span>'}</div>
+        <div class="hcw-pv-tools" data-holo-pv-tools="${esc(it.id)}"></div>
         ${mediaHtml}
         <footer class="hcw-pv-foot mono"><span>${len} chars</span>${age ? `<span>${esc(age)}</span>` : ""}<span class="hcw-gate">Approval required</span></footer>
       </article>
@@ -621,11 +624,19 @@ export function createHoloDeck(ctx) {
       { k: "Scout candidates", v: scouts.length || Number(sc.scout || 0), act: "scout" },
       { k: "Nod requests", v: nod, act: "rail" },
     ];
-    const list = scouts.slice(0, 3).map((i) => `<button type="button" class="hcw-item" data-holo-act="scout-item" data-holo-id="${esc(i.id)}">
-        <span class="hcw-item-head mono"><span>${esc(i.author_handle || "@unknown")}</span>${i.scout_score != null ? `<span class="hcw-score">${esc(String(Math.round(Number(i.scout_score) || 0)))}</span>` : ""}</span>
-        ${i.scout_angle ? `<span class="hcw-item-angle">${esc(String(i.scout_angle))}</span>` : ""}
-        <span class="hcw-item-text">${esc(String(i.source_text || "").slice(0, 120))}</span>
-      </button>`).join("");
+    const list = scouts.slice(0, 3).map((i) => {
+      const sid = String(i.id || "");
+      const srcTxt = String(i.source_text || "").trim();
+      if (srcTxt) holo.previewTexts.set(sid, srcTxt);
+      return `<div class="hcw-item hcw-item-card" data-holo-scout-id="${esc(sid)}">
+        <button type="button" class="hcw-item-open" data-holo-act="scout-item" data-holo-id="${esc(sid)}">
+          <span class="hcw-item-head mono"><span>${esc(i.author_handle || "@unknown")}</span>${i.scout_score != null ? `<span class="hcw-score">${esc(String(Math.round(Number(i.scout_score) || 0)))}</span>` : ""}</span>
+          ${i.scout_angle ? `<span class="hcw-item-angle">${esc(String(i.scout_angle))}</span>` : ""}
+        </button>
+        <div class="hcw-item-text" data-holo-pv-body="${esc(sid)}"></div>
+        <div class="hcw-pv-tools is-compact" data-holo-pv-tools="${esc(sid)}"></div>
+      </div>`;
+    }).join("");
     return `<div class="hcw-eyebrow mono">Waiting on you · nothing ships without your OK</div>
       <div class="hcw-rows">${rows.map((r) => `<button type="button" class="hcw-row${r.v ? " has-items" : ""}" data-holo-act="appr-${r.act}"><span>${esc(r.k)}</span><b class="mono">${r.v}</b></button>`).join("")}</div>
       ${list ? `<div class="hcw-section-label mono">Top Scout picks</div><div class="hcw-list">${list}</div>` : ""}
@@ -1174,15 +1185,111 @@ export function createHoloDeck(ctx) {
       </div>`;
   }
   onOpsChange(() => { if (holo.on && holo.wing === "dossiers") renderWing(); });
+  function clearHoloPreviewState() {
+    holo.expandedPreviews.clear();
+    holo.previewTexts.clear();
+    holo.copiedPreviewId = "";
+    holo.copiedPreviewStatus = "";
+    if (holo.copiedTimer) { clearTimeout(holo.copiedTimer); holo.copiedTimer = 0; }
+  }
+  function mountHoloPreviewTools(wingBody) {
+    if (!wingBody) return;
+    wingBody.querySelectorAll("[data-holo-pv-body]").forEach((el) => {
+      const pid = String(el.getAttribute("data-holo-pv-body") || "");
+      const fullText = holo.previewTexts.get(pid);
+      if (!fullText) return;
+      el.textContent = fullText;
+      el.classList.toggle("is-expanded", holo.expandedPreviews.has(pid));
+    });
+    wingBody.querySelectorAll("[data-holo-pv-tools]").forEach((toolsEl) => {
+      toolsEl.replaceChildren();
+      const pid = String(toolsEl.getAttribute("data-holo-pv-tools") || "");
+      const fullText = holo.previewTexts.get(pid) || "";
+      if (!fullText) { toolsEl.hidden = true; return; }
+      toolsEl.hidden = false;
+      const isCompact = toolsEl.classList.contains("is-compact");
+      const isExpanded = holo.expandedPreviews.has(pid);
+      const card = toolsEl.parentElement;
+      const bodyEl = card ? card.querySelector("[data-holo-pv-body]") : null;
+      const overflowed = Boolean(bodyEl && bodyEl.clientHeight > 0 && bodyEl.scrollHeight > bodyEl.clientHeight + 2);
+      const lineCount = fullText.split("\n").length;
+      const isTruncated = isExpanded || overflowed || fullText.length > (isCompact ? 105 : 220) || lineCount > (isCompact ? 2 : 5);
+      if (isTruncated) {
+        const expBtn = document.createElement("button");
+        expBtn.type = "button";
+        expBtn.className = "hcw-pv-tool-btn mono";
+        expBtn.setAttribute("data-holo-pv-expand", pid);
+        expBtn.setAttribute("aria-expanded", String(isExpanded));
+        expBtn.textContent = isExpanded ? "Collapse" : "Expand";
+        toolsEl.appendChild(expBtn);
+      }
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "hcw-pv-tool-btn mono";
+      copyBtn.setAttribute("data-holo-pv-copy", pid);
+      copyBtn.setAttribute("aria-label", "Copy preview text");
+      copyBtn.textContent = "Copy";
+      toolsEl.appendChild(copyBtn);
+      if (holo.copiedPreviewId === pid) {
+        const pill = document.createElement("span");
+        pill.className = "hcw-copy-pill mono" + (holo.copiedPreviewStatus === "failed" ? " is-err" : "");
+        pill.setAttribute("role", "status");
+        pill.setAttribute("aria-live", "polite");
+        pill.textContent = holo.copiedPreviewStatus === "failed" ? "Copy failed" : "Copied";
+        toolsEl.appendChild(pill);
+      }
+    });
+  }
+  async function copyHoloPreviewText(pid) {
+    const fullText = holo.previewTexts.get(String(pid || "")) || "";
+    if (!fullText) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        await navigator.clipboard.writeText(fullText);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = fullText;
+        ta.setAttribute("readonly", "");
+        ta.className = "sr-only";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = Boolean(document.execCommand && document.execCommand("copy"));
+        ta.remove();
+      } catch {
+        copied = false;
+      }
+    }
+    holo.copiedPreviewId = String(pid || "");
+    holo.copiedPreviewStatus = copied ? "copied" : "failed";
+    if (holo.copiedTimer) clearTimeout(holo.copiedTimer);
+    holo.copiedTimer = setTimeout(() => {
+      holo.copiedTimer = 0;
+      if (holo.copiedPreviewId === String(pid || "")) {
+        holo.copiedPreviewId = "";
+        holo.copiedPreviewStatus = "";
+        mountHoloPreviewTools($("holo-wing-body"));
+      }
+    }, 2200);
+    mountHoloPreviewTools($("holo-wing-body"));
+  }
   function renderWing() {
     const body = $("holo-wing-body");
     if (!body || !holo.on) return;
     const scroll = body.scrollTop;
+    holo.previewTexts.clear();
     body.innerHTML = holo.wing === "dossiers" ? dossiersWingHtml()
       : holo.wing === "projects" ? projectsWingHtml()
       : holo.wing === "studio" ? studioWingHtml()
       : holo.wing === "approvals" ? approvalsWingHtml()
       : telemetryWingHtml();
+    mountHoloPreviewTools(body);
     body.scrollTop = scroll;
     renderMiniTelemetry();
   }
@@ -1378,6 +1485,24 @@ export function createHoloDeck(ctx) {
         }
       });
       wing.addEventListener("click", (e) => {
+        const pvExp = e.target.closest("[data-holo-pv-expand]");
+        if (pvExp) {
+          e.stopPropagation();
+          const pid = String(pvExp.getAttribute("data-holo-pv-expand") || "");
+          if (pid) {
+            if (holo.expandedPreviews.has(pid)) holo.expandedPreviews.delete(pid);
+            else holo.expandedPreviews.add(pid);
+            mountHoloPreviewTools($("holo-wing-body"));
+          }
+          return;
+        }
+        const pvCopy = e.target.closest("[data-holo-pv-copy]");
+        if (pvCopy) {
+          e.stopPropagation();
+          const pid = String(pvCopy.getAttribute("data-holo-pv-copy") || "");
+          if (pid) copyHoloPreviewText(pid);
+          return;
+        }
         const opsBtn = e.target.closest("[data-ops-act]");
         if (opsBtn) { handleOpsClick(opsBtn); return; }
         const reasonBtn = e.target.closest("[data-holo-wol-reason]");
@@ -1505,6 +1630,7 @@ export function createHoloDeck(ctx) {
     });
     subscribe("nodState", () => { if (holo.on && holo.wing === "approvals") renderWing(); });
     window.addEventListener("cavalier:theme", () => { if (holo.core) holo.core.setTheme(); renderThemeBtn(); });
+    window.addEventListener("cavalier:locked", () => clearHoloPreviewState());
     window.addEventListener("cavalier:receipts-updated", () => loadFleetReceipts(true));
     window.addEventListener("cavalier:automations-updated", (e) => {
       const ov = e && e.detail && e.detail.overview ? e.detail.overview : null;

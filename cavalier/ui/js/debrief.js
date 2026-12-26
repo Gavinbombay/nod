@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=102";
-import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=102";
+import { getPersona } from "/js/persona-store.js?v=103";
+import { loadOps, onOpsChange, opsAttentionHtml, handleOpsClick, getOps } from "/js/ops-attention.js?v=103";
 /* Cavalier MFD: Morning Daily Debrief (v26 REQ-15 C5)
  * Live telemetry only, zero LLM calls on load. Dismissal is stored per local day.
  * "Brief me" hands a read-only prompt to Chat; nothing is approved, queued or posted.

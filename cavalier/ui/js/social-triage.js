@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=102";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=102";
+import { getPersona } from "/js/persona-store.js?v=103";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=103";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -11,7 +11,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=102";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=102";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=103";
 
 export function createSocialTriage(ctx) {
   const {
@@ -1116,7 +1116,7 @@ function renderSocial() {
       state.socialDirty = false;
       listEl.innerHTML = isScout
         ? emptyState("No scouted posts yet.", "Tap a niche chip above to pull ranked threads.")
-        : emptyState("Inbox is clear.", "Pull fresh @mentions or paste a thread URL in Tools.", "Pull @Mentions", () => $("btn-social-pull-mentions").click());
+        : emptyState("Inbox is clear.", "Pull fresh @mentions whenever you are ready to reply.", "Pull @Mentions", () => $("btn-social-pull-mentions").click());
       wbEl.innerHTML = `<div style="margin:auto">${emptyState("Nothing selected.", "Pick an item on the left or start one with + New Post.")}</div>`;
       return;
     }

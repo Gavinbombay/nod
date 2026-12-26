@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=102";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=103";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=102";
-import { createDebrief } from "/js/debrief.js?v=102";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=102";
-import { createDiffCompare } from "/js/diff-compare.js?v=102";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=102";
-import { createMobileGlass } from "/js/mobile-glass.js?v=102";
-import { createApprovalRail } from "/js/approval-rail.js?v=102";
-import { createCommandPalette } from "/js/command-palette.js?v=102";
-import { createTimeline } from "/js/timeline.js?v=102";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=102";
-import { createDeckOverview } from "/js/deck-overview.js?v=102";
-import { createFleetView } from "/js/fleet-view.js?v=102";
-import { createSocialTriage } from "/js/social-triage.js?v=102";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=102";
-import { createChatView } from "/js/chat-view.js?v=102";
-import { createMemoryView } from "/js/memory-view.js?v=102";
-import { createHoloDeck } from "/js/holo-deck.js?v=102";
-import { createHudDirector } from "/js/hud-director.js?v=102";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=102";
-import { createSocialHub } from "/js/social-hub.js?v=102";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=102";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=102";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=102";
-import { initOpsAttention } from "/js/ops-attention.js?v=102";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=102";
+import { createAppsDeck } from "/js/apps-deck.js?v=103";
+import { createDebrief } from "/js/debrief.js?v=103";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=103";
+import { createDiffCompare } from "/js/diff-compare.js?v=103";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=103";
+import { createMobileGlass } from "/js/mobile-glass.js?v=103";
+import { createApprovalRail } from "/js/approval-rail.js?v=103";
+import { createCommandPalette } from "/js/command-palette.js?v=103";
+import { createTimeline } from "/js/timeline.js?v=103";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=103";
+import { createDeckOverview } from "/js/deck-overview.js?v=103";
+import { createFleetView } from "/js/fleet-view.js?v=103";
+import { createSocialTriage } from "/js/social-triage.js?v=103";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=103";
+import { createChatView } from "/js/chat-view.js?v=103";
+import { createMemoryView } from "/js/memory-view.js?v=103";
+import { createHoloDeck } from "/js/holo-deck.js?v=103";
+import { createHudDirector } from "/js/hud-director.js?v=103";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=103";
+import { createSocialHub } from "/js/social-hub.js?v=103";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=103";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=103";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=103";
+import { initOpsAttention } from "/js/ops-attention.js?v=103";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=103";
 (() => {
   "use strict";
 
@@ -233,9 +233,9 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (actionLabel && typeof actionFn === "function") {
       const key = `${actionLabel}|${title}`.slice(0, 120);
       emptyActions.set(key, actionFn);
-      btn = `<button type="button" class="hw-btn hw-btn-sm empty-state-action" data-empty-action="${esc(key)}">${esc(actionLabel)}</button>`;
+      btn = `<button type="button" class="hw-btn hw-btn-sm hw-btn-primary empty-state-action" data-empty-action="${esc(key)}">${esc(actionLabel)}</button>`;
     }
-    return `<div class="empty-state empty-state-card"><div class="empty-state-title">${esc(title)}</div>${hint ? `<div class="empty-state-hint">${esc(hint)}</div>` : ""}${btn}</div>`;
+    return `<div class="empty-state empty-state-card is-calm-empty"><div class="empty-state-title">${esc(title)}</div>${hint ? `<div class="empty-state-hint">${esc(hint)}</div>` : ""}${btn}</div>`;
   }
 
   function relAge(iso) {
@@ -813,7 +813,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=102");
+      mod = await import("/spatial-stage.js?v=103");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -863,7 +863,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=102");
+      mod = await import("/spatial-core.js?v=103");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2505,7 +2505,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (!studioItems.length) {
       deskEl.classList.remove("mobile-editing");
       state.socialDirty = false;
-      listEl.innerHTML = emptyState("No Studio drafts yet.", "Start a single post or a thread.", "New Post", () => $("btn-social-new-post").click());
+      listEl.innerHTML = emptyState("No Studio drafts yet.", "Start a fresh post or thread whenever you have something to share.", "+ New Post", () => $("btn-social-new-post").click());
       wbEl.innerHTML = `<div style="margin:auto">${emptyState("Nothing to edit yet.", "Pick a draft on the left or start one with + New Post.")}</div>`;
       return;
     }
@@ -2573,12 +2573,13 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     cardsWrap.className = "studio-list-cards";
     if (!groups.length) {
       const empty = document.createElement("div");
-      empty.className = "studio-filter-empty";
+      empty.className = "empty-state-card is-calm-empty studio-filter-empty";
       const msg = document.createElement("div");
+      msg.className = "empty-state-hint";
       msg.textContent = "No drafts match this filter.";
       const clr = document.createElement("button");
       clr.type = "button";
-      clr.className = "hw-btn hw-btn-sm";
+      clr.className = "hw-btn hw-btn-sm hw-btn-primary empty-state-action";
       clr.textContent = "Clear Filter";
       clr.addEventListener("click", () => {
         state.studioQuery = "";
