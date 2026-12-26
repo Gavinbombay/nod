@@ -15866,3 +15866,21 @@ html body .swipe-source-text.is-expanded {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* R39b: Eliminate mobile Studio double-sticky collision between < All Drafts and Preflight Gates (<=899px ONLY) */
+@media (max-width: 899px) {
+  html body #page-social .wb-mobile-back {
+    position: static !important;
+    top: auto !important;
+    z-index: auto !important;
+    align-self: flex-start !important;
+    min-height: 44px !important;
+    margin: 0 0 2px 0 !important;
+  }
+  html body #page-social .preflight-led-bar {
+    position: static !important;
+    top: auto !important;
+    z-index: auto !important;
+    margin: 0 !important;
+  }
+}
