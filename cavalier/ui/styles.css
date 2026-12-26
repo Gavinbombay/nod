@@ -1609,7 +1609,7 @@ button, .pin-key, .softkey, .action-key, .hw-btn, summary {
   .social-subtabs { width: 100%; overflow-x: auto; scrollbar-width: none; }
   .social-scout-bar { padding: 7px 12px; }
   .social-scout-form { min-width: 0; max-width: none; width: 100%; }
-  .social-desk { grid-template-columns: 1fr; }
+  .social-desk { grid-template-columns: minmax(0, 1fr); }
   .social-desk .social-workbench-col { display: none; }
   .social-desk.mobile-editing .social-list-col { display: none; }
   .social-desk.mobile-editing .social-workbench-col { display: flex; }
@@ -13513,5 +13513,88 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   .qa-diff-select {
     font-size: 16px;
     min-height: 40px;
+  }
+}
+
+
+/* ==========================================================================
+ * v84 ROUND 21: MOBILE STUDIO CSS GRID INNER-WIDTH CLAMP (R21-A, <= 899px)
+ * Prevents masked overflow-x: clip width expansion across 320px..899px.
+ * Desktop >= 900px / 1440x900 Optical Holo Stage HUD stays 100% invariant.
+ * ========================================================================== */
+
+@media (max-width: 899px) {
+  #page-social .social-shell,
+  #page-social #social-pane-desk.social-desk {
+    grid-template-columns: minmax(0, 1fr) !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #social-pane-desk.social-desk.mobile-editing .social-workbench-col,
+  #page-social .wb-scroll-body,
+  #page-social .wb-footer-bar,
+  #page-social .preflight-led-bar,
+  #page-social .pf-led-toggle,
+  #page-social .pf-led-detail,
+  #page-social .preflight-grid,
+  #page-social .thread-header-banner,
+  #page-social .thread-header-banner > div,
+  #page-social .studio-tools-bar,
+  #page-social .thread-rail,
+  #page-social .thread-stack,
+  #page-social .thread-node,
+  #page-social .thread-card,
+  #page-social .thread-card-head,
+  #page-social .thread-card-body,
+  #page-social .wb-composer-pills,
+  #page-social .studio-format-row,
+  #page-social .studio-article-meta,
+  #page-social .studio-article-title,
+  #page-social .studio-media-card,
+  #page-social .studio-media-controls,
+  #page-social .thread-textarea {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  #social-pane-desk.social-desk.mobile-editing .social-workbench-col,
+  #page-social .wb-scroll-body,
+  #page-social .thread-stack,
+  #page-social .thread-node,
+  #page-social .thread-card,
+  #page-social .studio-article-title,
+  #page-social .thread-textarea {
+    width: 100% !important;
+  }
+  #page-social .thread-node {
+    padding-left: 0 !important;
+  }
+  #page-social .thread-node-num {
+    display: none !important;
+  }
+  #page-social .studio-media-select {
+    min-width: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 100% !important;
+    box-sizing: border-box !important;
+  }
+  #page-social .thread-header-banner {
+    flex-wrap: wrap !important;
+  }
+  #page-social .thread-header-banner h3,
+  #page-social .thread-header-banner .muted,
+  #page-social .pf-led-detail,
+  #page-social .pf-led-summary {
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+  #page-social .wb-composer-pills {
+    flex-wrap: wrap !important;
+  }
+  #page-social .preflight-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }
