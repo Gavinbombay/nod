@@ -12,13 +12,13 @@
 
 ![Cavalier modular dark cockpit architecture](docs/assets/cavalier-hero.jpg)
 
-**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Optical Holo v88 / Mission Control cockpit (Cavalier v1.25), sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
+**Cavalier is a custom fork of [Nod](https://github.com/n8n-io/nod) combining a hardened local agent runtime with the 5-bay Optical Holo v91 / Mission Control cockpit (Cavalier v1.28), sequential verified reply-chain publisher, 10-check voice/AI-slop/claims preflight, and quiet daily metrics engine.**
 
 [For AI agents](#for-ai-agents) · [How it works](HOW-IT-WORKS.md) · [Architecture](#architecture) · [Quickstart](#quickstart) · [Security notes](docs/SECURITY.md) · [Security audit](AUDIT.md)
 
 ## Features
 
-- **5-bay Optical Holo v88 cockpit (`cavalier/ui/`, Cavalier v1.25):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with default Optical Holo 3D Stage (Mission Classic toggle), 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=88` ES modules, `sw.js` (`cavalier-mfd-v88`, strict `no-store` on shell/`sw.js`/`manifest.json`), PIN lock gate, persistent Approvals drawer, and **Mobile UX Passes 1 to 3** plus wrapped `#social-subtabs` (`Playbook` unclipped, `0` offenders across all tabs).
+- **5-bay Optical Holo v91 cockpit (`cavalier/ui/`, Cavalier v1.28):** **1 Chat | 2 Social | 3 Projects | 4 Fleet | 5 Deck** with default Optical Holo 3D Stage (Mission Classic toggle), 4 instant-swap themes (**Optical Holo** default, **Nocturne Velvet**, **Obsidian Slate**, **Midnight Amber**), unified `css/tokens.css`, `?v=91` ES modules, `sw.js` (`cavalier-mfd-v91`, strict `no-store` on shell/`sw.js`/`manifest.json`), PIN lock gate, persistent Approvals drawer, **stacked mobile `table.mc-table` cards**, wrapped `#social-subtabs`, and **`fleetWorkerKeys()` host-lookup hotfix** (`0` console errors across `1440x900` & `390x844`).
 - **Rich social and spatial workflows:** Tinder Swipe Deck for triaging mentions, Visual Thread Rail with reordering, A/B Diff Comparator, Media Lightbox, X Article `5:2` (`1500x600`) Studio mode with `#` single-H1 mobile heading indicator, and 3D Spatial Fleet and Memory stages (Three.js MIT, with 2D/3D toggle).
 - **10-check voice, AI-slop, and claims preflight inspector:** Flags typographic dashes, secret/IP/path leaks, AI-disclosure tags, synthetic template phrasing, unbacked numeric claims, X single `16:9` media rules, bug-art misuse, and X Article `5:2` cover / heading checks before operator approval.
 - **Sequential verified 1-by-1 reply-chain publisher (`/api/x/publish-reply-chain`):** Replaces fragile multi-box thread composers with hop-by-hop verified reply chains, atomic text insertion, media-ready polling (up to 90s), live status URL capture per hop, and stop-without-rewording receipts on rejection.
@@ -31,7 +31,8 @@
 - **Social Studio Hygiene Badge, `preflight-diff` (`Compare Gates`), `Flagged` Filter & Queue Audit:** Canonical 4-field **SHA-256-bound Studio Hygiene Badge** (`inspected_sha256`, sequence-guarded batch hydration, `Checking...` state, hash mismatch -> `unknown`), read-only **`preflight-diff` + `Compare Gates`** transition explainer (R20 shootout winner), **`Flagged` filter chip**, and zero-write **Social Queue Hygiene Audit** (`GET /api/social/queue-audit`) with intersecting **Status x Gate** filters, closed `privacy_leak_gate` category allowlist chips, static inline remediation guidance, **Copy filtered checklist**, zero secret echoes, and `Open in Studio` deep links.
 - **Operations & Attention + Thermal Guard (`brief.ops`):** Right-wing morning digest surfacing waiting approvals, staged dossiers, recent receipts, and fleet `thermal_guard` warnings alongside `O_NOFOLLOW`-verified receipt artifact previews.
 - **GitHub Automations, Living Dossiers & PR Review Checklist:** Quiet `NO_REPLY` heartbeat sweeps over standing runbooks, `All`/`OPEN`/`STAGED`/`APPROVED` dossier filter chips, deterministic `pr_checklist` cards, **Zero-Write Heartbeat Simulator** (`simulate_runbook` / `dry_run`), **Receipt/Case Compare modal** (`/api/automations/compare`), related earlier cases, byte-bound SHA-256 approval digests, and replay-gated learned rules.
-- **Unified Command Palette (fail-closed `nav_only === true`):** `GET /api/palette/index` searches `CASE`, `COUNCIL`, `RCPT`, `RUNBOOK`, `NODE`, and `SKILL` entries with strict boolean `nav_only === true` enforcement at both ingestion and activation (mouse click and Enter).
+- **Unified Command Palette & 4 Inspector Quick-Jumps (fail-closed `nav_only === true`):** `GET /api/palette/index` searches `CASE`, `COUNCIL`, `RCPT`, `RUNBOOK`, `NODE`, and `SKILL` entries alongside 4 `NAV` quick-jumps (**`Fleet Runway`**, **`Schedule Audit`**, **`Runbook Health`**, **`Receipts Audit`**) with strict boolean `nav_only === true` enforcement at both ingestion and activation.
+- **Runbook Health & Receipts Audit:** Read-only `runbook-health` (fanout clustering, stall diagnostics, column-allowlisted `automation_pulses`) and promoted `GET /api/cli-agents/receipts-audit` (`0.908ms` p50, HTTP artifact proofs).
 - **Hardened Nod runtime + externalized config:** Fail-closed MCP read allowlisting (`NOD_TRUSTED_LOOPBACK_MCP_SERVICES`), fail-closed HALT gating (`CAVALIER_HALT_DB_PATH` / `CAVALIER_HALT_FILE`), `realpathSync` workspace containment, `runtime.env` + `persona.json` externalization, read-only `NOD_EXTRA_SKILLS_DIRS`, and an **11-skill generic public suite** under `skills/`.
 
 ## For AI agents
@@ -63,7 +64,7 @@ For multi-action facade tools in Nod (`streamline_*`, `cavalier_*`), fast-path r
 
 ```mermaid
 flowchart LR
-    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (Cavalier v1.25 / Optical Holo v88, 127.0.0.1:5845)"]
+    Op["Operator Browser (1440x900 / 390x844)"] -->|"HTTPS via reverse proxy"| Console["Cavalier Console (Cavalier v1.28 / Optical Holo v91, 127.0.0.1:5845)"]
     Console --> DB["SQLite State + Metrics (cavalier.db)"]
     Console --> Core["Core Safety Engine (preflight, shaker, halt, metrics)"]
     Console -->|"Parallel loopback fetch"| Nod["Hardened Nod Runtime (src/server, 127.0.0.1:5840)"]
@@ -77,13 +78,13 @@ Persona configuration (`CAVALIER_PERSONA_FILE`), `runtime.env`, and private oper
 
 ## Screenshots
 
-Public captures are pixel-audited, metadata-stripped PNGs (`meta=[]`, `RAW_BAD_CHUNKS=0` verified across all 18 captures) captured using synthetic `@demo_builder` mock data (zero real user, X, host, MAC, or LAN IP data). See [docs/CAPTURES.md](docs/CAPTURES.md) and [AUDIT.md](AUDIT.md) for verification receipts.
+Public captures are pixel-audited, metadata-stripped PNGs (`meta=[]`, `RAW_BAD_CHUNKS=0` verified across all 19 captures) captured using synthetic `@demo_builder` mock data (zero real user, X, host, MAC, or LAN IP data). See [docs/CAPTURES.md](docs/CAPTURES.md) and [AUDIT.md](AUDIT.md) for verification receipts.
 
-| Mobile Optical Holo v88 Schedule Audit (`390x844` @ 2x) | Mobile Optical Holo v85 Studio (`390x844` @ 2x) |
+| Optical Holo v91 Command Palette Quick-Jumps (`1440x900`) | Mobile Optical Holo v88 Schedule Audit (`390x844` @ 2x) |
 | --- | --- |
-| ![Optical Holo v88 mobile Schedule Audit capture](docs/captures/holo-mobile-schedule-audit-v88.png) | ![Optical Holo v85 mobile Studio zero-overflow capture](docs/captures/holo-mobile-studio-v85.png) |
+| ![Optical Holo v91 Command Palette NAV quick-jumps capture](docs/captures/holo-desktop-palette-v91.png) | ![Optical Holo v88 mobile Schedule Audit capture](docs/captures/holo-mobile-schedule-audit-v88.png) |
 
-Earlier Optical Holo v82 (`holo-mobile-chat-v82.png`), v78, v76, v73, v66, and v61/v62 captures remain archived under [docs/captures/](docs/captures/).
+Earlier Optical Holo v85 (`holo-mobile-studio-v85.png`), v82, v78, v76, v73, v66, and v61/v62 captures remain archived under [docs/captures/](docs/captures/).
 
 ## Quickstart
 
@@ -121,7 +122,7 @@ python3 -m cavalier.bridge.server
 CAVALIER_ENV_FILE="$HOME/.config/cavalier/runtime.env" ./scripts/start-cavalier.sh
 ```
 
-### 4. Run offline verification (`464` Cavalier checks baseline)
+### 4. Run offline verification (`478` Cavalier checks baseline)
 
 ```sh
 python3 -m py_compile $(find cavalier -name '*.py' | sort)
@@ -134,7 +135,7 @@ pnpm run check
 
 | Capability | Status | Notes |
 | --- | --- | --- |
-| 5-bay Optical Holo v88 cockpit (`cavalier/ui/`, v1.25) | Ready (R3 to R25 `CLEAN_PASS` through `6c40d137`) | `fleet/runway`, DST-safe `schedule-preview`, UTC-epoch `schedule-audit`, hardened `mission-preflight`, 3-way `GPU: UNKNOWN`, wrapped `#social-subtabs`, WAL restore drill (`18` tables / `933` rows) |
+| 5-bay Optical Holo v91 cockpit (`cavalier/ui/`, v1.28) | Ready (R3 to R27 `CLEAN_PASS`; `52467bb8` pending R28 hotfix audit) | `runbook-health`, `receipts-audit`, 4 `NAV` palette quick-jumps, mobile stacked `table.mc-table` cards, `fleetWorkerKeys()` fix, WAL restore drill (`18` tables / `933` rows, `FK=0`) |
 | 10-check preflight & AI-slop sweep | Ready | Pure Python stdlib, persona-driven receipt verification, `#` single-H1 X Article check |
 | Quiet Daily Metrics Logger & tab | Ready | SQLite snapshots, markdown export, `"unavailable"` honesty, milestone-only alerts |
 | Sequential verified 1-by-1 reply-chain publisher | Ready (opt-in extra) | `/api/x/publish-reply-chain`, requires `playwright` extra + operator approval |
@@ -157,5 +158,5 @@ pnpm run check
 Licensed under the **Apache License, Version 2.0**. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 - Upstream project: [n8n-io/nod](https://github.com/n8n-io/nod) (Copyright 2026 n8n GmbH, Apache-2.0).
-- Repository: [github.com/Gavinbombay/Cavalier](https://github.com/Gavinbombay/Cavalier) (rename complete; Apache-2.0, custom fork of [n8n-io/nod](https://github.com/n8n-io/nod); local `main` at `6c40d137`, not pushed yet).
+- Repository: [github.com/Gavinbombay/Cavalier](https://github.com/Gavinbombay/Cavalier) (rename complete; Apache-2.0, custom fork of [n8n-io/nod](https://github.com/n8n-io/nod); local `main` at `52467bb8`, not pushed yet).
 - 3D Spatial Fleet and Memory stages use Three.js (MIT License, see `cavalier/ui/vendor/THREE-LICENSE.txt`).

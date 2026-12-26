@@ -236,3 +236,28 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 - **Audited Runtime SHA:** `6c40d137` (`r25-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `3` coverage units, `validators_passed: true`).
 - **Docs HEAD SHA:** The commit immediately following `6c40d137` on `exp/factory-r25b` containing only docs, metadata-stripped synthetic v88 mobile capture (`holo-mobile-schedule-audit-v88.png`), and skill parity updates (`git diff 6c40d137..HEAD -- cavalier/ src/ tests/` == `0` bytes).
 - **Cavalier Automated Check Baseline (`464` checks):** `397` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
+
+## Rounds 26 to 28 Delta Audit Receipts (`0ec3e1c4..52467bb8`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | C/H/M/L/Info/NV | Coverage Units | Validators | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R26 | `r26-luna-delta` | `0ec3e1c4..e17419d7` | `e17419d7` | `0/0/0/0/0/0` | `3` | PASS | `CLEAN_PASS` | `runbook-health` (winner of R26 2-worktree shootout, column-allowlisted pulses, stall/fanout diagnostics) + all 3 `table.mc-table` mobile stacked cards (`cavalier-mfd-v89`) |
+| R27 | `r27-luna-delta` + `r27-luna-hygiene` | `e17419d7..ec76f8b6` | `ec76f8b6` | `0/0/0/0/0/0` | `4 + 1` | PASS (closure) | `CLEAN_PASS` | Promoted `GET /api/cli-agents/receipts-audit` (`0.908ms` p50, HTTP artifact proofs) + 4 `nav_only: true` Command Palette quick-jumps; `r27-luna-hygiene` closed full-delta line-by-line hygiene check |
+| R28 | `r28-luna-hotfix` (pending) | `ec76f8b6..52467bb8` | `52467bb8` | Pending | Pending | Pending | Pending | Fixed latent `fleet-view.js:190` `ReferenceError: h is not defined` inside `fleetWorkerKeys()` (`const h = fleetHostFor(id);`), `?v=91`, `cavalier-mfd-v91` |
+
+### Round 26 Real 2-Worktree Shootout Record (`R26-A`)
+
+- **Winner: Fork A (`48432f85`, `runbook-health`):** `4-0` (`96.5` vs `94.25`). Read-only runbook health, fanout clustering, and stall diagnostics with column-allowlisted `automation_pulses` query (`LIMIT 1024`).
+- **UI polish (`R26-B`):** All 3 `table.mc-table` tables convert cleanly to stacked mobile cards at `<= 899px`.
+
+### Round 28 Backup Restore Drill (`R28-C`)
+
+- Executed a WAL-safe `VACUUM INTO` throwaway restore drill (read-only verification, live database untouched, throwaway dir deleted): **`18` tables / `933` rows exact match**, `integrity_check=ok`, foreign-key violations `FK=0`, SHA-256 identical before and after integrity check (aggregate counts only; no paths or row contents recorded).
+
+## Round 28 Milestone Consolidation (`52467bb8`, Cavalier v1.28 / Optical Holo v91)
+
+- **Audited Runtime SHA (pending `r28-luna-hotfix`):** `52467bb8` (`fleet-view.js:190` hotfix + `?v=91` / `cavalier-mfd-v91`).
+- **Docs HEAD SHA:** The commit immediately following `52467bb8` on `exp/factory-r28b` containing only docs and metadata-stripped synthetic v91 capture (`holo-desktop-palette-v91.png`) (`git diff 52467bb8..HEAD -- cavalier/ src/ tests/` == `0` bytes).
+- **Cavalier Automated Check Baseline (`478` checks):** `411` Python `unittest` + `22` Nod TypeScript hardening/trust tests + `7` `diffuser-powerd` tests + `38` UI JS `node --check` checks (`oxlint` `0 warnings, 0 errors` across ALL `10` core UI files).
