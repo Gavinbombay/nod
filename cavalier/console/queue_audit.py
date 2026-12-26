@@ -15,6 +15,8 @@ Security & privacy invariants:
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
 import stat
@@ -39,6 +41,7 @@ from .preflight import run_preflight
 _NON_SHIPPED_EXCLUDED = frozenset({"SHIPPED", "ARCHIVED", "PASSED"})
 _ACTIVE_QUEUE_STATUSES = frozenset({"SAVED", "QUEUED", "SHIPPING", "FAILED"})
 _VALID_BUCKETS = frozenset({"all", "queue", "inbox", "scout"})
+_DRAFT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
 _H2_HEADING_RE = re.compile(r"(?m)^##\s+\S")
 _H1_HEADING_RE = re.compile(r"(?m)^#\s+\S")
 _MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
@@ -190,9 +193,37 @@ def _inspect_media_nofollow(
     return "ok", dims
 
 
+def _normalize_inspected_field(value: Any) -> str:
+    """Normalize CRLF/CR line endings to LF and strip outer whitespace."""
+    return str(value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
+def compute_inspected_sha256(
+    article_title: Any,
+    body: Any,
+    media_path: Any,
+    cover_path: Any,
+) -> str:
+    """Compute canonical SHA-256 hex digest over the 4 audited draft fields.
+
+    Serializes the 4 LF-normalized, stripped strings as compact UTF-8 JSON
+    ([article_title, body, media_path, cover_path]) so delimiter strings like
+    "---" inside a field cannot collide across field boundaries and browser JS
+    JSON.stringify produces identical canonical bytes.
+    """
+    payload = [
+        _normalize_inspected_field(article_title),
+        _normalize_inspected_field(body),
+        _normalize_inspected_field(media_path),
+        _normalize_inspected_field(cover_path),
+    ]
+    canonical = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def _select_draft_body(item: dict[str, Any]) -> str:
     for key in ("final_text", "proofed_reply", "user_reply"):
-        val = str(item.get(key) or "").strip()
+        val = _normalize_inspected_field(item.get(key))
         if val:
             return val
     return ""
@@ -256,6 +287,7 @@ class SocialQueueAuditor:
         *,
         bucket: str = "all",
         limit: int = 80,
+        draft_id: str | None = None,
     ) -> tuple[int, dict[str, Any]]:
         t0 = time.monotonic()
         clean_bucket = str(bucket or "all").strip().lower()
@@ -266,9 +298,29 @@ class SocialQueueAuditor:
         except (TypeError, ValueError):
             return 400, {"ok": False, "error": "invalid_limit"}
 
+        clean_draft_id: str | None = None
+        if draft_id is not None:
+            if not isinstance(draft_id, str) or any(ch in draft_id for ch in ("\r", "\n", "\x00")):
+                return 400, {"ok": False, "error": "invalid_draft_id"}
+            clean_draft_id = draft_id.strip()
+            if not clean_draft_id or ".." in clean_draft_id or not _DRAFT_ID_RE.match(clean_draft_id):
+                return 400, {"ok": False, "error": "invalid_draft_id"}
+
         persona = self._persona_override if self._persona_override is not None else load_persona()
         banned_terms = [str(t) for t in ((persona or {}).get("banned_terms") or []) if str(t or "").strip()]
-        items = self._fetch_banked_items(clean_bucket, clean_limit)
+        if clean_draft_id is not None:
+            single = self.db.get_social_item(clean_draft_id)
+            if single is None:
+                return 404, {
+                    "ok": False,
+                    "error": "draft_not_found",
+                    "read_only": True,
+                    "zero_writes": True,
+                    "zero_auto_post": True,
+                }
+            items = [single]
+        else:
+            items = self._fetch_banked_items(clean_bucket, clean_limit)
 
         summary_ready = 0
         summary_warning = 0
@@ -284,10 +336,11 @@ class SocialQueueAuditor:
             kind = str(item.get("kind") or "comment").strip().lower() or "comment"
             format_kind = str(item.get("format_kind") or ("article" if kind == "article" else "post")).strip().lower() or "post"
             status = str(item.get("status") or "INBOX").strip().upper()
-            article_title = str(item.get("article_title") or "").strip()
-            body = _select_draft_body(item)
-            media_ref = str(item.get("media_path") or "").strip()
-            cover_ref = str(item.get("cover_path") or "").strip()
+            article_title = _normalize_inspected_field(item.get("article_title"))
+            body = _normalize_inspected_field(_select_draft_body(item))
+            media_ref = _normalize_inspected_field(item.get("media_path"))
+            cover_ref = _normalize_inspected_field(item.get("cover_path"))
+            inspected_sha256 = compute_inspected_sha256(article_title, body, media_ref, cover_ref)
             author_handle = str(item.get("author_handle") or "").strip()
 
             fallback_title = f"{platform}/{kind} {item_id}".strip()
@@ -448,6 +501,7 @@ class SocialQueueAuditor:
                 "format_kind": format_kind,
                 "status": status,
                 "readiness": readiness,
+                "inspected_sha256": inspected_sha256,
                 "counts": {
                     "failed": n_fail,
                     "missing_evidence": n_miss,
@@ -458,7 +512,7 @@ class SocialQueueAuditor:
             })
 
         elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
-        return 200, {
+        payload: dict[str, Any] = {
             "ok": True,
             "read_only": True,
             "zero_writes": True,
@@ -476,3 +530,7 @@ class SocialQueueAuditor:
             "drafts": drafts_out,
             "elapsed_ms": elapsed_ms,
         }
+        if clean_draft_id is not None and drafts_out:
+            payload["draft_id"] = clean_draft_id
+            payload["draft"] = drafts_out[0]
+        return 200, payload

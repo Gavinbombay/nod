@@ -1913,7 +1913,13 @@ def make_handler(app: CavalierApp) -> type[BaseHTTPRequestHandler]:
             if path == "/api/social/queue-audit":
                 q_bucket = (qs.get("bucket") or ["all"])[0].strip().lower() or "all"
                 q_limit = arg_int((qs.get("limit") or ["80"])[0], 80, 1, 160, "limit")
-                st_qa, res_qa = app.queue_auditor.audit_queue(bucket=q_bucket, limit=q_limit)
+                raw_qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query, keep_blank_values=True)
+                q_draft_id = (raw_qs.get("draft_id") or [""])[0] if "draft_id" in raw_qs else None
+                st_qa, res_qa = app.queue_auditor.audit_queue(
+                    bucket=q_bucket,
+                    limit=q_limit,
+                    draft_id=q_draft_id,
+                )
                 self._send_json(st_qa, res_qa)
                 return
 
