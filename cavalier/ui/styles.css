@@ -14878,3 +14878,21 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     min-height: 44px;
   }
 }
+
+/* R32b: Strict 44px mobile touch targets on Connected submodes & Deck + hide Deck Close Esc kbd (<=899px ONLY) */
+@media (max-width: 899px) {
+  html body #page-apps #apps-submodes .submode-pill,
+  html body #page-apps #apps-submodes button {
+    height: auto !important;
+    min-height: 44px !important;
+  }
+  html body #deck-overview .dc-jump,
+  html body #deck-overview .dc-act,
+  html body #deck-overview .deck-ov-head button {
+    height: auto !important;
+    min-height: 44px !important;
+  }
+  html body #deck-overview .kbd {
+    display: none !important;
+  }
+}
