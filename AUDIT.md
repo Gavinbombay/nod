@@ -293,3 +293,18 @@ All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning 
 
 - **Audited Runtime SHA:** `7713cab2` (`r33-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `2` coverage units, `validators_passed: true`).
 - **Docs HEAD SHA:** The commit immediately following `7713cab2` updating `AUDIT.md` only (`git diff 7713cab2..HEAD -- cavalier/ src/ tests/` == `0` bytes).
+
+## Rounds 34 to 36 Delta Audit Receipts (`f10f7408..26c2a383`)
+
+All delta reviews executed via independent Codex Luna (`gpt-6-luna`, `reasoning effort: high`) on read-only source diffs:
+
+| Round | Audit Dir | Range | Audited Runtime SHA | Date (NST) | Session ID | C/H/M/L/Info/NV | Units | Verdict | Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R34 | `r34-luna-delta` | `f10f7408..b1f28b0b` | `b1f28b0b` | `2026-12-26 06:03` | `01a2b1b0-a047-7b10-8077-01fc584285af` | `0/0/0/0/0/0` | `2` | `CLEAN_PASS` | Compact chat turn disclosure (`<details>`), single-row `1440px` Holo cap bar, concise CLI dropdown labels (`cavalier-mfd-v101`) |
+| R35 | `r35-luna-delta` | `b1f28b0b..f11d1ff1` | `f11d1ff1` | `2026-12-26 06:28` | `01a2b1c6-0ddd-75f3-b6b3-b7341f61501e` | `0/0/0/0/0/0` | `3` | `CLEAN_PASS` | Social triage 5s Undo-Pass bar, live 280-char progress bar, and `clear swipeDraftCache` on `cavalier:locked` (`cavalier-mfd-v102`) |
+| R36 | `r36-luna-delta` | `f11d1ff1..26c2a383` | `26c2a383` | `2026-12-26 06:45` | `01a2b1d6-a75f-75d1-b035-7b26afd99bee` | `0/0/0/0/0/0` | `3` | `CLEAN_PASS` | Promoted right-wing excerpt expand/copy (`clearHoloPreviewState()` on `cavalier:locked`, nested button a11y fix) & calm mobile empty-state cards (`cavalier-mfd-v103`) |
+
+## Round 37 Milestone Audit Refresh (`26c2a383`, Optical Holo v103)
+
+- **Audited Runtime SHA:** `26c2a383` (`r36-luna-delta` **`CLEAN_PASS`**, `0/0/0/0/0/0`, `3` coverage units, `validators_passed: true`).
+- **Docs HEAD SHA:** The commit immediately following `26c2a383` updating `AUDIT.md` only (`git diff 26c2a383..HEAD -- cavalier/ src/ tests/` == `0` bytes).
