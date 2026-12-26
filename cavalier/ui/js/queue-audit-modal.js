@@ -1,8 +1,9 @@
-/* Cavalier Social Queue Hygiene & Readiness Audit Modal (v78 R14-E + R13-A/B)
+/* Cavalier Social Queue Hygiene & Readiness Audit Modal (v79 R16-C + R14-E + R13-A/B)
  * Fetches read-only GET /api/social/queue-audit?bucket=<all|queue|inbox|scout>
- * and renders interactive Status x Gate intersecting filters, allowlisted
- * privacy_leak_gate category chips, static actionable remediation guidance,
- * and safe remediation checklist copy strictly via createElement/textContent.
+ * or ?draft_id=<id> and renders interactive Status x Gate intersecting filters,
+ * allowlisted privacy_leak_gate category chips, static actionable remediation guidance,
+ * safe remediation checklist copy, and the canonical 4-field SHA-256-bound Studio
+ * Hygiene Badge strictly via createElement/textContent.
  * Zero DB writes, zero auto-post, zero secret or banned-term substring echoes.
  */
 
@@ -38,6 +39,9 @@ const ALLOWED_PRIVACY_CATEGORIES = new Set([
   "persona_banned_term",
   "unknown",
 ]);
+
+const DRAFT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 
 const GATE_REMEDIATION_GUIDE = Object.freeze({
   privacy_leak_gate: "Remove any private network, host path, credential, or persona-restricted identifier before queuing.",
@@ -76,6 +80,46 @@ const PRIVACY_CATEGORY_GUIDE = Object.freeze({
 
 const DEFAULT_GATE_GUIDE = "Open this draft in Studio and resolve the flagged preflight rule before queuing.";
 
+export function normalizeInspectedField(value) {
+  return String(value == null ? "" : value)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
+}
+
+export function canonicalInspectedJson(articleTitle, body, mediaPath, coverPath) {
+  return JSON.stringify([
+    normalizeInspectedField(articleTitle),
+    normalizeInspectedField(body),
+    normalizeInspectedField(mediaPath),
+    normalizeInspectedField(coverPath),
+  ]);
+}
+
+async function computeCanonicalSha256Hex(canonicalJson) {
+  if (
+    typeof crypto === "undefined" ||
+    !crypto ||
+    !crypto.subtle ||
+    typeof crypto.subtle.digest !== "function" ||
+    typeof TextEncoder === "undefined"
+  ) {
+    return "";
+  }
+  try {
+    const bytes = new TextEncoder().encode(String(canonicalJson || ""));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const arr = new Uint8Array(digest);
+    let hex = "";
+    for (let i = 0; i < arr.length; i += 1) {
+      hex += arr[i].toString(16).padStart(2, "0");
+    }
+    return hex;
+  } catch {
+    return "";
+  }
+}
+
 function getGateGuide(gate) {
   const k = String(gate || "").trim();
   return Object.prototype.hasOwnProperty.call(GATE_REMEDIATION_GUIDE, k)
@@ -106,6 +150,11 @@ function sanitizePrivacyCategories(raw) {
   return [...out].sort();
 }
 
+function sanitizeDraftId(raw) {
+  const s = String(raw || "").trim();
+  return DRAFT_ID_RE.test(s) ? s : "";
+}
+
 function sanitizeId(val) {
   const s = String(val || "").trim().replace(/[\r\n\t[\]]+/g, "").slice(0, 96);
   return s || "unknown";
@@ -125,6 +174,19 @@ function draftGates(draft) {
     if (g) set.add(g);
   }
   return set;
+}
+
+function pickPrimaryFindingGate(findings) {
+  if (!Array.isArray(findings) || !findings.length) return "all";
+  const valid = findings.filter((f) => f && typeof f === "object" && String(f.gate || "").trim());
+  if (!valid.length) return "all";
+  const priv = valid.find((f) => String(f.gate).trim() === "privacy_leak_gate");
+  if (priv) return "privacy_leak_gate";
+  const failed = valid.find((f) => String(f.status || "").toLowerCase() === "failed");
+  if (failed) return String(failed.gate).trim();
+  const miss = valid.find((f) => String(f.status || "").toLowerCase() === "missing_evidence");
+  if (miss) return String(miss.gate).trim();
+  return String(valid[0].gate).trim();
 }
 
 function collectPrivacyCategoriesFromDrafts(draftList) {
@@ -231,6 +293,7 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
   let activeBucket = "all";
   let activeStatus = "all";
   let activeGate = "all";
+  let activeDraftId = "";
   let lastData = null;
   let copyTimer = null;
   let reqSeq = 0;
@@ -298,7 +361,7 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     refBtn.type = "button";
     refBtn.className = "hw-btn hw-btn-sm";
     refBtn.textContent = "Refresh";
-    refBtn.addEventListener("click", () => loadAudit(activeBucket));
+    refBtn.addEventListener("click", () => loadAudit(activeBucket, activeDraftId));
     closeBtnEl = document.createElement("button");
     closeBtnEl.type = "button";
     closeBtnEl.className = "hw-btn hw-btn-sm qa-close-btn";
@@ -332,18 +395,20 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     bucketBarEl.textContent = "";
     BUCKETS.forEach((b) => {
       const btn = document.createElement("button");
+      const isSelected = !activeDraftId && activeBucket === b.id;
       btn.type = "button";
-      btn.className = `qa-bucket-btn mono${activeBucket === b.id ? " is-active" : ""}`;
+      btn.className = `qa-bucket-btn mono${isSelected ? " is-active" : ""}`;
       btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(activeBucket === b.id));
+      btn.setAttribute("aria-selected", String(isSelected));
       btn.setAttribute("data-qa-bucket", b.id);
       btn.textContent = b.label;
       btn.addEventListener("click", () => {
         activeBucket = b.id;
+        activeDraftId = "";
         activeStatus = "all";
         activeGate = "all";
         renderBuckets();
-        loadAudit(b.id);
+        loadAudit(b.id, "");
       });
       bucketBarEl.appendChild(btn);
     });
@@ -355,8 +420,34 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     lastData = data;
     bodyEl.textContent = "";
     const sum = data && data.summary && typeof data.summary === "object" ? data.summary : {};
-    const drafts = (Array.isArray(data && data.drafts) ? data.drafts : [])
-      .filter((d) => d && typeof d === "object");
+    const rawDrafts = Array.isArray(data && data.drafts)
+      ? data.drafts
+      : (data && data.draft && typeof data.draft === "object" ? [data.draft] : []);
+    const drafts = rawDrafts.filter((d) => d && typeof d === "object");
+
+    // Optional scoped draft banner when opened for a single Studio draft
+    if (activeDraftId) {
+      const scopeBar = document.createElement("div");
+      scopeBar.className = "qa-draft-scope-bar mono";
+      scopeBar.setAttribute("data-qa-draft-scope", activeDraftId);
+      const scopeLbl = document.createElement("span");
+      scopeLbl.textContent = `Scoped to draft ${activeDraftId}`;
+      const clearScopeBtn = document.createElement("button");
+      clearScopeBtn.type = "button";
+      clearScopeBtn.className = "hw-btn hw-btn-sm";
+      clearScopeBtn.setAttribute("data-qa-clear-draft-scope", "1");
+      clearScopeBtn.textContent = "Show all drafts";
+      clearScopeBtn.addEventListener("click", () => {
+        activeDraftId = "";
+        activeStatus = "all";
+        activeGate = "all";
+        renderBuckets();
+        loadAudit(activeBucket, "");
+      });
+      scopeBar.appendChild(scopeLbl);
+      scopeBar.appendChild(clearScopeBtn);
+      bodyEl.appendChild(scopeBar);
+    }
 
     const gateSet = new Set();
     if (sum.gate_counts && typeof sum.gate_counts === "object") {
@@ -609,7 +700,10 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       left.className = "qa-draft-meta";
       const idLine = document.createElement("div");
       idLine.className = "qa-draft-id mono";
-      idLine.textContent = `${String(d.id || "")} \u00b7 ${String(d.kind || "draft")} \u00b7 ${String(d.status || "")}`;
+      const shaPart = (typeof d.inspected_sha256 === "string" && SHA256_HEX_RE.test(d.inspected_sha256))
+        ? ` \u00b7 sha:${d.inspected_sha256.slice(0, 8)}`
+        : "";
+      idLine.textContent = `${String(d.id || "")} \u00b7 ${String(d.kind || "draft")} \u00b7 ${String(d.status || "")}${shaPart}`;
       const ttl = document.createElement("div");
       ttl.className = "qa-draft-title";
       ttl.textContent = String(d.title || d.id || "Untitled draft");
@@ -692,7 +786,7 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     bodyEl.appendChild(list);
   }
 
-  async function loadAudit(bucket = "all") {
+  async function loadAudit(bucket = "all", draftId = "") {
     reqSeq += 1;
     const mySeq = reqSeq;
     clearCopyTimer();
@@ -701,11 +795,16 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
       const ld = document.createElement("div");
       ld.className = "qa-empty mono";
       ld.setAttribute("role", "status");
-      ld.textContent = "Scanning banked drafts read-only...";
+      ld.textContent = draftId
+        ? `Scanning draft ${draftId} read-only...`
+        : "Scanning banked drafts read-only...";
       bodyEl.appendChild(ld);
     }
     try {
-      const res = await api(`/api/social/queue-audit?bucket=${encodeURIComponent(bucket)}`);
+      const url = draftId
+        ? `/api/social/queue-audit?draft_id=${encodeURIComponent(draftId)}`
+        : `/api/social/queue-audit?bucket=${encodeURIComponent(bucket)}`;
+      const res = await api(url);
       if (mySeq !== reqSeq) return;
       if (!res || !res.ok || !res.data) {
         if (bodyEl) {
@@ -732,11 +831,17 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     }
   }
 
-  function open(bucket = "all") {
+  function open(bucket = "all", opts = {}) {
     ensureDom();
+    const o = opts && typeof opts === "object" ? opts : {};
     activeBucket = BUCKETS.some((b) => b.id === bucket) ? bucket : "all";
-    activeStatus = "all";
-    activeGate = "all";
+    activeDraftId = sanitizeDraftId(o.draftId);
+    activeStatus = typeof o.status === "string" && STATUS_FILTERS.some((s) => s.id === o.status)
+      ? o.status
+      : "all";
+    activeGate = typeof o.gate === "string" && o.gate.trim()
+      ? o.gate.trim()
+      : "all";
     if (root.hidden) {
       lastFocus = document.activeElement;
       root.hidden = false;
@@ -744,8 +849,243 @@ export function createQueueAuditModal({ api, onOpenDraft }) {
     }
     renderBuckets();
     if (closeBtnEl) closeBtnEl.focus();
-    loadAudit(activeBucket);
+    loadAudit(activeBucket, activeDraftId);
   }
 
   return { open, close, isOpen: () => Boolean(root && !root.hidden) };
+}
+
+/* R16-C: Canonical 4-field SHA-256-bound Read-Only Studio Hygiene Badge Controller.
+ * Tracks per-draft monotonic request sequence numbers and normalized 4-field snapshots
+ * ([article_title, body, media_path, cover_path]) so any edit immediately flips the
+ * badge to "Stale - Re-check" and late out-of-order responses never mark edited text clean.
+ */
+export function createStudioHygieneController({ api, queueAuditModal }) {
+  const entries = new Map();
+
+  function getOrCreateEntry(id) {
+    let e = entries.get(id);
+    if (!e) {
+      e = {
+        id,
+        seq: 0,
+        mountEl: null,
+        readFields: null,
+        checkedSnapshot: "",
+        serverSha: "",
+        draft: null,
+        state: "checking",
+      };
+      entries.set(id, e);
+    }
+    return e;
+  }
+
+  function currentSnapshot(entry) {
+    if (!entry || typeof entry.readFields !== "function") return "";
+    const f = entry.readFields() || {};
+    return canonicalInspectedJson(f.article_title, f.body, f.media_path, f.cover_path);
+  }
+
+  function renderBadge(entry) {
+    if (!entry || !entry.mountEl || !document.contains(entry.mountEl)) return;
+    entry.mountEl.textContent = "";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-node-hygiene-btn", entry.id);
+
+    if (entry.state === "checking") {
+      btn.className = "qa-hygiene-badge mono is-checking";
+      btn.setAttribute("data-hygiene-state", "checking");
+      btn.disabled = true;
+      btn.textContent = "Checking hygiene...";
+      entry.mountEl.appendChild(btn);
+      return;
+    }
+
+    if (entry.state === "stale") {
+      btn.className = "qa-hygiene-badge mono is-stale";
+      btn.setAttribute("data-hygiene-state", "stale");
+      btn.setAttribute(
+        "title",
+        "Draft changed since last read-only audit snapshot. Save edits and click to re-check.",
+      );
+      btn.textContent = "Stale - Re-check";
+      btn.addEventListener("click", () => checkDraft(entry.id));
+      entry.mountEl.appendChild(btn);
+      return;
+    }
+
+    if (entry.state === "unavailable") {
+      btn.className = "qa-hygiene-badge mono is-stale";
+      btn.setAttribute("data-hygiene-state", "unavailable");
+      btn.setAttribute("title", "Read-only hygiene audit unavailable. Click to retry.");
+      btn.textContent = "Re-check hygiene";
+      btn.addEventListener("click", () => checkDraft(entry.id));
+      entry.mountEl.appendChild(btn);
+      return;
+    }
+
+    const d = entry.draft && typeof entry.draft === "object" ? entry.draft : {};
+    const findings = Array.isArray(d.findings)
+      ? d.findings.filter((f) => f && typeof f === "object")
+      : [];
+    const shaShort = (typeof entry.serverSha === "string" && SHA256_HEX_RE.test(entry.serverSha))
+      ? entry.serverSha.slice(0, 8)
+      : "";
+    if (shaShort) btn.setAttribute("data-hygiene-sha", shaShort);
+
+    if (!findings.length) {
+      btn.className = "qa-hygiene-badge mono is-clean";
+      btn.setAttribute("data-hygiene-state", "no_flags");
+      btn.setAttribute(
+        "title",
+        shaShort
+          ? `No flagged categories in read-only audit (sha:${shaShort}). Click to open Queue Audit.`
+          : "No flagged categories in read-only audit. Click to open Queue Audit.",
+      );
+      btn.textContent = "No flagged categories";
+      btn.addEventListener("click", () => {
+        if (queueAuditModal && typeof queueAuditModal.open === "function") {
+          queueAuditModal.open("all", { draftId: entry.id });
+        }
+      });
+      entry.mountEl.appendChild(btn);
+      return;
+    }
+
+    const rd = normalizeReadiness(d);
+    const tone = rd === "failed" ? "failed" : rd === "missing_evidence" ? "missing" : "warn";
+    const primaryGate = pickPrimaryFindingGate(findings);
+    const privCats = collectPrivacyCategoriesFromDrafts([d]);
+    const labelSuffix = privCats.length ? ` \u00b7 ${privCats[0]}` : "";
+    const guideTip = privCats.length ? getPrivacyCategoryGuide(privCats[0]) : getGateGuide(primaryGate);
+
+    btn.className = `qa-hygiene-badge mono is-${tone}`;
+    btn.setAttribute("data-hygiene-state", "flagged");
+    btn.setAttribute("data-hygiene-gate", primaryGate);
+    btn.setAttribute("title", `${guideTip} Click to open Queue Audit.`);
+    btn.textContent = `${findings.length} flagged${labelSuffix}`;
+    btn.addEventListener("click", () => {
+      if (queueAuditModal && typeof queueAuditModal.open === "function") {
+        queueAuditModal.open("all", { draftId: entry.id, gate: primaryGate });
+      }
+    });
+    entry.mountEl.appendChild(btn);
+  }
+
+  async function checkDraft(rawId) {
+    const id = sanitizeDraftId(rawId);
+    if (!id) return;
+    const entry = getOrCreateEntry(id);
+    const mySeq = (entry.seq += 1);
+    const reqSnapshot = currentSnapshot(entry);
+    entry.state = "checking";
+    renderBadge(entry);
+
+    try {
+      const res = await api(`/api/social/queue-audit?draft_id=${encodeURIComponent(id)}`);
+      if (mySeq !== entry.seq) return;
+      if (!res || !res.ok || !res.data) {
+        entry.state = "unavailable";
+        renderBadge(entry);
+        return;
+      }
+      const d = (res.data.draft && typeof res.data.draft === "object")
+        ? res.data.draft
+        : (Array.isArray(res.data.drafts) && res.data.drafts[0] ? res.data.drafts[0] : null);
+      if (!d || typeof d !== "object") {
+        entry.state = "unavailable";
+        renderBadge(entry);
+        return;
+      }
+
+      const serverSha = (typeof d.inspected_sha256 === "string" && SHA256_HEX_RE.test(d.inspected_sha256))
+        ? d.inspected_sha256
+        : "";
+      const liveSnapshot = currentSnapshot(entry);
+      if (liveSnapshot !== reqSnapshot) {
+        entry.draft = d;
+        entry.serverSha = serverSha;
+        entry.checkedSnapshot = "";
+        entry.state = "stale";
+        renderBadge(entry);
+        return;
+      }
+
+      if (serverSha) {
+        const localSha = await computeCanonicalSha256Hex(liveSnapshot);
+        if (mySeq !== entry.seq) return;
+        if (currentSnapshot(entry) !== liveSnapshot) {
+          entry.draft = d;
+          entry.serverSha = serverSha;
+          entry.checkedSnapshot = "";
+          entry.state = "stale";
+          renderBadge(entry);
+          return;
+        }
+        if (localSha && localSha !== serverSha) {
+          entry.draft = d;
+          entry.serverSha = serverSha;
+          entry.checkedSnapshot = "";
+          entry.state = "stale";
+          renderBadge(entry);
+          return;
+        }
+      }
+
+      entry.draft = d;
+      entry.serverSha = serverSha;
+      entry.checkedSnapshot = liveSnapshot;
+      entry.state = "bound";
+      renderBadge(entry);
+    } catch {
+      if (mySeq !== entry.seq) return;
+      entry.state = "unavailable";
+      renderBadge(entry);
+    }
+  }
+
+  function mountNode(mountEl, rawId, readFields) {
+    const id = sanitizeDraftId(rawId);
+    if (!mountEl || !id) return;
+    const entry = getOrCreateEntry(id);
+    entry.mountEl = mountEl;
+    entry.readFields = readFields;
+    const snap = currentSnapshot(entry);
+    if (entry.state === "bound" && entry.checkedSnapshot && entry.checkedSnapshot === snap) {
+      renderBadge(entry);
+      return;
+    }
+    checkDraft(id);
+  }
+
+  function notifyEdited(rawId) {
+    const id = sanitizeDraftId(rawId);
+    if (!id) return;
+    const entry = entries.get(id);
+    if (!entry) return;
+    // Advance seq so any in-flight check for pre-edit content cannot overwrite stale state.
+    if (entry.state === "checking") {
+      entry.seq += 1;
+    }
+    const snap = currentSnapshot(entry);
+    if (entry.checkedSnapshot && snap === entry.checkedSnapshot && entry.draft) {
+      entry.state = "bound";
+    } else {
+      entry.state = "stale";
+    }
+    renderBadge(entry);
+  }
+
+  function resetAll() {
+    for (const e of entries.values()) {
+      e.seq += 1;
+    }
+    entries.clear();
+  }
+
+  window.addEventListener("cavalier:locked", resetAll);
+  return { mountNode, notifyEdited, checkDraft, resetAll };
 }

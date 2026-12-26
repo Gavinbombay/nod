@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=78";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=79";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=78";
-import { createDebrief } from "/js/debrief.js?v=78";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=78";
-import { createDiffCompare } from "/js/diff-compare.js?v=78";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=78";
-import { createMobileGlass } from "/js/mobile-glass.js?v=78";
-import { createApprovalRail } from "/js/approval-rail.js?v=78";
-import { createCommandPalette } from "/js/command-palette.js?v=78";
-import { createTimeline } from "/js/timeline.js?v=78";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=78";
-import { createDeckOverview } from "/js/deck-overview.js?v=78";
-import { createFleetView } from "/js/fleet-view.js?v=78";
-import { createSocialTriage } from "/js/social-triage.js?v=78";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=78";
-import { createChatView } from "/js/chat-view.js?v=78";
-import { createMemoryView } from "/js/memory-view.js?v=78";
-import { createHoloDeck } from "/js/holo-deck.js?v=78";
-import { createHudDirector } from "/js/hud-director.js?v=78";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=78";
-import { createSocialHub } from "/js/social-hub.js?v=78";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=78";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=78";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=78";
-import { initOpsAttention } from "/js/ops-attention.js?v=78";
-import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
+import { createAppsDeck } from "/js/apps-deck.js?v=79";
+import { createDebrief } from "/js/debrief.js?v=79";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=79";
+import { createDiffCompare } from "/js/diff-compare.js?v=79";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=79";
+import { createMobileGlass } from "/js/mobile-glass.js?v=79";
+import { createApprovalRail } from "/js/approval-rail.js?v=79";
+import { createCommandPalette } from "/js/command-palette.js?v=79";
+import { createTimeline } from "/js/timeline.js?v=79";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=79";
+import { createDeckOverview } from "/js/deck-overview.js?v=79";
+import { createFleetView } from "/js/fleet-view.js?v=79";
+import { createSocialTriage } from "/js/social-triage.js?v=79";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=79";
+import { createChatView } from "/js/chat-view.js?v=79";
+import { createMemoryView } from "/js/memory-view.js?v=79";
+import { createHoloDeck } from "/js/holo-deck.js?v=79";
+import { createHudDirector } from "/js/hud-director.js?v=79";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=79";
+import { createSocialHub } from "/js/social-hub.js?v=79";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=79";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=79";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=79";
+import { initOpsAttention } from "/js/ops-attention.js?v=79";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=79";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=78");
+      mod = await import("/spatial-stage.js?v=79");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=78");
+      mod = await import("/spatial-core.js?v=79");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -1929,6 +1929,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
       renderSocial();
     },
   });
+  const studioHygiene = createStudioHygieneController({ api, queueAuditModal });
   if ($("btn-studio-queue-audit")) {
     $("btn-studio-queue-audit").addEventListener("click", () => queueAuditModal.open("all"));
   }
@@ -2598,6 +2599,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
                 <strong class="mono" style="font-size:11.5px;color:var(--champagne-soft)">Post ${idx + 1} of ${totalPosts}</strong>
                 <span class="muted" style="font-size:11.5px">${esc(it.source_text || "")}</span>
                 <span class="soc-chip mono" data-node-chars="${esc(it.id)}">${body.length} / 4000</span>
+                <span class="qa-hygiene-mount" data-node-hygiene-mount="${esc(it.id)}"></span>
                 ${layaChip}
               </div>
               <div class="wb-composer-pills">
@@ -2715,7 +2717,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
         const ta = wbEl.querySelector(`[data-node-text="${id}"]`);
         if (mount && ta) {
           threadEvidencePicker.toggle(mount, ta, {
-            onInserted: () => { state.socialDirty = true; },
+            onInserted: () => { state.socialDirty = true; studioHygiene.notifyEdited(id); },
           });
         }
       });
@@ -2783,6 +2785,7 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
         if (pill) pill.textContent = `${ta.value.length} / 4000`;
         syncCharBudget(wbEl.querySelector(`[data-char-budget="${id}"]`), ta.value.length);
         state.socialDirty = true;
+        studioHygiene.notifyEdited(id);
         queueWorkbenchPreflight();
         queueXPreview();
       });
@@ -2813,7 +2816,34 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
       probeCoverBadge(img, wbEl.querySelector(`[data-node-cover-badge="${id}"]`));
     });
     wbEl.querySelectorAll("[data-node-article-title]").forEach((inp) => {
-      inp.addEventListener("input", () => { state.socialDirty = true; queueWorkbenchPreflight(); });
+      inp.addEventListener("input", () => {
+        const id = inp.getAttribute("data-node-article-title");
+        state.socialDirty = true;
+        studioHygiene.notifyEdited(id);
+        queueWorkbenchPreflight();
+      });
+    });
+    activeGroup.posts.forEach((entry) => {
+      const it = entry.item;
+      const mEl = wbEl.querySelector(`[data-node-hygiene-mount="${it.id}"]`);
+      if (!mEl) return;
+      studioHygiene.mountNode(mEl, it.id, () => {
+        const fmt = getNodeFormat(it.id);
+        const ta = wbEl.querySelector(`[data-node-text="${it.id}"]`);
+        const titleEl = wbEl.querySelector(`[data-node-article-title="${it.id}"]`);
+        const sel = wbEl.querySelector(`[data-node-media="${it.id}"]`);
+        const mediaTouched = Boolean(sel && sel.dataset.hygieneTouched === "1");
+        const medVal = mediaTouched ? (sel ? sel.value : "") : ((sel && sel.value) || it.media_path || "");
+        const covVal = fmt === "x_article"
+          ? (mediaTouched ? (sel ? sel.value : "") : (it.cover_path || medVal || ""))
+          : (it.cover_path || "");
+        return {
+          article_title: titleEl ? titleEl.value : (it.article_title || ""),
+          body: ta ? ta.value : (it.final_text || it.proofed_reply || it.user_reply || ""),
+          media_path: medVal,
+          cover_path: covVal,
+        };
+      });
     });
     wbEl.querySelectorAll("[data-node-fmt]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -2830,6 +2860,8 @@ import { createQueueAuditModal } from "/js/queue-audit-modal.js?v=78";
     wbEl.querySelectorAll("[data-node-media]").forEach((sel) => {
       sel.addEventListener("change", async () => {
         const id = sel.getAttribute("data-node-media");
+        sel.dataset.hygieneTouched = "1";
+        studioHygiene.notifyEdited(id);
         await api(`/api/social/${id}/save-reply`, { method: "POST", body: { user_reply: getNodeText(id), media_path: sel.value, ...getNodeMetaPayload(id) } });
         await loadSocial();
       });
