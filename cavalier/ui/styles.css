@@ -10022,7 +10022,7 @@ html[data-hud="holo"] .halt-banner,
   /* Exact 5-tab balanced mobile bottom thumb dock: Chat | Social | Projects | Fleet | Deck */
   #softkey-nav.softkey-bezel {
     display: grid !important;
-    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     gap: 2px;
   }
   #softkey-nav .softkey {
@@ -13038,4 +13038,277 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   background: rgba(var(--holo-a-rgb), 0.08);
   font-size: 11px;
   color: var(--ink);
+}
+
+
+/* ==========================================================================
+ * v81 ROUND 18: HARD MOBILE UX PASS 1 (R18-M1..M4, STRICTLY <= 899px)
+ * Desktop >= 900px / 1440x900 Optical Holo Stage HUD stays 100% invariant.
+ * ========================================================================== */
+
+.pf-mobile-title {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  html,
+  body,
+  .mfd-shell,
+  .mfd-body,
+  .mfd-stage {
+    overflow-x: clip !important;
+  }
+
+  /* R18-M1: Theme-agnostic single-row 6-tab bottom thumb dock */
+  #identity-rail .rail-hero,
+  #identity-rail .mc-rail-group,
+  #identity-rail .mc-sublink,
+  #identity-rail .rail-pulse-card,
+  #identity-rail .bezel-clock,
+  #softkey-nav .softkey-idx {
+    display: none !important;
+  }
+  #identity-rail {
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  #softkey-nav.softkey-bezel {
+    display: grid !important;
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+    padding: 4px 4px max(6px, env(safe-area-inset-bottom, 0px)) !important;
+    align-items: stretch !important;
+  }
+  #softkey-nav .softkey {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 48px !important;
+    min-width: 0 !important;
+    padding: 5px 2px !important;
+    gap: 3px !important;
+    overflow: hidden !important;
+  }
+  #softkey-nav .softkey-inner {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+  #softkey-nav .softkey-label {
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    max-width: 100% !important;
+  }
+  #softkey-nav .softkey-tail {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+  }
+
+  /* R18-M1: PIN gate clean fit on 375x667 & 390x844 with >= 48px keys */
+  #pin-gate {
+    padding: max(10px, env(safe-area-inset-top, 10px)) 12px max(12px, env(safe-area-inset-bottom, 12px));
+    overflow-y: auto;
+    align-items: center;
+  }
+  #pin-gate .pin-monolith {
+    width: min(350px, 100%);
+    padding: 16px 14px;
+    gap: 10px;
+  }
+  #pin-gate .pin-keypad {
+    gap: 8px;
+  }
+  #pin-gate .pin-key {
+    min-height: 48px;
+    height: 50px;
+  }
+
+  /* R18-M2: Mobile Chat sticky thumb-zone composer & safe scroll clearance */
+  #page-chat .chat-head-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  #page-chat .chat-log {
+    padding: 10px 10px calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    scroll-padding-bottom: 92px !important;
+  }
+  #page-chat .chat-composer,
+  #page-chat #chat-form {
+    position: sticky;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+    z-index: 20;
+    padding: 8px 10px;
+    background: rgba(8, 12, 19, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  #page-chat #chat-input,
+  #page-chat .chat-input {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  #page-chat #btn-chat-send {
+    height: auto !important;
+    min-height: 44px !important;
+    min-width: 64px !important;
+  }
+
+  /* R18-M3: Mobile Social Studio Master->Detail, collapsible Preflight & bottom-sheet audit */
+  #page-social .social-header-bar {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  #page-social #btn-studio-queue-audit {
+    padding: 4px 7px;
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  #page-social [data-studio-thread] {
+    min-height: 48px;
+    padding: 10px 12px;
+  }
+  #page-social .studio-fchip {
+    min-height: 36px;
+  }
+  #page-social #studio-filter-q,
+  #page-social .thread-textarea,
+  #page-social .studio-article-title {
+    font-size: 16px !important;
+  }
+  #page-social .wb-mobile-back {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 12px;
+    margin-bottom: 6px;
+    background: rgba(10, 15, 23, 0.95);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  #page-social .pf-mobile-title {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  #page-social .pf-led-toggle {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  #page-social .pf-led-toggle[aria-expanded="false"] .pf-led-lights {
+    display: none !important;
+  }
+  #page-social .pf-led-toggle[aria-expanded="true"] .pf-led-lights {
+    display: flex !important;
+    width: 100%;
+    order: 3;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  /* Phone bottom-sheet for Queue Audit modal */
+  .qa-modal {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 0 !important;
+  }
+  .qa-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 86dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+    padding: 14px 12px calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .qa-filter-pill,
+  .qa-gate-chip,
+  .qa-bucket-btn {
+    min-height: 36px;
+  }
+
+  /* R18-M4: Surgical mobile touch targets for Automations, CLI Runner, and Fleet */
+  #page-automations .mc-subtab,
+  #page-automations .mc-case-row,
+  #page-automations .mc-dossier-row,
+  #page-automations .hw-btn {
+    min-height: 44px;
+  }
+  #page-apps .cli-input,
+  #page-apps textarea,
+  #page-apps select,
+  #page-dispatch .cli-input,
+  #page-dispatch textarea,
+  #page-dispatch select {
+    font-size: 16px !important;
+  }
+  #page-apps #btn-cli-launch,
+  #page-apps #btn-cli-council,
+  #page-dispatch #btn-cli-launch,
+  #page-dispatch #btn-cli-council {
+    min-height: 44px;
+  }
+  #page-system .fleet-power-actions,
+  #page-system .fleet-node-actions,
+  #page-system .fleet-thermal-actions {
+    gap: 8px !important;
+  }
+  #page-system .fleet-power-actions button,
+  #page-system .fleet-node-actions button,
+  #page-system .fleet-thermal-actions button {
+    min-height: 44px;
+  }
+}
+
+/* R18-M1: Calm Holo & Mission <= 520px / <= 440px topbar keeping #btn-halt ALWAYS reachable */
+@media (max-width: 520px) {
+  #btn-mc-brief,
+  #btn-mc-search,
+  #mc-breadcrumb {
+    display: none !important;
+  }
+  #top-annunciator .ann-controls {
+    gap: 5px;
+  }
+}
+
+@media (max-width: 440px) {
+  #cartridge-pill,
+  #primary-state-pill,
+  #btn-mobile-pulse {
+    display: none !important;
+  }
+  #top-annunciator {
+    padding: 0 8px !important;
+    gap: 6px !important;
+  }
+  #top-annunciator .ann-controls {
+    gap: 4px !important;
+  }
+  #btn-approval-rail,
+  #btn-halt,
+  #btn-lock {
+    min-height: 36px;
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
 }

@@ -1,30 +1,30 @@
-import { hydratePersona, getPersona } from "/js/persona-store.js?v=80";
+import { hydratePersona, getPersona } from "/js/persona-store.js?v=81";
 /* Cavalier MFD Frontend Controller (Zero-dependency Vanilla JS, zero-build ES modules) */
-import { createAppsDeck } from "/js/apps-deck.js?v=80";
-import { createDebrief } from "/js/debrief.js?v=80";
-import { createGalleryPreview } from "/js/gallery-preview.js?v=80";
-import { createDiffCompare } from "/js/diff-compare.js?v=80";
-import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=80";
-import { createMobileGlass } from "/js/mobile-glass.js?v=80";
-import { createApprovalRail } from "/js/approval-rail.js?v=80";
-import { createCommandPalette } from "/js/command-palette.js?v=80";
-import { createTimeline } from "/js/timeline.js?v=80";
-import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=80";
-import { createDeckOverview } from "/js/deck-overview.js?v=80";
-import { createFleetView } from "/js/fleet-view.js?v=80";
-import { createSocialTriage } from "/js/social-triage.js?v=80";
-import { createMediaLightbox } from "/js/media-lightbox.js?v=80";
-import { createChatView } from "/js/chat-view.js?v=80";
-import { createMemoryView } from "/js/memory-view.js?v=80";
-import { createHoloDeck } from "/js/holo-deck.js?v=80";
-import { createHudDirector } from "/js/hud-director.js?v=80";
-import { createHudKinetics } from "/js/hud-kinetics.js?v=80";
-import { createSocialHub } from "/js/social-hub.js?v=80";
-import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=80";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=80";
-import { installArtifactViewer } from "/js/artifact-viewer.js?v=80";
-import { initOpsAttention } from "/js/ops-attention.js?v=80";
-import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=80";
+import { createAppsDeck } from "/js/apps-deck.js?v=81";
+import { createDebrief } from "/js/debrief.js?v=81";
+import { createGalleryPreview } from "/js/gallery-preview.js?v=81";
+import { createDiffCompare } from "/js/diff-compare.js?v=81";
+import { createSparkStore, sparkSlot, sparklineSvg } from "/js/sparklines.js?v=81";
+import { createMobileGlass } from "/js/mobile-glass.js?v=81";
+import { createApprovalRail } from "/js/approval-rail.js?v=81";
+import { createCommandPalette } from "/js/command-palette.js?v=81";
+import { createTimeline } from "/js/timeline.js?v=81";
+import { createThreadRail, charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=81";
+import { createDeckOverview } from "/js/deck-overview.js?v=81";
+import { createFleetView } from "/js/fleet-view.js?v=81";
+import { createSocialTriage } from "/js/social-triage.js?v=81";
+import { createMediaLightbox } from "/js/media-lightbox.js?v=81";
+import { createChatView } from "/js/chat-view.js?v=81";
+import { createMemoryView } from "/js/memory-view.js?v=81";
+import { createHoloDeck } from "/js/holo-deck.js?v=81";
+import { createHudDirector } from "/js/hud-director.js?v=81";
+import { createHudKinetics } from "/js/hud-kinetics.js?v=81";
+import { createSocialHub } from "/js/social-hub.js?v=81";
+import { createCliAgentsPanel } from "/js/cli-agents-panel.js?v=81";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=81";
+import { installArtifactViewer } from "/js/artifact-viewer.js?v=81";
+import { initOpsAttention } from "/js/ops-attention.js?v=81";
+import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-audit-modal.js?v=81";
 (() => {
   "use strict";
 
@@ -812,7 +812,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     if (holoOn()) return;   // v40: the Optical Holo Stage owns the backdrop while it is up
     let mod;
     try {
-      mod = await import("/spatial-stage.js?v=80");
+      mod = await import("/spatial-stage.js?v=81");
     } catch (_) {
       if (token === spatial.token) spatialStageFallback("load-failed");
       return;
@@ -862,7 +862,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     startSpatialStage(token);
     let mod;
     try {
-      mod = await import("/spatial-core.js?v=80");
+      mod = await import("/spatial-core.js?v=81");
     } catch (_) {
       if (token === spatial.token) spatialFallback("load-failed");
       return;
@@ -2341,6 +2341,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
       : "";
     bar.innerHTML = `
       <button type="button" class="pf-led-toggle" aria-expanded="${state.pfBarOpen ? "true" : "false"}" title="Show preflight details">
+        <span class="pf-mobile-title mono">Preflight Gates</span>
         <span class="annunciator-lights pf-led-lights">${renderPreflightLights({ checks })}</span>
         <span class="pf-led-summary mono ${sumCls}">${sumText}</span>
       </button>
@@ -2582,9 +2583,12 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
 
     cardsWrap.querySelectorAll("[data-studio-thread]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.studioSelectedThread = btn.getAttribute("data-studio-thread");
+        const targetKey = btn.getAttribute("data-studio-thread");
+        const sameDirty = Boolean(state.socialDirty && targetKey === state.studioSelectedThread);
+        state.studioListScrollTop = listEl ? listEl.scrollTop : 0;
+        state.studioSelectedThread = targetKey;
         if (window.innerWidth < 900) deskEl.classList.add("mobile-editing");
-        renderStudioDesk(studioItems);
+        if (!sameDirty) renderStudioDesk(studioItems);
       });
     });
 
@@ -2674,7 +2678,7 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
 
     wbEl.innerHTML = `
       <div class="wb-scroll-body">
-        <button type="button" id="btn-wb-mobile-back" class="hw-btn hw-btn-sm wb-mobile-back"><span class="chev chev-left" aria-hidden="true"></span> Back to Threads</button>
+        <button type="button" id="btn-wb-mobile-back" class="hw-btn hw-btn-sm wb-mobile-back"><span class="chev chev-left" aria-hidden="true"></span> All Drafts</button>
         ${preflightBarShellHtml()}
         <div class="thread-header-banner">
           <div>
@@ -2707,7 +2711,12 @@ import { createQueueAuditModal, createStudioHygieneController } from "/js/queue-
     `;
 
     const backBtn = $("btn-wb-mobile-back");
-    if (backBtn) backBtn.addEventListener("click", () => deskEl.classList.remove("mobile-editing"));
+    if (backBtn) backBtn.addEventListener("click", () => {
+      deskEl.classList.remove("mobile-editing");
+      if (listEl && typeof state.studioListScrollTop === "number") {
+        listEl.scrollTop = state.studioListScrollTop;
+      }
+    });
 
     const getNodeText = (id) => {
       const ta = wbEl.querySelector(`[data-node-text="${id}"]`);
