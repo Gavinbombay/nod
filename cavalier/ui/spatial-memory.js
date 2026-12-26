@@ -29,7 +29,7 @@
  * (per-instance shader alpha, one extra float attribute per kind mesh) and eases the camera
  * orbit toward the top match. setSpotlight(null) restores full illumination and the prior orbit.
  */
-import * as THREE from "/vendor/three.module.js?v=101";
+import * as THREE from "/vendor/three.module.js?v=102";
 
 function themeHex(key, fallback) {
   const t = typeof window !== "undefined" ? window.__cavalierTheme : null;

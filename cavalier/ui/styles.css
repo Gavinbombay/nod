@@ -15271,3 +15271,160 @@ html body #btn-chat-latest.chat-latest-btn.is-shown:not(.hidden) {
     padding-right: 24px;
   }
 }
+
+/* R35 Fork A: Social Triage 5-Second Non-Destructive Undo-Pass Bar + Live 280-Char Progress Bar */
+.swipe-char-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #2dd4bf;
+  transition: color 140ms ease;
+}
+.swipe-char-count.is-amber {
+  color: #f59e0b;
+}
+.swipe-char-count.is-coral {
+  color: #fb7185;
+}
+.swipe-char-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.swipe-char-meter {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+.swipe-char-meter::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+.swipe-char-meter.is-teal::-webkit-progress-value {
+  background: #2dd4bf;
+  border-radius: 999px;
+  transition: width 120ms ease, background-color 140ms ease;
+}
+.swipe-char-meter.is-amber::-webkit-progress-value {
+  background: #f59e0b;
+  border-radius: 999px;
+  transition: width 120ms ease, background-color 140ms ease;
+}
+.swipe-char-meter.is-coral::-webkit-progress-value {
+  background: #fb7185;
+  border-radius: 999px;
+  transition: width 120ms ease, background-color 140ms ease;
+}
+.swipe-char-meter.is-teal::-moz-progress-bar {
+  background: #2dd4bf;
+  border-radius: 999px;
+}
+.swipe-char-meter.is-amber::-moz-progress-bar {
+  background: #f59e0b;
+  border-radius: 999px;
+}
+.swipe-char-meter.is-coral::-moz-progress-bar {
+  background: #fb7185;
+  border-radius: 999px;
+}
+.swipe-char-status {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #2dd4bf;
+  transition: color 140ms ease;
+}
+.swipe-char-status.is-amber {
+  color: #f59e0b;
+}
+.swipe-char-status.is-coral {
+  color: #fb7185;
+}
+
+@keyframes swipeUndoDrain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.swipe-undo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 85;
+  width: min(380px, calc(100vw - 24px));
+  border-radius: 14px;
+  border: 1px solid rgba(103, 232, 249, 0.34);
+  background: rgba(9, 15, 25, 0.96);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.swipe-undo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px 8px 14px;
+}
+.swipe-undo-msg {
+  font-size: 12.5px;
+  color: #f2f4f7;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swipe-undo-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  min-width: 72px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  color: #67e8f9;
+  border-color: rgba(103, 232, 249, 0.44);
+  background: rgba(103, 232, 249, 0.12);
+}
+.swipe-undo-btn:hover {
+  background: rgba(103, 232, 249, 0.22);
+}
+.swipe-undo-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+}
+.swipe-undo-fill {
+  width: 100%;
+  height: 100%;
+  background: #2dd4bf;
+  transform-origin: left center;
+  animation: swipeUndoDrain 5000ms linear forwards;
+}
+
+@media (max-width: 899px) {
+  .swipe-undo-bar {
+    bottom: 84px;
+    width: calc(100vw - 24px);
+    max-width: 420px;
+  }
+  html body #page-social #swipe-reply-input {
+    font-size: 16px;
+  }
+  html body #page-social .swipe-actions-bar .hw-btn,
+  html body #page-social #btn-swipe-draft,
+  html body #page-social #btn-inbox-draft {
+    height: auto !important;
+    min-height: 44px !important;
+  }
+}

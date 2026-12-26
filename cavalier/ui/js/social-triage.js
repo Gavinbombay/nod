@@ -1,5 +1,5 @@
-import { getPersona } from "/js/persona-store.js?v=101";
-import { createEvidencePicker } from "/js/evidence-picker.js?v=101";
+import { getPersona } from "/js/persona-store.js?v=102";
+import { createEvidencePicker } from "/js/evidence-picker.js?v=102";
 /* Cavalier MFD: Social Triage view (v34 Pass 17, ES module split part 3)
  *
  * Scout, Inbox, Queue and Shipped rendering for the Social desk, extracted verbatim from app.js.
@@ -11,7 +11,7 @@ import { createEvidencePicker } from "/js/evidence-picker.js?v=101";
  * by /js/social-hub.js through ctx.getHub().
  */
 
-import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=101";
+import { charBudgetHtml, syncCharBudget } from "/js/thread-rail.js?v=102";
 
 export function createSocialTriage(ctx) {
   const {
@@ -30,16 +30,192 @@ export function createSocialTriage(ctx) {
   try {
     const savedMode = localStorage.getItem(SCOUT_MODE_KEY);
     if (savedMode === "list" || savedMode === "swipe") scoutViewMode = savedMode;
-  } catch (_) {}
+  } catch {}
   const INBOX_MODE_KEY = "cavalier_inbox_view_mode";
   let inboxViewMode = "swipe";
   try {
     const savedInbox = localStorage.getItem(INBOX_MODE_KEY);
     if (savedInbox === "list" || savedInbox === "swipe") inboxViewMode = savedInbox;
-  } catch (_) {}
+  } catch {}
   const DEFAULT_REPEAT_TARGETS = [];
   let overrideState = { active: false, untilMs: 0, remainingSecs: 0, busy: false, timer: 0, bound: false };
   let swipeKeyBound = false;
+  const SWIPE_UNDO_MS = 5000;
+  let pendingPass = null;
+  const swipeDraftCache = new Map();
+
+  function swipeCharTone(len) {
+    if (len > 275) return "is-coral";
+    if (len > 240) return "is-amber";
+    return "is-teal";
+  }
+
+  function swipeCharStatusText(len) {
+    if (len > 280) return `${len - 280} over 280`;
+    if (len > 240) return `${280 - len} left`;
+    return `${len} / 280`;
+  }
+
+  function hideSwipeUndoBar() {
+    const existing = document.getElementById("swipe-undo-bar");
+    if (existing) existing.remove();
+  }
+
+  function formatPassHandle(item) {
+    const raw = String((item && item.author_handle) || "").trim();
+    if (!raw) return "card";
+    return raw.charAt(0) === "@" ? raw : `@${raw}`;
+  }
+
+  function showSwipeUndoBar(entry) {
+    hideSwipeUndoBar();
+    const bar = document.createElement("div");
+    bar.id = "swipe-undo-bar";
+    bar.className = "swipe-undo-bar";
+    bar.setAttribute("role", "status");
+    bar.setAttribute("aria-live", "polite");
+    bar.setAttribute("data-swipe-undo-id", String(entry.item.id));
+
+    const row = document.createElement("div");
+    row.className = "swipe-undo-row";
+
+    const msg = document.createElement("span");
+    msg.className = "swipe-undo-msg mono";
+    msg.textContent = `Passed ${formatPassHandle(entry.item)}`;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "btn-swipe-undo";
+    btn.className = "hw-btn hw-btn-sm swipe-undo-btn";
+    btn.textContent = "Undo";
+    btn.addEventListener("click", () => {
+      undoPendingPass();
+    });
+
+    row.appendChild(msg);
+    row.appendChild(btn);
+
+    const track = document.createElement("div");
+    track.className = "swipe-undo-track";
+    track.setAttribute("aria-hidden", "true");
+    const fill = document.createElement("div");
+    fill.className = "swipe-undo-fill";
+    track.appendChild(fill);
+
+    bar.appendChild(row);
+    bar.appendChild(track);
+    document.body.appendChild(bar);
+  }
+
+  async function commitPendingPass(entry = pendingPass) {
+    if (!entry || entry.settled) return false;
+    entry.settled = true;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+      entry.timerId = 0;
+    }
+    if (pendingPass === entry) {
+      pendingPass = null;
+      hideSwipeUndoBar();
+    }
+    const id = entry.item.id;
+    let ok = false;
+    let errMsg = "Could not pass card.";
+    try {
+      if (entry.lane === "inbox") {
+        const r = await api("/api/social/bulk-archive", { method: "POST", body: { ids: [id] } });
+        ok = Boolean(r && r.ok && r.data && Number(r.data.archived_count || 0) > 0);
+        if (!ok) errMsg = (r && r.data && r.data.message) || "Dismiss failed.";
+      } else {
+        let res = await api("/api/social/scout/pass", { method: "POST", body: { id } }).catch(() => null);
+        if (!res || !res.ok) {
+          res = await api(`/api/social/${encodeURIComponent(id)}/archive`, { method: "POST", body: {} }).catch(() => null);
+        }
+        ok = Boolean(res && res.ok);
+        if (!ok) errMsg = (res && res.data && res.data.message) || "Could not pass card.";
+      }
+    } catch {
+      ok = false;
+    }
+    if (ok) {
+      swipeDraftCache.delete(String(id));
+      state.socialItems = (state.socialItems || []).filter((it) => String(it.id) !== String(id));
+      if (entry.lane === "inbox") {
+        await Promise.all([loadSocial(), refreshStatus(true)]);
+      } else {
+        await loadSocial();
+      }
+      return true;
+    }
+    // Restore card and draft if backend commit failed
+    if (!(state.socialItems || []).some((it) => String(it.id) === String(id))) {
+      const list = Array.isArray(state.socialItems) ? state.socialItems.slice() : [];
+      list.splice(Math.min(entry.index, list.length), 0, entry.item);
+      state.socialItems = list;
+    }
+    if (entry.draftText) swipeDraftCache.set(String(id), entry.draftText);
+    state.socialSelectedId = id;
+    renderSocial();
+    showToast(errMsg, true);
+    return false;
+  }
+
+  function undoPendingPass() {
+    if (!pendingPass || pendingPass.settled) return false;
+    const entry = pendingPass;
+    entry.settled = true;
+    if (entry.timerId) {
+      clearTimeout(entry.timerId);
+      entry.timerId = 0;
+    }
+    pendingPass = null;
+    hideSwipeUndoBar();
+    const id = entry.item.id;
+    swipeDraftCache.set(String(id), entry.draftText || "");
+    const list = Array.isArray(state.socialItems) ? state.socialItems.slice() : [];
+    if (!list.some((it) => String(it.id) === String(id))) {
+      list.splice(Math.min(entry.index, list.length), 0, entry.item);
+      state.socialItems = list;
+    }
+    state.socialSelectedId = id;
+    renderSocial();
+    showToast("Restored card and draft.");
+    return true;
+  }
+
+  function queueDeferredPass(cur, lane, draftText) {
+    if (pendingPass && !pendingPass.settled) {
+      commitPendingPass(pendingPass);
+    }
+    const list = Array.isArray(state.socialItems) ? state.socialItems : [];
+    const origIdx = list.findIndex((it) => String(it.id) === String(cur.id));
+    swipeDraftCache.set(String(cur.id), draftText || "");
+    state.socialItems = list.filter((it) => String(it.id) !== String(cur.id));
+    state.socialSelectedId = null;
+    const entry = {
+      item: cur,
+      index: origIdx >= 0 ? origIdx : 0,
+      lane,
+      draftText: draftText || "",
+      settled: false,
+      timerId: 0,
+    };
+    pendingPass = entry;
+    renderSocial();
+    showSwipeUndoBar(entry);
+    entry.timerId = setTimeout(() => {
+      commitPendingPass(entry);
+    }, SWIPE_UNDO_MS);
+  }
+
+  window.addEventListener("cavalier:locked", () => {
+    if (pendingPass && !pendingPass.settled) {
+      pendingPass.settled = true;
+      if (pendingPass.timerId) clearTimeout(pendingPass.timerId);
+      pendingPass = null;
+    }
+    hideSwipeUndoBar();
+  });
 
   function fmtOverrideCountdown(secs) {
     const s = Math.max(0, Math.floor(Number(secs) || 0));
@@ -114,7 +290,7 @@ export function createSocialTriage(ctx) {
             } else {
               showToast((data && (data.message || data.error)) || "Could not update After-Hours Override.", true);
             }
-          } catch (_) {
+          } catch {
             showToast("After-Hours Override request failed.", true);
           } finally {
             overrideState.busy = false;
@@ -134,22 +310,6 @@ export function createSocialTriage(ctx) {
       ? hub.hub.pb.repeat_targets.map((x) => String(x || "").trim().toLowerCase())
       : (getPersona().repeat_targets || DEFAULT_REPEAT_TARGETS);
     return list.includes(norm);
-  }
-
-  async function passScoutItem(id) {
-    let res = await api("/api/social/scout/pass", { method: "POST", body: { id } }).catch(() => null);
-    if (!res || !res.ok) {
-      res = await api(`/api/social/${encodeURIComponent(id)}/archive`, { method: "POST", body: {} }).catch(() => null);
-    }
-    if (res && res.ok) {
-      state.socialItems = (state.socialItems || []).filter((it) => String(it.id) !== String(id));
-      state.socialSelectedId = null;
-      renderSocial();
-      loadSocial();
-      return true;
-    }
-    showToast((res && res.data && res.data.message) || "Could not pass card.", true);
-    return false;
   }
 
   async function passStaleScout() {
@@ -182,7 +342,7 @@ export function createSocialTriage(ctx) {
         const m = btn.getAttribute("data-scout-mode");
         if (m !== "swipe" && m !== "list") return;
         scoutViewMode = m;
-        try { localStorage.setItem(SCOUT_MODE_KEY, m); } catch (_) {}
+        try { localStorage.setItem(SCOUT_MODE_KEY, m); } catch {}
         renderSocialDesk();
       });
     });
@@ -211,7 +371,7 @@ export function createSocialTriage(ctx) {
         const m = btn.getAttribute("data-inbox-mode");
         if (m !== "swipe" && m !== "list") return;
         inboxViewMode = m;
-        try { localStorage.setItem(INBOX_MODE_KEY, m); } catch (_) {}
+        try { localStorage.setItem(INBOX_MODE_KEY, m); } catch {}
         renderSocialDesk();
       });
     });
@@ -223,7 +383,9 @@ export function createSocialTriage(ctx) {
     const curIdx = Math.max(0, items.findIndex((i) => i.id === state.socialSelectedId));
     const cur = items[curIdx] || items[0];
     state.socialSelectedId = cur.id;
-    const activeText = cur.final_text || cur.proofed_reply || cur.user_reply || "";
+    const cachedDraft = swipeDraftCache.has(String(cur.id)) ? swipeDraftCache.get(String(cur.id)) : null;
+    const activeText = cachedDraft !== null ? cachedDraft : (cur.final_text || cur.proofed_reply || cur.user_reply || "");
+    const initTone = swipeCharTone(activeText.length);
     const handle = String(cur.author_handle || "@unknown");
     const repeatHit = isRepeatTargetHandle(handle);
     const ts = cur.created_at_utc ? relAge(cur.created_at_utc) : "";
@@ -272,11 +434,15 @@ export function createSocialTriage(ctx) {
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
                   <span class="hud-section-label mono">Reply Draft (never auto-posts)</span>
                   <div style="display:inline-flex;align-items:center;gap:8px">
-                    <span class="mono" id="swipe-char-count" style="font-size:11px;color:var(--ink-secondary)">${activeText.length} / 280</span>
+                    <span class="mono swipe-char-count ${initTone}" id="swipe-char-count">${activeText.length} / 280</span>
                     <button type="button" class="hw-btn hw-btn-sm" id="${isInboxLane ? "btn-inbox-draft" : "btn-swipe-draft"}">Ask Cavalier to Draft</button>
                   </div>
                 </div>
                 <textarea id="swipe-reply-input" class="swipe-reply-input" placeholder="Write a specific question or measured rig detail, or tap Ask Cavalier to Draft..." maxlength="600">${esc(activeText)}</textarea>
+                <div class="swipe-char-bar" id="swipe-char-bar">
+                  <progress id="swipe-char-meter" class="swipe-char-meter ${initTone}" max="280" value="${Math.min(activeText.length, 280)}" aria-label="Reply length out of 280 characters"></progress>
+                  <span class="swipe-char-status mono ${initTone}" id="swipe-char-status">${esc(swipeCharStatusText(activeText.length))}</span>
+                </div>
                 ${preflightBarShellHtml()}
               </div>
               <div class="swipe-actions-bar">
@@ -308,30 +474,32 @@ export function createSocialTriage(ctx) {
     const passBtn = $("btn-swipe-pass");
     const stageBtn = $("btn-swipe-stage");
 
+    const charMeter = $("swipe-char-meter");
+    const charStatus = $("swipe-char-status");
+    const syncSwipeCharBar = (len) => {
+      const tone = swipeCharTone(len);
+      const tones = ["is-teal", "is-amber", "is-coral"];
+      if (cnt) {
+        cnt.textContent = `${len} / 280`;
+        tones.forEach((t) => cnt.classList.toggle(t, t === tone));
+      }
+      if (charMeter) {
+        charMeter.value = Math.min(len, 280);
+        tones.forEach((t) => charMeter.classList.toggle(t, t === tone));
+      }
+      if (charStatus) {
+        charStatus.textContent = swipeCharStatusText(len);
+        tones.forEach((t) => charStatus.classList.toggle(t, t === tone));
+      }
+    };
+
     const triggerPass = async () => {
       if (!card || card.dataset.busy === "1") return;
       card.dataset.busy = "1";
       card.classList.add("is-fly-left");
-      setTimeout(async () => {
-        if (isInboxLane) {
-          const r = await api("/api/social/bulk-archive", { method: "POST", body: { ids: [cur.id] } });
-          const archived = r && r.ok && r.data && Number(r.data.archived_count || 0) > 0;
-          if (archived) {
-            state.socialItems = (state.socialItems || []).filter((it) => String(it.id) !== String(cur.id));
-            state.socialSelectedId = null;
-            const rawHandle = String(cur.author_handle || "").trim();
-            const who = rawHandle ? (rawHandle.charAt(0) === "@" ? rawHandle : `@${rawHandle}`) : "mention";
-            showToast(`Dismissed ${who}`);
-            renderSocial();
-            await Promise.all([loadSocial(), refreshStatus(true)]);
-          } else {
-            card.dataset.busy = "0";
-            card.classList.remove("is-fly-left");
-            showToast("Dismiss failed.", true);
-          }
-        } else {
-          passScoutItem(cur.id);
-        }
+      const snapDraft = ta ? ta.value : activeText;
+      setTimeout(() => {
+        queueDeferredPass(cur, isInboxLane ? "inbox" : "scout", snapDraft);
       }, 170);
     };
 
@@ -350,6 +518,7 @@ export function createSocialTriage(ctx) {
         if (res && res.ok) {
           card.classList.add("is-fly-right");
           showToast("Staged to Shaker for review (not posted).");
+          swipeDraftCache.delete(String(cur.id));
           setTimeout(async () => {
             state.socialItems = (state.socialItems || []).filter((it) => String(it.id) !== String(cur.id));
             state.socialSelectedId = null;
@@ -360,15 +529,17 @@ export function createSocialTriage(ctx) {
           card.dataset.busy = "0";
           showToast((res && res.data && res.data.message) || "Could not stage reply.", true);
         }
-      } catch (_) {
+      } catch {
         card.dataset.busy = "0";
         showToast("Stage to Shaker failed.", true);
       }
     };
 
     if (ta) {
+      syncSwipeCharBar(ta.value.length);
       ta.addEventListener("input", () => {
-        if (cnt) cnt.textContent = `${ta.value.length} / 280`;
+        swipeDraftCache.set(String(cur.id), ta.value);
+        syncSwipeCharBar(ta.value.length);
         if (typeof queueWorkbenchPreflight === "function") queueWorkbenchPreflight(cur, ta.value);
       });
       if (activeText && typeof runWorkbenchPreflight === "function") {
@@ -388,7 +559,8 @@ export function createSocialTriage(ctx) {
             const drafted = (data.item && (data.item.proofed_reply || data.item.user_reply || data.item.final_text)) || data.draft || data.reply || "";
             if (drafted && ta) {
               ta.value = drafted;
-              if (cnt) cnt.textContent = `${drafted.length} / 280`;
+              swipeDraftCache.set(String(cur.id), drafted);
+              syncSwipeCharBar(drafted.length);
               if (typeof runWorkbenchPreflight === "function") runWorkbenchPreflight(cur, drafted);
               showToast("Cavalier drafted a receipt-backed reply.");
             } else {
@@ -397,7 +569,7 @@ export function createSocialTriage(ctx) {
           } else {
             showToast((data && data.message) || "Draft failed.", true);
           }
-        } catch (_) {
+        } catch {
           showToast("Draft request failed.", true);
         } finally {
           draftBtn.disabled = false;
@@ -432,7 +604,7 @@ export function createSocialTriage(ctx) {
               proofBtn.textContent = "Proof";
             }
           }
-        } catch (_) {
+        } catch {
           showToast("Proof failed.", true);
           if (proofBtn.isConnected) {
             proofBtn.disabled = false;
@@ -521,7 +693,7 @@ export function createSocialTriage(ctx) {
         if (e.pointerType === "touch" || e.button !== 0 || interactive(e.target)) return;
         if (!begin(e.clientX, e.clientY)) return;
         pointerId = e.pointerId;
-        try { card.setPointerCapture(e.pointerId); } catch (_) {}
+        try { card.setPointerCapture(e.pointerId); } catch {}
         if (e.cancelable) e.preventDefault();
       });
       card.addEventListener("pointermove", (e) => {
@@ -531,7 +703,7 @@ export function createSocialTriage(ctx) {
       const endPointer = (e, cancelled) => {
         if (e.pointerType === "touch" || e.pointerId !== pointerId) return;
         pointerId = null;
-        try { card.releasePointerCapture(e.pointerId); } catch (_) {}
+        try { card.releasePointerCapture(e.pointerId); } catch {}
         finish(cancelled);
       };
       card.addEventListener("pointerup", (e) => endPointer(e, false));
@@ -745,7 +917,7 @@ function renderSocial() {
     ["scout", "inbox"].forEach((lane) => {
       if (TRIAGE_FILTERS[lane].some((f) => f.id === saved[lane])) triage.filter[lane] = saved[lane];
     });
-  } catch (_) {}
+  } catch {}
 
   function triageActiveDef(lane) {
     const defs = TRIAGE_FILTERS[lane];
@@ -754,7 +926,7 @@ function renderSocial() {
   function setTriageFilter(lane, id) {
     if (!TRIAGE_FILTERS[lane] || !TRIAGE_FILTERS[lane].some((f) => f.id === id)) return;
     triage.filter[lane] = id;
-    try { localStorage.setItem(TRIAGE_KEY, JSON.stringify(triage.filter)); } catch (_) {}
+    try { localStorage.setItem(TRIAGE_KEY, JSON.stringify(triage.filter)); } catch {}
     renderSocialDesk({ listOnly: true });
     const pill = $("social-list-col") && $("social-list-col").querySelector(`[data-triage-filter="${id}"]`);
     if (pill) pill.focus({ preventScroll: true });
@@ -922,9 +1094,10 @@ function renderSocial() {
     const wbEl = $("social-workbench");
 
     let items = [];
+    const pendingId = pendingPass && !pendingPass.settled ? String(pendingPass.item.id) : "";
     if (isScout) {
       items = state.socialItems
-        .filter((i) => i.kind === "scout" && ["INBOX", "DRAFTING", "PROOFED"].includes(i.status))
+        .filter((i) => i.kind === "scout" && ["INBOX", "DRAFTING", "PROOFED"].includes(i.status) && String(i.id) !== pendingId)
         .sort((a, b) => Number(b.scout_score || 0) - Number(a.scout_score || 0));
     } else if (isStudio) {
       deskEl.classList.remove("is-swipe-mode");
@@ -934,7 +1107,7 @@ function renderSocial() {
       return;
     } else {
       items = state.socialItems
-        .filter((i) => !["scout", "studio", "new_post"].includes(i.kind) && ["INBOX", "DRAFTING", "PROOFED"].includes(i.status));
+        .filter((i) => !["scout", "studio", "new_post"].includes(i.kind) && ["INBOX", "DRAFTING", "PROOFED"].includes(i.status) && String(i.id) !== pendingId);
     }
 
     if (!items.length) {
@@ -1366,7 +1539,7 @@ function renderSocial() {
   try {
     const saved = localStorage.getItem(SHIPPED_KEY);
     if (SHIPPED_FILTERS.some((f) => f.id === saved)) shippedView.filter = saved;
-  } catch (_) {}
+  } catch {}
 
   function shippedHaystack(it) {
     return [it.final_text, it.proofed_reply, it.user_reply, it.author_handle, it.niche_tag, it.source_text]
@@ -1470,7 +1643,7 @@ function renderSocial() {
         const pill = e.target.closest("[data-shipped-filter]");
         if (pill) {
           shippedView.filter = pill.getAttribute("data-shipped-filter");
-          try { localStorage.setItem(SHIPPED_KEY, shippedView.filter); } catch (_) {}
+          try { localStorage.setItem(SHIPPED_KEY, shippedView.filter); } catch {}
           paintShippedResults(current());
           return;
         }
@@ -1485,7 +1658,7 @@ function renderSocial() {
           input.value = "";
           shippedView.query = "";
           shippedView.filter = "all";
-          try { localStorage.setItem(SHIPPED_KEY, "all"); } catch (_) {}
+          try { localStorage.setItem(SHIPPED_KEY, "all"); } catch {}
           paintShippedResults(current());
         }
       });
