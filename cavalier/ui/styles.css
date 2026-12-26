@@ -14034,7 +14034,80 @@ html[data-theme="mission"] .mc-case-chip.is-active {
 .mc-sched-btns {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-sched-audit {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  background: rgba(15, 23, 36, 0.78);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-sched-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.mc-sched-audit-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mc-sched-audit-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-sched-audit-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-sched-audit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.02);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-sched-audit-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-sched-audit-slot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--ink-secondary);
+  min-width: 0;
+  max-width: 100%;
 }
 .mc-sched-dst {
   padding: 5px 8px;

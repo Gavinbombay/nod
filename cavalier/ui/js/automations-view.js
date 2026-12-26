@@ -795,6 +795,16 @@ const schedState = {
   error: "",
 };
 
+const auditState = {
+  seq: 0,
+  open: false,
+  loading: false,
+  runbookId: "",
+  hours: 24,
+  data: null,
+  error: "",
+};
+
 window.addEventListener("cavalier:locked", () => {
   schedState.seq += 1;
   schedState.open = false;
@@ -802,14 +812,267 @@ window.addEventListener("cavalier:locked", () => {
   schedState.runbookId = "";
   schedState.data = null;
   schedState.error = "";
+
+  auditState.seq += 1;
+  auditState.open = false;
+  auditState.loading = false;
+  auditState.runbookId = "";
+  auditState.data = null;
+  auditState.error = "";
 });
 
+async function loadScheduleAudit(runbookId = "") {
+  const mySeq = (auditState.seq += 1);
+  auditState.open = true;
+  auditState.loading = true;
+  auditState.runbookId = String(runbookId || "");
+  auditState.error = "";
+  hydrateSchedulePreviewDom();
+
+  const qs = auditState.runbookId
+    ? `?hours=${auditState.hours}&runbook_id=${encodeURIComponent(auditState.runbookId)}`
+    : `?hours=${auditState.hours}`;
+  try {
+    const res = await mcFetch(`/api/automations/schedule-audit${qs}`);
+    if (mySeq !== auditState.seq) return;
+    auditState.loading = false;
+    if (!res || !res.ok || !res.data) {
+      auditState.error = res && res.status === 401
+        ? "Operator unlock required for schedule audit."
+        : ((res && res.data && (res.data.message || res.data.error)) || "Schedule audit unavailable.");
+      hydrateSchedulePreviewDom();
+      return;
+    }
+    auditState.data = res.data;
+    hydrateSchedulePreviewDom();
+  } catch {
+    if (mySeq !== auditState.seq) return;
+    auditState.loading = false;
+    auditState.error = "Schedule audit request failed.";
+    hydrateSchedulePreviewDom();
+  }
+}
+
+function buildScheduleAuditNode() {
+  const wrap = document.createElement("div");
+  wrap.className = "mc-sched-audit";
+  wrap.setAttribute("role", "region");
+  wrap.setAttribute("aria-label", "Schedule audit summary");
+  wrap.setAttribute("data-mc-sched-audit", "1");
+
+  const ad = auditState.data && typeof auditState.data === "object" ? auditState.data : null;
+  const tzName = ad && ad.tz_name ? String(ad.tz_name) : "America/St_Johns";
+  const hrs = ad && Number.isFinite(Number(ad.hours)) ? Number(ad.hours) : auditState.hours;
+  const overallSt = ad ? String(ad.status || "unknown").toLowerCase() : (auditState.loading ? "loading" : "unknown");
+
+  const aHead = document.createElement("div");
+  aHead.className = "mc-sched-audit-head";
+  const aLeft = document.createElement("div");
+  aLeft.className = "mc-sched-title-wrap";
+  const aTitle = document.createElement("span");
+  aTitle.className = "mc-sched-audit-title mono";
+  aTitle.textContent = auditState.runbookId
+    ? `Schedule Audit (${hrs}h, ${auditState.runbookId}, ${tzName})`
+    : `Schedule Audit (${hrs}h, ${tzName})`;
+  aLeft.appendChild(aTitle);
+
+  if (ad) {
+    const stBadge = document.createElement("span");
+    const stTone = overallSt === "ok" ? "emerald" : overallSt === "degraded" ? "red" : "amber";
+    stBadge.className = `mc-badge is-${stTone} mono`;
+    stBadge.setAttribute("data-mc-audit-status", overallSt);
+    stBadge.textContent = overallSt.toUpperCase();
+    aLeft.appendChild(stBadge);
+  }
+  if (ad && ad.halt_active === true) {
+    const hBadge = document.createElement("span");
+    hBadge.className = "mc-badge is-red mono";
+    hBadge.setAttribute("data-mc-audit-halt", "1");
+    hBadge.textContent = "HALT active";
+    aLeft.appendChild(hBadge);
+  }
+
+  const roTag = document.createElement("span");
+  roTag.className = "mc-muted mono";
+  roTag.textContent = "UTC epoch match | 0 writes";
+  aLeft.appendChild(roTag);
+  aHead.appendChild(aLeft);
+  wrap.appendChild(aHead);
+
+  if (auditState.error) {
+    const err = document.createElement("div");
+    err.className = "mc-sched-note is-error mono";
+    err.setAttribute("role", "alert");
+    err.textContent = auditState.error;
+    wrap.appendChild(err);
+    return wrap;
+  }
+
+  if (!ad) {
+    const ld = document.createElement("div");
+    ld.className = "mc-sched-note mono";
+    ld.textContent = "Loading read-only UTC schedule audit...";
+    wrap.appendChild(ld);
+    return wrap;
+  }
+
+  const sm = ad.summary && typeof ad.summary === "object" ? ad.summary : {};
+  const stats = [
+    { key: "matched", label: "Matched", val: Number(sm.matched || 0), tone: "emerald" },
+    { key: "missed", label: "Missed", val: Number(sm.missed || 0), tone: Number(sm.missed || 0) > 0 ? "red" : "muted" },
+    { key: "quiet_suppressed", label: "Quiet suppressed", val: Number(sm.quiet_suppressed || 0), tone: "cyan" },
+    { key: "halted_suppressed", label: "Halted suppressed", val: Number(sm.halted_suppressed || 0), tone: Number(sm.halted_suppressed || 0) > 0 ? "amber" : "muted" },
+    { key: "duplicate_runs", label: "Duplicates", val: Number(sm.duplicate_runs || 0), tone: Number(sm.duplicate_runs || 0) > 0 ? "red" : "muted" },
+    { key: "no_history_runbooks", label: "No history", val: Number(sm.no_history_runbooks || 0), tone: "muted" },
+    { key: "unknown_runbooks", label: "Unknown", val: Number(sm.unknown_runbooks || 0), tone: Number(sm.unknown_runbooks || 0) > 0 ? "amber" : "muted" },
+  ];
+
+  const sumRow = document.createElement("div");
+  sumRow.className = "mc-sched-audit-summary mono";
+  stats.forEach((s) => {
+    const chip = document.createElement("span");
+    chip.className = `mc-badge is-${s.tone} mono`;
+    chip.setAttribute("data-mc-audit-stat", s.key);
+    chip.textContent = `${s.label} ${s.val}`;
+    sumRow.appendChild(chip);
+  });
+  wrap.appendChild(sumRow);
+
+  const rbs = ad.runbook && typeof ad.runbook === "object"
+    ? [ad.runbook]
+    : (Array.isArray(ad.runbooks) ? ad.runbooks.filter((x) => x && typeof x === "object") : []);
+
+  if (!rbs.length) {
+    const emp = document.createElement("div");
+    emp.className = "mc-sched-note mono";
+    emp.textContent = "No runbooks audited in window.";
+    wrap.appendChild(emp);
+    return wrap;
+  }
+
+  const rbList = document.createElement("div");
+  rbList.className = "mc-sched-audit-list";
+  rbs.forEach((rb) => {
+    const row = document.createElement("div");
+    const rSt = String(rb.status || "unknown").toLowerCase();
+    row.className = `mc-sched-audit-item is-${rSt}`;
+    row.setAttribute("data-mc-audit-rb", String(rb.id || ""));
+
+    const top = document.createElement("div");
+    top.className = "mc-sched-item-top";
+    const nm = document.createElement("span");
+    nm.className = "mc-sched-rb-name mono";
+    nm.textContent = String(rb.name || rb.id || "Runbook");
+
+    const badge = document.createElement("span");
+    const bTone = rSt === "ok"
+      ? "emerald"
+      : rSt === "degraded"
+        ? "red"
+        : (rSt === "unknown" || rSt === "halted")
+          ? "amber"
+          : rSt === "suppressed"
+            ? "cyan"
+            : "muted";
+    badge.className = `mc-badge is-${bTone} mono`;
+    badge.setAttribute("data-mc-audit-rb-status", rSt);
+    badge.textContent = rSt.replace(/_/g, " ").toUpperCase();
+    top.appendChild(nm);
+    top.appendChild(badge);
+    row.appendChild(top);
+
+    if (rSt === "no_history") {
+      const nh = document.createElement("div");
+      nh.className = "mc-sched-note mono";
+      nh.textContent = "No recorded pulses in window (0 fabricated misses).";
+      row.appendChild(nh);
+    } else if (rSt === "unknown") {
+      const uk = document.createElement("div");
+      uk.className = "mc-sched-note is-warn mono";
+      uk.textContent = `UNKNOWN (${String(rb.reason || "unverified_schedule")})`;
+      row.appendChild(uk);
+    } else {
+      const c = rb.counts && typeof rb.counts === "object" ? rb.counts : {};
+      const meta = document.createElement("div");
+      meta.className = "mc-sched-note mono";
+      meta.textContent = `Matched ${Number(c.matched || 0)} | Missed ${Number(c.missed || 0)} | Quiet ${Number(c.quiet_suppressed || 0)} | Halted ${Number(c.halted_suppressed || 0)} | Dups ${Number(c.duplicate_runs || 0)}`;
+      row.appendChild(meta);
+    }
+
+    const slots = Array.isArray(rb.slots) ? rb.slots.filter((sl) => sl && typeof sl === "object") : [];
+    const hasFallBack = slots.some((sl) => Number(sl.fold) === 1);
+    const notable = slots.filter((sl) => {
+      const aSt = String(sl.audit_status || "").toLowerCase();
+      if (aSt === "missed" || aSt === "duplicate") return true;
+      if (hasFallBack && (Number(sl.fold) === 0 || Number(sl.fold) === 1)) return true;
+      return Number(sl.fold) === 1;
+    }).slice(0, 6);
+
+    if (notable.length) {
+      const sList = document.createElement("div");
+      sList.className = "mc-sched-audit-slots mono";
+      notable.forEach((sl) => {
+        const sRow = document.createElement("div");
+        sRow.className = "mc-sched-audit-slot";
+        const tm = document.createElement("span");
+        tm.className = "mc-sched-occ-time";
+        tm.textContent = String(sl.local_iso || sl.utc_iso || "");
+        sRow.appendChild(tm);
+
+        if (sl.utc_offset) {
+          const off = document.createElement("span");
+          off.className = "mc-badge is-muted mono";
+          off.textContent = `${String(sl.utc_offset)}${sl.tz_abbr ? ` ${String(sl.tz_abbr)}` : ""}`.trim();
+          sRow.appendChild(off);
+        }
+
+        const aSt = String(sl.audit_status || "unknown").toLowerCase();
+        const aTone = aSt === "matched"
+          ? "emerald"
+          : (aSt === "missed" || aSt === "duplicate")
+            ? "red"
+            : aSt === "quiet_suppressed"
+              ? "cyan"
+              : "amber";
+        const sBadge = document.createElement("span");
+        sBadge.className = `mc-badge is-${aTone} mono`;
+        sBadge.textContent = aSt.replace(/_/g, " ");
+        sRow.appendChild(sBadge);
+
+        if (hasFallBack || Number(sl.fold) === 1) {
+          const fVal = Number(sl.fold) === 1 ? 1 : 0;
+          const fld = document.createElement("span");
+          fld.className = `mc-badge is-${fVal === 1 ? "amber" : "cyan"} mono`;
+          fld.setAttribute("data-mc-audit-fold", String(fVal));
+          fld.textContent = `DST fold=${fVal}`;
+          sRow.appendChild(fld);
+        }
+        sList.appendChild(sRow);
+      });
+      row.appendChild(sList);
+    }
+
+    rbList.appendChild(row);
+  });
+  wrap.appendChild(rbList);
+  return wrap;
+}
+
 async function loadSchedulePreview(runbookId = "") {
+  const nextId = String(runbookId || "");
+  const scopeChanged = nextId !== schedState.runbookId;
   const mySeq = (schedState.seq += 1);
   schedState.open = true;
   schedState.loading = true;
-  schedState.runbookId = String(runbookId || "");
+  schedState.runbookId = nextId;
   schedState.error = "";
+  if (scopeChanged) {
+    auditState.data = null;
+    auditState.error = "";
+    if (auditState.open) {
+      loadScheduleAudit(nextId);
+    }
+  }
   hydrateSchedulePreviewDom();
 
   const qs = schedState.runbookId
@@ -873,13 +1136,35 @@ function hydrateSchedulePreviewDom() {
 
   const btns = document.createElement("div");
   btns.className = "mc-sched-btns";
+
+  const audBtn = document.createElement("button");
+  audBtn.type = "button";
+  audBtn.className = `hw-btn hw-btn-sm${auditState.open ? " is-active" : ""}`;
+  audBtn.setAttribute("data-mc-sched-audit-toggle", "1");
+  audBtn.setAttribute("aria-expanded", String(auditState.open));
+  audBtn.disabled = auditState.loading;
+  audBtn.textContent = auditState.loading ? "Auditing..." : (auditState.open ? "Hide Audit" : "Audit (24h)");
+  audBtn.addEventListener("click", () => {
+    if (auditState.open) {
+      auditState.seq += 1;
+      auditState.open = false;
+      auditState.loading = false;
+      hydrateSchedulePreviewDom();
+    } else {
+      loadScheduleAudit(schedState.runbookId);
+    }
+  });
+
   const refBtn = document.createElement("button");
   refBtn.type = "button";
   refBtn.className = "hw-btn hw-btn-sm";
   refBtn.setAttribute("data-mc-sched-refresh", "1");
   refBtn.disabled = schedState.loading;
   refBtn.textContent = schedState.loading ? "Checking..." : "Refresh";
-  refBtn.addEventListener("click", () => loadSchedulePreview(schedState.runbookId));
+  refBtn.addEventListener("click", () => {
+    loadSchedulePreview(schedState.runbookId);
+    if (auditState.open) loadScheduleAudit(schedState.runbookId);
+  });
 
   const clsBtn = document.createElement("button");
   clsBtn.type = "button";
@@ -890,13 +1175,21 @@ function hydrateSchedulePreviewDom() {
     schedState.seq += 1;
     schedState.open = false;
     schedState.loading = false;
+    auditState.seq += 1;
+    auditState.open = false;
+    auditState.loading = false;
     hydrateSchedulePreviewDom();
   });
+  btns.appendChild(audBtn);
   btns.appendChild(refBtn);
   btns.appendChild(clsBtn);
   head.appendChild(titleWrap);
   head.appendChild(btns);
   box.appendChild(head);
+
+  if (auditState.open) {
+    box.appendChild(buildScheduleAuditNode());
+  }
 
   if (schedState.error) {
     const err = document.createElement("div");

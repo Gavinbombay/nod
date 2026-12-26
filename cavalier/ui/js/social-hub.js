@@ -1,6 +1,6 @@
-import { getPersona, xStatusUrl } from "/js/persona-store.js?v=87";
-import { createMetricsPanel } from "/js/metrics-panel.js?v=87";
-import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=87";
+import { getPersona, xStatusUrl } from "/js/persona-store.js?v=88";
+import { createMetricsPanel } from "/js/metrics-panel.js?v=88";
+import { createOssWorkerPanel } from "/js/oss-worker-panel.js?v=88";
 /* Cavalier MFD: Multi-Platform Social Hub (v45 REQ-35)
  *
  * Platform switcher (X | GitHub | Hugging Face | Hunts) for the Social page, plus:
