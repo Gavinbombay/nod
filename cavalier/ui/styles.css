@@ -14382,3 +14382,79 @@ html[data-theme="mission"] .mc-case-chip.is-active {
   background: rgba(16, 185, 129, 0.14);
   color: #a7f3d0;
 }
+
+/* R29-A: Read-only Readiness Digest synthesis card */
+.mc-digest-mount {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-digest-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(10, 16, 26, 0.86);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-digest-reasons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-digest-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+.mc-digest-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.mc-digest-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.mc-digest-pill-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.mc-digest-pill-reason {
+  font-size: 10px;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  .mc-digest-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .mc-digest-pills {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

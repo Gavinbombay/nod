@@ -769,15 +769,18 @@ function render() {
       </div>
       <div class="mc-auto-head-actions">
         ${st.halted ? `<span class="mc-badge is-red mono">HALT active: writes locked</span>` : ""}
+        <button type="button" class="hw-btn hw-btn-sm${digestState.open ? " is-active" : ""}" data-act="readiness-digest" data-mc-digest-toggle="1" aria-expanded="${String(digestState.open)}">${digestState.loading ? "Checking..." : (digestState.open ? "Hide Digest" : "Readiness Digest")}</button>
         <button type="button" class="hw-btn hw-btn-sm" data-act="refresh" ${st.loading ? "disabled" : ""}>${st.loading ? "Loading..." : "Refresh"}</button>
       </div>
     </div>
     <div id="mc-auto-flash" class="mc-auto-flash is-${st.flash ? esc(st.flash.tone) : "info"}" role="status" ${st.flash && st.flash.msg ? "" : "hidden"}>${st.flash ? esc(st.flash.msg) : ""}</div>
+    <div class="mc-digest-mount" id="mc-readiness-digest-mount" aria-live="polite"></div>
     ${kpiHtml()}
     <div class="mc-auto-tabs" role="tablist" aria-label="Automations views">${VIEWS.map((v) => `<button type="button" role="tab" class="mc-auto-tab${st.view === v.id ? " is-active" : ""}" aria-selected="${st.view === v.id}" data-act="view" data-view="${v.id}">${esc(v.label)}</button>`).join("")}</div>
     <div class="mc-auto-body">${body}</div>`;
   hydrateCaseFilterChipsDom();
   hydratePrChecklistDom();
+  hydrateReadinessDigestDom();
   hydrateSchedulePreviewDom();
   if (hadFocus) {
     const nta = st.root.querySelector("#mc-case-draft");
@@ -836,7 +839,215 @@ window.addEventListener("cavalier:locked", () => {
   healthState.runbookId = "";
   healthState.data = null;
   healthState.error = "";
+
+  digestState.seq += 1;
+  digestState.open = false;
+  digestState.loading = false;
+  digestState.data = null;
+  digestState.error = "";
 });
+
+const digestState = {
+  seq: 0,
+  open: false,
+  loading: false,
+  data: null,
+  error: "",
+};
+
+function digestStatusMeta(raw) {
+  const k = String(raw || "unknown").toLowerCase();
+  if (k === "ok") return { key: "ok", label: "OK", tone: "emerald" };
+  if (k === "warn") return { key: "warn", label: "WARN", tone: "amber" };
+  if (k === "degraded") return { key: "degraded", label: "DEGRADED", tone: "amber" };
+  if (k === "blocked") return { key: "blocked", label: "BLOCKED", tone: "red" };
+  return { key: "unknown", label: "UNKNOWN", tone: "muted" };
+}
+
+async function loadReadinessDigest() {
+  const mySeq = (digestState.seq += 1);
+  digestState.open = true;
+  digestState.loading = true;
+  digestState.error = "";
+  hydrateReadinessDigestDom();
+
+  try {
+    const res = await mcFetch("/api/brief/readiness-digest");
+    if (mySeq !== digestState.seq) return;
+    digestState.loading = false;
+    if (!res || !res.ok || !res.data) {
+      digestState.data = null;
+      digestState.error = res && res.status === 401
+        ? "Operator unlock required for readiness digest."
+        : ((res && res.data && (res.data.message || res.data.error)) || "Readiness digest unavailable.");
+      hydrateReadinessDigestDom();
+      return;
+    }
+    digestState.data = res.data;
+    hydrateReadinessDigestDom();
+  } catch {
+    if (mySeq !== digestState.seq) return;
+    digestState.loading = false;
+    digestState.data = null;
+    digestState.error = "Readiness digest request failed.";
+    hydrateReadinessDigestDom();
+  }
+}
+
+function hydrateReadinessDigestDom() {
+  if (!st.root) return;
+  const toggleBtn = st.root.querySelector("[data-mc-digest-toggle]");
+  if (toggleBtn) {
+    toggleBtn.classList.toggle("is-active", digestState.open);
+    toggleBtn.setAttribute("aria-expanded", String(digestState.open));
+    toggleBtn.textContent = digestState.loading ? "Checking..." : (digestState.open ? "Hide Digest" : "Readiness Digest");
+  }
+  const mount = st.root.querySelector("#mc-readiness-digest-mount");
+  if (!mount) return;
+  mount.textContent = "";
+  if (!digestState.open) {
+    mount.hidden = true;
+    return;
+  }
+  mount.hidden = false;
+
+  const card = document.createElement("div");
+  card.className = "mc-digest-card";
+  card.setAttribute("role", "region");
+  card.setAttribute("aria-label", "Readiness digest");
+  card.setAttribute("data-mc-readiness-digest", "1");
+
+  const d = digestState.data && typeof digestState.data === "object" ? digestState.data : null;
+
+  const head = document.createElement("div");
+  head.className = "mc-sched-head";
+  const left = document.createElement("div");
+  left.className = "mc-sched-title-wrap";
+  const ttl = document.createElement("span");
+  ttl.className = "mc-sched-title mono";
+  ttl.textContent = "Readiness Digest";
+  left.appendChild(ttl);
+
+  if (d) {
+    const meta = digestStatusMeta(d.status);
+    const stEl = document.createElement("span");
+    stEl.className = `mc-badge is-${meta.tone} mono`;
+    stEl.setAttribute("data-mc-digest-status", meta.key);
+    stEl.textContent = meta.label;
+    left.appendChild(stEl);
+  }
+  if (d && d.halt_active === true) {
+    const hEl = document.createElement("span");
+    hEl.className = "mc-badge is-red mono";
+    hEl.setAttribute("data-mc-digest-halt", "1");
+    hEl.textContent = "HALT active";
+    left.appendChild(hEl);
+  }
+  const ro = document.createElement("span");
+  ro.className = "mc-muted mono";
+  ro.textContent = "Read-only | 0 writes | 0 subprocesses";
+  left.appendChild(ro);
+
+  const btns = document.createElement("div");
+  btns.className = "mc-sched-btns";
+  const refBtn = document.createElement("button");
+  refBtn.type = "button";
+  refBtn.className = "hw-btn hw-btn-sm";
+  refBtn.setAttribute("data-mc-digest-refresh", "1");
+  refBtn.disabled = digestState.loading;
+  refBtn.textContent = digestState.loading ? "Checking..." : "Refresh";
+  refBtn.addEventListener("click", () => loadReadinessDigest());
+
+  const clsBtn = document.createElement("button");
+  clsBtn.type = "button";
+  clsBtn.className = "hw-btn hw-btn-sm";
+  clsBtn.setAttribute("data-mc-digest-close", "1");
+  clsBtn.textContent = "Close";
+  clsBtn.addEventListener("click", () => {
+    digestState.seq += 1;
+    digestState.open = false;
+    digestState.loading = false;
+    hydrateReadinessDigestDom();
+  });
+  btns.appendChild(refBtn);
+  btns.appendChild(clsBtn);
+  head.appendChild(left);
+  head.appendChild(btns);
+  card.appendChild(head);
+
+  if (digestState.error) {
+    const err = document.createElement("div");
+    err.className = "mc-sched-note is-error mono";
+    err.setAttribute("role", "alert");
+    err.textContent = digestState.error;
+    card.appendChild(err);
+    mount.appendChild(card);
+    return;
+  }
+
+  if (!d) {
+    const ld = document.createElement("div");
+    ld.className = "mc-sched-note mono";
+    ld.textContent = "Synthesizing read-only readiness across 4 inspectors...";
+    card.appendChild(ld);
+    mount.appendChild(card);
+    return;
+  }
+
+  const reasons = Array.isArray(d.reason_codes) ? d.reason_codes.filter(Boolean) : [];
+  if (reasons.length) {
+    const rRow = document.createElement("div");
+    rRow.className = "mc-digest-reasons mono";
+    rRow.setAttribute("data-mc-digest-reasons", "1");
+    reasons.forEach((rc) => {
+      const chip = document.createElement("span");
+      const s = String(rc);
+      chip.className = `mc-badge is-${s === "ok" ? "emerald" : s === "halt_active" ? "red" : "amber"} mono`;
+      chip.textContent = s;
+      rRow.appendChild(chip);
+    });
+    card.appendChild(rRow);
+  }
+
+  const insps = d.inspectors && typeof d.inspectors === "object" ? d.inspectors : {};
+  const specs = [
+    { key: "fleet_runway", label: "Fleet" },
+    { key: "schedule_audit", label: "Schedule" },
+    { key: "runbook_health", label: "Runbooks" },
+    { key: "receipts_audit", label: "Receipts" },
+  ];
+
+  const grid = document.createElement("div");
+  grid.className = "mc-digest-pills";
+  specs.forEach((sp) => {
+    const item = insps[sp.key] && typeof insps[sp.key] === "object" ? insps[sp.key] : {};
+    const meta = digestStatusMeta(item.status);
+    const cell = document.createElement("div");
+    cell.className = `mc-digest-pill is-${meta.key}`;
+    cell.setAttribute("data-mc-digest-insp", sp.key);
+
+    const top = document.createElement("div");
+    top.className = "mc-digest-pill-top";
+    const nm = document.createElement("span");
+    nm.className = "mc-digest-pill-name mono";
+    nm.textContent = sp.label;
+    const bdg = document.createElement("span");
+    bdg.className = `mc-badge is-${meta.tone} mono`;
+    bdg.setAttribute("data-mc-digest-insp-status", meta.key);
+    bdg.textContent = meta.label;
+    top.appendChild(nm);
+    top.appendChild(bdg);
+    cell.appendChild(top);
+
+    const rc = document.createElement("div");
+    rc.className = "mc-digest-pill-reason mono";
+    rc.textContent = String(item.reason_code || "unknown_state");
+    cell.appendChild(rc);
+    grid.appendChild(cell);
+  });
+  card.appendChild(grid);
+  mount.appendChild(card);
+}
 
 function formatAwakeAge(secs) {
   if (secs == null || !Number.isFinite(Number(secs))) return "";
@@ -2030,6 +2241,15 @@ async function runAction(btn) {
       const r = await distillRule(id);
       if (r.ok) { flash("Rule proposed. Run a replay backtest before activating it.", "ok"); await loadOverview(); st.view = "rules"; }
       else { if (r.status === 423) st.halted = true; flash(r.error, "error"); }
+    } else if (act === "readiness-digest") {
+      if (digestState.open) {
+        digestState.seq += 1;
+        digestState.open = false;
+        digestState.loading = false;
+        hydrateReadinessDigestDom();
+      } else {
+        await loadReadinessDigest();
+      }
     } else if (act === "schedule-preview") {
       await loadSchedulePreview(id);
     } else if (act === "simulate-runbook") {

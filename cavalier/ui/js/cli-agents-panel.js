@@ -3,8 +3,8 @@
  * 2-wave blinded adversarial councils (Luna vs Astra), and Diffuser capability probes.
  * Strict CSP, all dynamic text escaped or written via textContent, zero eval.
  */
-import { renderUnifiedDiff } from "./diff-compare.js?v=91";
-import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=91";
+import { renderUnifiedDiff } from "./diff-compare.js?v=92";
+import { isPreviewableReceipt, previewReceiptArtifact } from "./artifact-viewer.js?v=92";
 
 const FALLBACK_AGENTS = [
   { id: "codex-luna-audit", label: "Codex Luna Audit", description: "Read-only security and code investigation", profiles: ["read_only"], available: true },
@@ -1131,7 +1131,9 @@ export function createCliAgentsPanel(ctx) {
       try { mount.scrollIntoView({ block: "nearest" }); } catch {}
     } else {
       rcptAuditState.pendingOpen = true;
-      load(false);
+      bind();
+      render();
+      refresh();
     }
   });
 
